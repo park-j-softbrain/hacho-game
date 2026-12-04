@@ -6,12 +6,17 @@ import {
   MIN_SECONDS,
   type QuestionInput,
   type View,
+  answerShown,
+  formatStep,
   formatValue,
+  isCorrectText,
+  isDateUnit,
+  isFree,
   questionProblem,
   rangeOf,
   scaleOf,
 } from "../../shared/game";
-import { parseQuestions, toTsv } from "../../shared/questions";
+import { parseQuestions, readTarget, toTsv } from "../../shared/questions";
 import { Dial, Ends, Shown, fmt, fmtOn } from "../Dial";
 import { colorEnds } from "../../shared/color";
 import { storage, useGame } from "../net";
@@ -275,68 +280,91 @@ function Answers({ view }: { view: View }) {
   }
   const values = [...answers.values()].map((a) => a.v);
   const sc = scaleOf(q);
+  const free = isFree(q);
+  const right = (a?: { text?: string }) => free && !!a?.text && isCorrectText(q.answer!, a.text);
   const u = (v: number) => fmtOn(sc, v);
   return (
     <section class="panel">
       <h2>
         回答状況
         <span class="answers-target">
-          正解 <b class="display"><Shown scale={sc} v={q.target} /></b>（管理者のみ表示）
+          正解 <b class="display">{free ? answerShown(q.answer!) : <Shown scale={sc} v={q.target} />}</b>（管理者のみ表示）
         </span>
       </h2>
       <div class="answers">
-        <div class="answers-dial">
-          <Dial
-            scale={sc}
-            target={q.target}
-            markers={(view.answers ?? []).map((a) => ({
-              ...a,
-              hollow: !a.submitted,
-              best: view.result?.ranks[a.n] === 1,
-            }))}
-            label="回答の分布"
-          />
-          <Ends left={q.left} right={q.right} />
-          <p class="legend small">
-            <span>
-              <i class="dot dot-on" aria-hidden="true" />
-              送信済み
-            </span>
-            <span>
-              <i class="dot dot-off" aria-hidden="true" />
-              未送信
-            </span>
-          </p>
-          <div class="answers-stats">
-            <div class="stat">
-              <span>回答</span>
-              <b class="display">
-                {answers.size} / {view.tables.length}
-              </b>
-            </div>
-            <div class="stat stat-pink">
-              <span>平均</span>
-              <b class="display">
-                {view.average != null ? u(view.average) : "—"}
-              </b>
-            </div>
-            <div class="stat stat-wide">
-              <span>
-                最小{" "}
+        {free ? (
+          <div class="answers-dial">
+            <p class="small">
+              自由回答の問題です。回答が「{q.answer}」の言葉を含めば正解です（全角・半角、カタカナ・ひらがなの違いは問いません）。
+              正解したテーブルは合計から{q.worth}点ひかれます。判定がおかしいときは、スコアの点数をクリックして直せます。
+            </p>
+            <div class="answers-stats">
+              <div class="stat">
+                <span>回答</span>
                 <b class="display">
-                  {values.length ? u(Math.min(...values)) : "—"}
+                  {answers.size} / {view.tables.length}
                 </b>
-              </span>
-              <span>/</span>
-              <span>
-                最大{" "}
-                <b class="display">
-                  {values.length ? u(Math.max(...values)) : "—"}
-                </b>
-              </span>
+              </div>
+              <div class="stat stat-pink">
+                <span>いまの正解</span>
+                <b class="display">{[...answers.values()].filter((a) => right(a)).length}</b>
+              </div>
             </div>
           </div>
-        </div>
+        ) : (
+          <div class="answers-dial">
+            <Dial
+              scale={sc}
+              target={q.target}
+              markers={(view.answers ?? []).map((a) => ({
+                ...a,
+                hollow: !a.submitted,
+                best: view.result?.ranks[a.n] === 1,
+              }))}
+              label="回答の分布"
+            />
+            <Ends left={q.left} right={q.right} />
+            <p class="legend small">
+              <span>
+                <i class="dot dot-on" aria-hidden="true" />
+                送信済み
+              </span>
+              <span>
+                <i class="dot dot-off" aria-hidden="true" />
+                未送信
+              </span>
+            </p>
+            <div class="answers-stats">
+              <div class="stat">
+                <span>回答</span>
+                <b class="display">
+                  {answers.size} / {view.tables.length}
+                </b>
+              </div>
+              <div class="stat stat-pink">
+                <span>平均</span>
+                <b class="display">
+                  {view.average != null ? u(view.average) : "—"}
+                </b>
+              </div>
+              <div class="stat stat-wide">
+                <span>
+                  最小{" "}
+                  <b class="display">
+                    {values.length ? u(Math.min(...values)) : "—"}
+                  </b>
+                </span>
+                <span>/</span>
+                <span>
+                  最大{" "}
+                  <b class="display">
+                    {values.length ? u(Math.max(...values)) : "—"}
+                  </b>
+                </span>
+              </div>
+            </div>
+          </div>
+        )}
         <div class="answers-table">
           <table class="admin-table">
             <thead>
@@ -345,7 +373,7 @@ function Answers({ view }: { view: View }) {
                 <th>チーム</th>
                 <th>回答</th>
                 <th>状態</th>
-                {view.result && <th>ズレ</th>}
+                {view.result && <th>{free ? "点数" : "ズレ"}</th>}
               </tr>
             </thead>
             <tbody>
@@ -362,7 +390,9 @@ function Answers({ view }: { view: View }) {
                       />
                       {t.name}
                     </td>
-                    <td class="display num">{a ? u(a.v) : "—"}</td>
+                    <td class={free ? "" : "display num"}>
+                      {free ? (a?.text ? `${right(a) ? "◯ " : "× "}${a.text}` : "—") : a ? u(a.v) : "—"}
+                    </td>
                     <td>
                       <span
                         class={`status ${a ? (a.submitted ? "status-sent" : "status-unsent") : "status-none"}`}
@@ -370,7 +400,9 @@ function Answers({ view }: { view: View }) {
                         {a
                           ? a.submitted
                             ? "送信済み"
-                            : "未送信（針の位置）"
+                            : free
+                              ? "未送信（入力中）"
+                              : "未送信（針の位置）"
                           : "未回答"}
                       </span>
                     </td>
@@ -530,11 +562,17 @@ function Questions({ view, send }: { view: View; send: Send }) {
                 </span>
               </div>
               <p class="question-prompt">{q.prompt}</p>
-              <p class="question-meta">
-                正解 <b class="display"><Shown scale={scaleOf(q)} v={q.target} /></b>・{q.left} ↔{" "}
-                {q.right}・{q.seconds}秒・配点{q.worth}
-                {q.step !== undefined && `・刻み${fmt(q.step, scaleOf(q).unit)}`}
-              </p>
+              {isFree(q) ? (
+                <p class="question-meta">
+                  自由回答・正解 <b class="display">{answerShown(q.answer!)}</b>・{q.seconds}秒・正解で−{q.worth}点
+                </p>
+              ) : (
+                <p class="question-meta">
+                  正解 <b class="display"><Shown scale={scaleOf(q)} v={q.target} /></b>・{q.left} ↔{" "}
+                  {q.right}・{q.seconds}秒・配点{q.worth}
+                  {q.step !== undefined && `・刻み${formatStep(q.step, scaleOf(q).unit)}`}
+                </p>
+              )}
               <button
                 class={q.done || live ? "secondary" : "primary"}
                 onClick={() =>
@@ -617,30 +655,40 @@ function QuestionForm({
   onSave: (q: QuestionInput) => void;
   onCancel: () => void;
 }) {
+  const [free, setFree] = useState(!!initial && isFree(initial));
   const [prompt, setPrompt] = useState(initial?.prompt ?? "");
   const [left, setLeft] = useState(initial?.left ?? "");
   const [right, setRight] = useState(initial?.right ?? "");
-  const [target, setTarget] = useState(initial ? (initial.color ?? String(initial.target)) : "");
+  const [target, setTarget] = useState(() => {
+    if (!initial || isFree(initial)) return "";
+    const unit = rangeOf(initial.left, initial.right).unit;
+    return initial.color ?? (isDateUnit(unit) ? formatValue(initial.target, unit) : String(initial.target));
+  });
+  const [answer, setAnswer] = useState(initial?.answer ?? "");
   const [comment, setComment] = useState(initial?.comment ?? "");
   const [seconds, setSeconds] = useState(String(initial?.seconds ?? DEFAULT_SECONDS));
   const [worth, setWorth] = useState(String(initial?.worth ?? DEFAULT_WORTH));
   const [step, setStep] = useState(initial?.step !== undefined ? String(initial.step) : "");
   const num = (v: string) => (v.trim() === "" ? NaN : Number(v));
-  const q: QuestionInput = {
-    prompt,
-    left,
-    right,
-    target: num(target),
-    ...(colorEnds(left, right) && !/^\s*-?[\d.]+\s*$/.test(target) ? { color: target.trim() } : {}),
-    comment,
-    seconds: num(seconds),
-    worth: num(worth),
-    ...(step.trim() !== "" ? { step: num(step) } : {}),
-  };
+  const color = colorEnds(left, right) && !/^\s*-?[\d.]+\s*$/.test(target);
+  const q: QuestionInput = free
+    ? { prompt, left: "", right: "", target: 0, answer, comment, seconds: num(seconds), worth: num(worth) }
+    : {
+        prompt,
+        left,
+        right,
+        target: color ? NaN : (readTarget(target, left, right) ?? NaN),
+        ...(color ? { color: target.trim() } : {}),
+        comment,
+        seconds: num(seconds),
+        worth: num(worth),
+        ...(step.trim() !== "" ? { step: num(step) } : {}),
+      };
   const range = rangeOf(left, right);
   const sc = scaleOf({ left, right });
-  const problem = target.trim() === "" ? null : questionProblem(q);
-  const valid = prompt.trim() !== "" && target.trim() !== "" && !problem;
+  const filled = free ? answer.trim() !== "" : target.trim() !== "";
+  const problem = filled ? questionProblem(q) : null;
+  const valid = prompt.trim() !== "" && filled && !problem;
   const span = `${formatValue(range.min, range.unit)}〜${formatValue(range.max, range.unit)}`;
   return (
     <form
@@ -660,37 +708,53 @@ function QuestionForm({
           onInput={(e) => setPrompt(e.currentTarget.value)}
         />
       </label>
-      <div class="question-form-ends">
-        <label>
-          左端
-          <input
-            value={left}
-            maxLength={24}
-            onInput={(e) => setLeft(e.currentTarget.value)}
-          />
-        </label>
-        <label>
-          右端
-          <input
-            value={right}
-            maxLength={24}
-            onInput={(e) => setRight(e.currentTarget.value)}
-          />
-        </label>
-      </div>
-      <p class="small">
-        左右が「0m」「5,000m」のように数字で始まると、その範囲と単位でダイヤルを読みます。左右の両方に「明るい赤 #FF9A9A」のように色コードを入れると、色のダイヤルになります。今の範囲：{colorEnds(left, right) ? "色（左 → 正解 → 右）" : span}
-      </p>
       <label>
-        {colorEnds(left, right) ? "正解（色コード #BC002D か 0〜100 の位置）" : `正解（${span}）`}
-        <input
-          type={colorEnds(left, right) ? "text" : "number"}
-          step="any"
-          required
-          value={target}
-          onInput={(e) => setTarget(e.currentTarget.value)}
-        />
+        問題の種類
+        <select value={free ? "free" : "dial"} onChange={(e) => setFree(e.currentTarget.value === "free")}>
+          <option value="dial">ダイヤルで答える</option>
+          <option value="free">自由回答（文字で答える）</option>
+        </select>
       </label>
+      {free ? (
+        <label>
+          正解とみなす言葉（回答がこの言葉を含めば正解。「/」で区切ると複数）
+          <input value={answer} maxLength={40} required onInput={(e) => setAnswer(e.currentTarget.value)} />
+        </label>
+      ) : (
+        <>
+          <div class="question-form-ends">
+            <label>
+              左端
+              <input
+                value={left}
+                maxLength={24}
+                onInput={(e) => setLeft(e.currentTarget.value)}
+              />
+            </label>
+            <label>
+              右端
+              <input
+                value={right}
+                maxLength={24}
+                onInput={(e) => setRight(e.currentTarget.value)}
+              />
+            </label>
+          </div>
+          <p class="small">
+            左右が「0m」「5,000m」のように数字で始まると、その範囲と単位でダイヤルを読みます。「1950年1月1日」「2000年12月31日」のように日付を入れると日付のダイヤル（「1990年1月」なら月ごと）になります。左右の両方に「明るい赤 #FF9A9A」のように色コードを入れると、色のダイヤルになります。今の範囲：{colorEnds(left, right) ? "色（左 → 正解 → 右）" : span}
+          </p>
+          <label>
+            {colorEnds(left, right) ? "正解（色コード #BC002D か 0〜100 の位置）" : `正解（${span}）`}
+            <input
+              type="text"
+              inputMode={colorEnds(left, right) || isDateUnit(range.unit) ? "text" : "decimal"}
+              required
+              value={target}
+              onInput={(e) => setTarget(e.currentTarget.value)}
+            />
+          </label>
+        </>
+      )}
       <label>
         解説（省略可）
         <input
@@ -712,7 +776,7 @@ function QuestionForm({
         />
       </label>
       <label>
-        配点（範囲の端から端までずれたときの点数）
+        {free ? "配点（正解したときに合計からひく点数）" : "配点（範囲の端から端までずれたときの点数）"}
         <input
           type="number"
           min={1}
@@ -722,8 +786,9 @@ function QuestionForm({
           onInput={(e) => setWorth(e.currentTarget.value)}
         />
       </label>
+      {!free && (
       <label>
-        針の刻み（空欄なら{fmt(sc.step, sc.unit)}）
+        針の刻み（空欄なら{formatStep(sc.step, sc.unit)}{isDateUnit(sc.unit) ? "。日付のダイヤルは日数か月数" : ""}）
         <input
           type="number"
           min={0}
@@ -733,6 +798,7 @@ function QuestionForm({
           onInput={(e) => setStep(e.currentTarget.value)}
         />
       </label>
+      )}
       {problem && <p class="small error">{problem}</p>}
       {note && <p class="small">{note}</p>}
       <div class="controls-buttons">
@@ -806,10 +872,13 @@ function Import({ view, send }: { view: View; send: Send }) {
     <section class="panel">
       <h2>問題の読み込み</h2>
       <p class="muted">
-        スプレッドシートで「お題・左・右・正解・解説・所要時間(秒)・配点・針の刻み」の8列を作り、範囲をコピーして貼り付けてください。見出し行はあってもかまいません。
+        スプレッドシートで「お題・左・右・正解・解説・所要時間(秒)・配点・針の刻み」の8列を作り、範囲をコピーして貼り付けてください。
+        1行目に見出し（お題・左・右・正解…）を付けると、列は好きな順に並べられ、カテゴリなど見出しにない列は読み飛ばします。見出し行がないときは、この8列をこの順に並べてください。
         左右が「0m」「5,000m」のように数字で始まると、その範囲と単位でダイヤルを読みます。正解と針の刻みはその単位で書きます（5,000mの問題なら 3776）。
         解説・所要時間・配点・針の刻みは空欄にでき、それぞれ「なし」「60秒」「100」「範囲の約1%」になります。点数は「ズレ ÷ 範囲の幅 × 配点」です。
         左右の両方に「明るい赤 #FF9A9A」「暗い赤 #4A0012」のように色コードを入れると、色のダイヤルになります。正解も「#BC002D」のように色コードで書き、左右の間の明るさにしてください。
+        左右に「1950年1月1日」「2000年12月31日」のような日付を入れると、日付のダイヤルになります。正解も「1983年4月15日」のように書きます。針の刻みを「1月単位」にすると月ごと（正解は「2019年10月」）、「1年単位」にすると年ごとになります。
+        左右を空欄か「x」にすると自由回答の問題になり、スマホで文字を入力して答えます。正解の欄には正解とみなす言葉を書きます。回答がその言葉を含めば正解で、配点のぶん合計から点をひきます（「/」で区切ると複数の言葉を正解にできます）。
         読み込むと問題一覧が置き換わります。これまでの得点は残ります。
       </p>
       <textarea

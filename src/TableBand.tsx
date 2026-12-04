@@ -60,8 +60,11 @@ function Seat({ row, view, max, hp, rank }: { row: TableRow; view: View; max: nu
       <div class="seat-table">
         {rank === 1 && <Crown key="crown" />}
         <TableSvg n={row.n} />
-        {hit != null && (
-          <span class={`seat-hit${hit === 0 ? " zero" : ""}`}>{hit === 0 ? "ピタリ!" : `-${fmt(hit)}`}</span>
+        {/* a free-input question: a right answer gives HP back, a wrong one changes nothing */}
+        {hit != null && !(view.question?.free && hit === 0) && (
+          <span class={`seat-hit${hit <= 0 ? " zero" : ""}`}>
+            {hit < 0 ? `+${fmt(-hit)}` : hit === 0 ? "ピタリ!" : `-${fmt(hit)}`}
+          </span>
         )}
       </div>
     </div>

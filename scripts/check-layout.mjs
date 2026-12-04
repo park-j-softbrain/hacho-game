@@ -40,7 +40,10 @@ const QUESTIONS = [
   { prompt: "日本で一番人口が多い市町村（東京23区を除く）、横浜市の人口はおよそ何人でしょうか？ちょっと長めのお題でも収まるか確かめます", left: "0人", right: "5,000,000人", target: 3770000, comment: "2024年の推計で約377万人。これは解説がとても長い場合の確認用の文章で、三行以上になっても枠からはみ出さないかを見ます。さらにもう一文足しておきます。" },
   { prompt: "日本の国旗の赤い丸は、正確にはどんな赤？", left: "明るい赤 #FF9A9A", right: "暗い赤 #4A0012", target: 0, color: "#BC002D", comment: "法律では「紅色」とだけ決まっています。#BC002D はよく使われる値です" },
   { prompt: "社長が好きなカレーの辛さは？", left: "甘口", right: "激辛", target: 70, comment: "社長に事前に聞いた答えを正解にしてください" },
+  { prompt: "東京ディズニーランドが開園したのはいつ？", left: "1950年1月1日", right: "2000年12月31日", target: 4852, comment: "1983年（昭和58年）4月15日開園", step: 1 },
+  { prompt: "食べると「安心」するケーキはなに？", left: "", right: "", target: 0, answer: "ホットケーキ/ほっとけーき", comment: "ホッとするから" },
 ];
+const TEXTS = ["ホットケーキ", "パンケーキ", "ほっとけーき！", "チーズケーキ", null, "安心ケーキ", "ホットケーキです", "ショートケーキとモンブランとチョコレートケーキの盛り合わせ", "ﾎｯﾄｹｰｷ", null, "ロールケーキ", "ホットケーキ"];
 const NAMES = ["営業二課", "カスタマーサクセス第一グループ", "経理のみなさん", "開発", "人事", "総務", "マーケティング戦略推進室", "品質保証", "情報システム", "広報", "法務", "カレー部"];
 async function setup(tables, hide, named = true) {
   await send({ t: "reset" });
@@ -57,6 +60,15 @@ async function answer(n, f, submit = true) {
 async function round(qi, fs) {
   await send({ t: "start", qid: admin.last.admin.questions[qi].id });
   for (const [i, f] of fs.entries()) if (f != null) await answer(i + 1, f);
+}
+async function answerText(n, text, submit = true) {
+  const t = await open(`role=table&n=${n}&k=${admin.last.admin.tokens[n]}`);
+  t.send(JSON.stringify({ t: submit ? "submitText" : "type", text }));
+  await wait(80); t.close();
+}
+async function freeRound(qi) {
+  await send({ t: "start", qid: admin.last.admin.questions[qi].id });
+  for (const [i, text] of TEXTS.entries()) if (text != null) await answerText(i + 1, text);
 }
 const reveal = async () => { await send({ t: "close" }); await send({ t: "reveal" }); };
 
@@ -164,6 +176,14 @@ if (PAGE === "screen") {
   await shoot("reveal-long", 4500);
   await round(3, [0.1, 0.2, 0.3, 0.4, 0.5, 0.6, 0.7, 0.8, 0.9, 0.15, 0.25, 0.35]); await reveal();
   await shoot("reveal-color", 4500);
+  await round(5, SPREAD); await reveal();
+  await shoot("reveal-date", 4500);
+  await send({ t: "start", qid: admin.last.admin.questions[6].id });
+  await shoot("open-free");
+  await freeRound(6); await send({ t: "close" });
+  await shoot("closed-free");
+  await send({ t: "reveal" });
+  await shoot("reveal-free", 4500);
   await send({ t: "scores" });
   await shoot("scores-groups");
   await send({ t: "settings", tableCount: 12, hideTotals: false });
@@ -193,6 +213,18 @@ if (PAGE === "screen") {
   await shoot("open-color");
   await round(3, [0.1, 0.2, 0.3, 0.4, 0.5, 0.6, 0.7, 0.8, 0.9, 0.15, 0.25, 0.35]); await reveal();
   await shoot("reveal-color", 2500);
+  await send({ t: "start", qid: admin.last.admin.questions[5].id });
+  await answer(PHONE, 0.66, false);
+  await shoot("open-date");
+  await send({ t: "start", qid: admin.last.admin.questions[6].id });
+  await answerText(PHONE, "ショートケーキとモンブランとチョコレートケーキの盛り合わせ", false);
+  await shoot("open-free");
+  await freeRound(6);
+  await shoot("open-free-submitted");
+  await send({ t: "close" });
+  await shoot("closed-free");
+  await send({ t: "reveal" });
+  await shoot("reveal-free", 2500);
   await send({ t: "scores" });
   await shoot("scores-groups");
   await send({ t: "settings", tableCount: 12, hideTotals: false });

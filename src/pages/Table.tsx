@@ -1,6 +1,6 @@
 import type { ComponentChildren } from "preact";
 import { useEffect, useRef, useState } from "preact/hooks";
-import { type Extreme, GROUP_NAMES, type View, fractionOf, snap } from "../../shared/game";
+import { type Extreme, GROUP_NAMES, MONTH, type View, answerShown, dateValue, fractionOf, isDateUnit, isoDate, snap } from "../../shared/game";
 import { Dial, Ends, Shown, fmt, fmtOn } from "../Dial";
 import { serverNow, useGame, useTick } from "../net";
 import { click, play, useSound } from "../sound";
@@ -81,18 +81,26 @@ function Body({
         </Center>
       );
     case "open":
-      return <Answering view={view} send={send} />;
+      return view.question!.free ? <FreeAnswering view={view} send={send} /> : <Answering view={view} send={send} />;
     case "closed":
       return (
         <div class="phone-round">
           <QuestionHead view={view} />
-          <DialCard>
-            <Dial scale={view.question!.scale} value={me.answer?.v ?? null} />
-            <Ends left={view.question!.left} right={view.question!.right} />
-          </DialCard>
+          {view.question!.free ? (
+            <FreeCard>
+              <p class="free-mine">{me.answer?.text ?? "回答なし"}</p>
+            </FreeCard>
+          ) : (
+            <DialCard>
+              <Dial scale={view.question!.scale} value={me.answer?.v ?? null} />
+              <Ends left={view.question!.left} right={view.question!.right} />
+            </DialCard>
+          )}
           <p class="big display">締め切りました</p>
           <p>
-            {me.answer ? (
+            {view.question!.free ? (
+              me.answer?.text ? "この答えで回答しました" : "回答なし"
+            ) : me.answer ? (
               <>
                 あなたの回答: <Shown scale={view.question!.scale} v={me.answer.v} />
               </>
@@ -105,6 +113,7 @@ function Body({
       );
     case "reveal": {
       const result = view.result!;
+      if (view.question!.free) return <FreeResult view={view} />;
       const points = result.points[me.n];
       const sc = view.question!.scale;
       return (
@@ -251,6 +260,25 @@ function Answering({ view, send }: { view: View; send: Send }) {
         <Fit class={`nudge-value${sc.band ? " nudge-color" : shown.length > 7 ? " longer" : shown.length > 4 ? " long" : ""}`}>
           <Shown scale={sc} v={pos} />
         </Fit>
+        {isDateUnit(sc.unit) && (
+          // Over the date: a tap opens the phone's own date picker, for an exact day.
+          <input
+            class="nudge-picker"
+            type={sc.unit === MONTH ? "month" : "date"}
+            aria-label="日付を選ぶ"
+            disabled={locked}
+            value={isoDate(pos, sc.unit)}
+            min={isoDate(Math.min(sc.min, sc.max), sc.unit)}
+            max={isoDate(Math.max(sc.min, sc.max), sc.unit)}
+            onChange={(e) => {
+              const v = dateValue(e.currentTarget.value, sc.unit);
+              if (v === null) return;
+              const at = snap(sc, v);
+              move(at);
+              commit(at);
+            }}
+          />
+        )}
         <button onClick={() => nudge(1)} disabled={locked} aria-label="右へ">
           <Chevron d="M9 5 L16 12 L9 19" />
         </button>
@@ -280,10 +308,130 @@ function Answering({ view, send }: { view: View; send: Send }) {
         </button>
       )}
       {!answer?.submitted && !timeUp && (
-        <p class="hint">時間切れのときは、針の位置がそのまま回答になります</p>
+        <p class="hint">
+          {isDateUnit(sc.unit) ? "日付をタップすると、カレンダーから選べます。" : ""}
+          時間切れのときは、針の位置がそのまま回答になります
+        </p>
       )}
     </div>
   );
+}
+
+// A free-input question: the table types its answer. Like the needle, what is typed
+// is sent as it changes, so the last text counts if nobody presses 回答.
+function FreeAnswering({ view, send }: { view: View; send: Send }) {
+  const answer = view.me!.answer;
+  const [text, setText] = useState(answer?.text ?? "");
+  const timer = useRef<ReturnType<typeof setTimeout>>(undefined);
+  useTick(250);
+
+  useEffect(() => setText(answer?.text ?? ""), [view.qid]);
+  // Another phone at the same table submitted: show its answer.
+  useEffect(() => {
+    if (answer?.submitted) setText(answer.text ?? "");
+  }, [answer?.submitted, answer?.text]);
+
+  const timeUp = serverNow() >= view.deadline;
+  const locked = !!answer?.submitted || timeUp;
+  const type = (v: string) => {
+    setText(v);
+    clearTimeout(timer.current);
+    timer.current = setTimeout(() => send({ t: "type", text: v }), 400);
+  };
+  const submit = () => {
+    if (!text.trim() || timeUp) return;
+    clearTimeout(timer.current);
+    send({ t: "submitText", text });
+    play("submit");
+  };
+
+  return (
+    <div class="phone-round answering">
+      <QuestionHead view={view} />
+      <Countdown startedAt={view.startedAt} deadline={view.deadline} />
+      <form
+        class="free-form"
+        onSubmit={(e) => {
+          e.preventDefault();
+          submit();
+        }}
+      >
+        <FreeCard>
+          <input
+            class="free-input"
+            value={text}
+            maxLength={40}
+            disabled={locked}
+            placeholder="答えを入力"
+            aria-label="答え"
+            enterKeyHint="done"
+            autoComplete="off"
+            onInput={(e) => type(e.currentTarget.value)}
+          />
+        </FreeCard>
+        {answer?.submitted ? (
+          <div class="submitted">
+            <p class="big display">回答しました！</p>
+            <button type="button" class="secondary" onClick={() => send({ t: "unsubmit" })} disabled={timeUp}>
+              修正する
+            </button>
+          </div>
+        ) : (
+          <button class="primary" type="submit" disabled={timeUp || !text.trim()}>
+            {timeUp ? "時間切れ" : "この答えで回答する"}
+          </button>
+        )}
+      </form>
+      {!answer?.submitted && !timeUp && <p class="hint">時間切れのときは、入力中の答えがそのまま回答になります</p>}
+    </div>
+  );
+}
+
+// A free-input question's result: right or not, and what the answer was.
+function FreeResult({ view }: { view: View }) {
+  const me = view.me!;
+  const result = view.result!;
+  const points = result.points[me.n] ?? 0;
+  const mine = result.texts?.[me.n];
+  const right = points < 0;
+  return (
+    <div class="phone-round">
+      <Burst label={mine === undefined ? "今回の点数" : right ? "正解！" : "ざんねん…"}>
+        {mine === undefined ? (
+          <span class="points points-none">回答なし</span>
+        ) : (
+          <Fit class="points">
+            {right ? fmt(points) : "±0"}
+            <small>点</small>
+          </Fit>
+        )}
+      </Burst>
+      <p class="answer-line">
+        正解は{" "}
+        <Fit tag="b" class="display print">
+          {answerShown(result.answer ?? "")}
+        </Fit>
+      </p>
+      {mine !== undefined && <p class="answer-mine">あなたの回答: {mine}</p>}
+      {result.comment && <p class="small">{result.comment}</p>}
+      {right && <p class="small">合計から{fmt(-points)}点ひかれます（少ないほど上位）</p>}
+      {view.secret ? (
+        me.group != null && (
+          <Fit tag="p" class="total-pill">
+            いまのグループ <b>{GROUP_NAMES[me.group]}</b>
+          </Fit>
+        )
+      ) : (
+        <Fit tag="p" class="total-pill">
+          合計 <b>{fmt(me.score)}</b>点・<b>{me.rank}</b>位
+        </Fit>
+      )}
+    </div>
+  );
+}
+
+function FreeCard({ children }: { children: ComponentChildren }) {
+  return <div class="dial-card free-card">{children}</div>;
 }
 
 // Where this table's miss sits between this question's closest and farthest tables.

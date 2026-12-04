@@ -129,16 +129,20 @@ function Round({ view, stage }: { view: View; stage: Stage }) {
       <div class="screen-main">
         <span class="chip chip-small">お題</span>
         <h2 class={`screen-prompt display print${long}`} ref={prompt}>{q.prompt}</h2>
-        <div class="dial-box">
-          <Dial
-            scale={q.scale}
-            target={stage === "pause" ? undefined : result?.target}
-            sweep={stage === "sweep"}
-            markers={markers}
-            label={`ダイヤル。${endLabel(q.left)}から${endLabel(q.right)}`}
-          />
-          <Ends left={q.left} right={q.right} />
-        </div>
+        {q.free ? (
+          <FreeBoard view={view} intro={intro} />
+        ) : (
+          <div class="dial-box">
+            <Dial
+              scale={q.scale}
+              target={stage === "pause" ? undefined : result?.target}
+              sweep={stage === "sweep"}
+              markers={markers}
+              label={`ダイヤル。${endLabel(q.left)}から${endLabel(q.right)}`}
+            />
+            <Ends left={q.left} right={q.right} />
+          </div>
+        )}
       </div>
       <aside class="screen-side" ref={side}>
         {view.phase === "open" && <Answering view={view} />}
@@ -148,7 +152,7 @@ function Round({ view, stage }: { view: View; stage: Stage }) {
             <p class="screen-sub">正解は…？</p>
           </div>
         )}
-        {view.phase === "reveal" && !intro && result && <Result view={view} />}
+        {view.phase === "reveal" && !intro && result && (q.free ? <FreeResult view={view} /> : <Result view={view} />)}
         {view.phase !== "open" && !intro && view.average != null && (
           <div class="average-pill">
             <span>みんなの平均</span>
@@ -214,6 +218,73 @@ function Result({ view }: { view: View }) {
           </>
         ) : (
           <p class="screen-sub">回答したチームはありませんでした</p>
+        )}
+      </div>
+    </>
+  );
+}
+
+// A free-input question, where the dial would be: while answering, a note; once
+// closed, every table's answer; after the reveal, the right ones lit up.
+function FreeBoard({ view, intro }: { view: View; intro: boolean }) {
+  const texts = new Map((view.answers ?? []).filter((a) => a.text).map((a) => [a.n, a.text!]));
+  const judged = view.phase === "reveal" && !intro && view.result;
+  const fit = useFitChildren<HTMLDivElement>(`${view.phase}|${intro}|${[...texts.values()].join("|")}`);
+  if (view.phase === "open") {
+    return (
+      <div class="free-box">
+        <p class="free-note display print">スマホに答えを入力してください</p>
+      </div>
+    );
+  }
+  return (
+    <div class="free-box" ref={fit}>
+      <div class="table-grid free-grid">
+        {view.tables
+          .filter((t) => texts.has(t.n))
+          .map((t) => {
+            const right = judged && (view.result!.points[t.n] ?? 0) < 0;
+            return (
+              <div class={`table-chip on free-chip${judged ? (right ? " right" : " wrong") : ""}`}>
+                <span class="table-chip-no">{t.n}</span>
+                <span class="table-chip-name">{texts.get(t.n)}</span>
+              </div>
+            );
+          })}
+      </div>
+      {texts.size === 0 && <p class="free-note">回答したチームはありませんでした</p>}
+    </div>
+  );
+}
+
+function FreeResult({ view }: { view: View }) {
+  const result = view.result!;
+  const right = view.tables.filter((t) => (result.points[t.n] ?? 0) < 0);
+  const worth = right.length ? -(result.points[right[0].n] ?? 0) : 0;
+  // the first word big; any other accepted words on a line of their own
+  const [shown, ...also] = (result.answer ?? "").split(/[/／]/).map((x) => x.trim()).filter(Boolean);
+  const target = useFitText<HTMLParagraphElement>(`${view.qid}|${shown}`);
+  const who = right.length > 3 ? `${right.length}チーム` : right.map((t) => t.name).join("・");
+  const fit = useFitText<HTMLSpanElement>(who);
+  return (
+    <>
+      <div class="card card-dots side-card target-card">
+        <span class="chip chip-pink">正解</span>
+        <p class="screen-target display" ref={target}>{shown}</p>
+        {also.length > 0 && <p class="screen-comment">{also.join("・")} も正解</p>}
+        {result.comment && <p class="screen-comment">{result.comment}</p>}
+      </div>
+      <div class="card winners extremes">
+        {right.length ? (
+          <div class="extreme extreme-best">
+            <span class="extreme-label">正解</span>
+            <span class="extreme-names" ref={fit}>{who}</span>
+            <span class="extreme-miss">
+              合計から <b class="display">{fmt(worth)}</b>点ひきます
+            </span>
+          </div>
+        ) : (
+          <p class="screen-sub">正解したチームはありませんでした</p>
         )}
       </div>
     </>

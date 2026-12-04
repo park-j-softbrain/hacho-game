@@ -36,11 +36,12 @@ export function useReveal(view: View | null) {
   }
 
   const at = start.current;
+  const free = !!view?.question?.free;
   useEffect(() => {
     if (at == null) return;
     const timers = [
       setTimeout(() => {
-        play("needle_sweep");
+        if (!free) play("needle_sweep"); // a free-input question has no needle to sweep
         bump((x) => x + 1);
       }, PAUSE_MS),
       setTimeout(() => bump((x) => x + 1), SHOW_MS),
@@ -98,7 +99,9 @@ export function useScreenSounds(view: View | null, stage: Stage, live: boolean, 
     const result = view?.result;
     if (!view || !done || !result) return;
     const misses = Object.keys(result.ranks).map((n) => result.points[Number(n)] ?? Infinity);
-    play(misses.length && Math.min(...misses) <= CLOSE ? "correct" : "incorrect");
+    // a free-input question: someone got it right; a dial question: someone came close
+    const hit = view.question?.free ? misses.some((p) => p < 0) : misses.length && Math.min(...misses) <= CLOSE;
+    play(hit ? "correct" : "incorrect");
     if (!hp) return;
     const max = Math.max(1, view.maxScore);
     const low = view.tables.some((t) => {

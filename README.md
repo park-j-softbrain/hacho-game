@@ -62,14 +62,16 @@ npm run build && npx wrangler deploy --durable-objects-code-update-mode immediat
 ## Before the event
 
 1. Admin → 設定: set the title, the number of tables and the answer time.
-2. Admin → 問題一覧: add, edit and delete questions one at a time (＋問題を追加, 編集, 削除). The question on screen can't be changed while it is open. Changing the answer of a question that was already revealed scores it again. For many at once, use 問題の読み込み: paste your questions from a spreadsheet with these five columns, in this order:
-   - お題 (the question)
-   - 左 (left end label)
-   - 右 (right end label)
-   - 正解 (the answer, 0–100)
-   - 解説 (optional; shown at the reveal)
+2. Admin → 問題一覧: add, edit and delete questions one at a time (＋問題を追加, 編集, 削除). The question on screen can't be changed while it is open. Changing the answer of a question that was already revealed scores it again. For many at once, use 問題の読み込み: paste your questions from a spreadsheet. With a header row (お題, 左, 右, 正解, 解説, 所要時間(秒), 配点, 針の刻み) the columns can come in any order and other columns (カテゴリ, ＃) are skipped; without one, use that order. Only お題, 左, 右 and 正解 are required.
 
-   For a quantity like a height, scale it onto 0–100 and say so in 解説 (see the Mt. Fuji sample). A survey average or the CEO's own answer also makes a good target.
+   What kind of dial a question gets depends on its ends:
+   - **Numbers** (`0m` / `5,000m`): the dial runs in that unit, and 正解 is written in it (`3776`). Years show without a comma (`2019年`).
+   - **Dates** (`1950年1月1日` / `2000年12月31日`): the dial runs day by day, and 正解 is a date (`1983年4月15日`). Tapping the date on the phone opens its calendar. With ends like `1990年1月`, or 針の刻み `1月単位`, it runs month by month (正解 `2019年10月`); `1年単位` makes it a year dial.
+   - **Colour codes** (`明るい赤 #FF9A9A` / `暗い赤 #4A0012`): a colour band, and 正解 is a colour (`#BC002D`).
+   - **Words** (`甘口` / `激辛`): 0–100, and 正解 is a number on that scale. A survey average or the CEO's own answer makes a good target.
+   - **Blank or `x`**: a free-input question. Tables type an answer; it is right if it contains 正解's word (`ホットケーキ`; several words with `/`). Width, case and katakana/hiragana don't matter. A right answer takes 配点 off the table's total; a wrong or missing one changes nothing.
+
+   配点 is a whole number of 1 or more (blank: 100). The miss scores `|正解 − 回答| × 配点 ÷ 範囲の幅`.
 3. Open `/admin/qr` **on the deployed URL** and print one card per table.
    - The cards stay valid across resets.
    - They change only if the game's storage is wiped (for example, if you delete the Worker).

@@ -1,9 +1,20 @@
 import { describe, expect, it } from "vitest";
 import {
+  answerShown,
+  scoreOf,
+  DAY,
+  formatStep,
+  isCorrectText,
+  isoDate,
+  MONTH,
+  parseDate,
+  questionProblem,
+  rangeOf,
   applyAdmin,
   applyTable,
   buildView,
   closeIfExpired,
+  formatValue,
   GRACE_MS,
   groupsOf,
   initialState,
@@ -218,6 +229,16 @@ const parsed = (text: string) => {
   return r.questions;
 };
 
+describe("formatValue", () => {
+  it("writes years without the thousands comma", () => {
+    expect(formatValue(2019, "年")).toBe("2019年");
+    expect(formatValue(1999, "年頃")).toBe("1999年頃");
+    expect(formatValue(3776, "m")).toBe("3,776m");
+    expect(formatValue(60, "年")).toBe("60年");
+    expect(formatValue(1234.5)).toBe("1,234.5");
+  });
+});
+
 describe("question import", () => {
   it("reads rows pasted from a spreadsheet, skipping the header", () => {
     const text = "お題\t左\t右\t正解\t解説\n森林の割合\t0%\t100%\t７５.５%\t約3分の2\n\n朝型？\t朝型\t夜型\t40\n";
@@ -263,10 +284,64 @@ describe("question import", () => {
     });
   });
 
+  describe("header row", () => {
+    const H = "カテゴリ\tお題\t左\t右\t正解\t解説\t所要時間(秒)\t配点\t針の刻み";
+    const yamanote = { prompt: "山手線の駅はいくつ？", left: "0駅", right: "50駅", target: 30, comment: "2020年に高輪ゲートウェイ駅ができました", seconds: 60, worth: 100, step: 1 };
+
+    it("skips a leading カテゴリ column", () => {
+      const row = "数値当て\t山手線の駅はいくつ？\t0駅\t50駅\t３０\t2020年に高輪ゲートウェイ駅ができました\t60\t100\t1";
+      expect(parseQuestions(`${H}\n${row}`)).toEqual({ questions: [yamanote] });
+    });
+
+    it("reads columns in any order, with full-width parentheses and the short names", () => {
+      const text = "針の刻み\t正解\t右\t左\tお題\t配点\t所要時間（秒）\t＃\n1\t30\t50駅\t0駅\t山手線\t200\t45\t1\n\t 40 \t100\t0\t朝型？\t\t\t2";
+      expect(parseQuestions(text)).toEqual({
+        questions: [
+          { prompt: "山手線", left: "0駅", right: "50駅", target: 30, seconds: 45, worth: 200, step: 1 },
+          { prompt: "朝型？", left: "0", right: "100", target: 40 },
+        ],
+      });
+      expect(parseQuestions("お題,左,右,正解,秒\na,0,100,50,30")).toEqual({
+        questions: [{ prompt: "a", left: "0", right: "100", target: 50, seconds: 30 }],
+      });
+    });
+
+    it("names the missing required columns", () => {
+      expect(parseQuestions("カテゴリ\tお題\t左\t右\t解説\nx\ta\t0\t100\tメモ")).toEqual({
+        error: "見出し行に 正解 の列がありません",
+      });
+      expect(parseQuestions("お題\t正解\na\t5")).toEqual({ error: "見出し行に 左・右 の列がありません" });
+    });
+
+    it("names the column and its real position in errors", () => {
+      expect(parseQuestions(`${H}\nx\ta\t0\t100\t50\t\t60\t0`)).toEqual({
+        error: "2行目: 配点は1以上の整数にしてください",
+      });
+      expect(parseQuestions(`${H}\nx\ta\t0\t100\t50\t\t60\tabc`)).toEqual({
+        error: "2行目: 配点（8列目）は1以上の整数にしてください（空欄なら100）",
+      });
+      expect(parseQuestions(`${H}\nx\ta\t0\t100\t半分`)).toEqual({ error: "2行目: 正解（5列目）を数字で入れてください" });
+      expect(parseQuestions(`${H}\nx\ta\t0\t100\t50\t\t3`)).toEqual({
+        error: "2行目: 所要時間（7列目）は5〜600秒の整数にしてください（空欄なら60秒）",
+      });
+    });
+
+    it("keeps 配点 rules: blank is 100, 0 and decimals are rejected", () => {
+      expect(parsed(`${H}\nx\ta\t0\t100\t50`)[0].worth).toBeUndefined();
+      expect(parseQuestions(`${H}\nx\ta\t0\t100\t50\t\t\t0`)).toHaveProperty("error");
+      expect(parseQuestions(`${H}\nx\ta\t0\t100\t50\t\t\t1.5`)).toHaveProperty("error");
+    });
+
+    it("still reads the fixed 8-column order without a header", () => {
+      const row = "山手線の駅はいくつ？\t0駅\t50駅\t３０\t2020年に高輪ゲートウェイ駅ができました\t60\t100\t1";
+      expect(parseQuestions(row)).toEqual({ questions: [yamanote] });
+    });
+  });
+
   it("points at the bad row", () => {
     expect(parseQuestions("a\tb\tc\t50\nx\ty\tz\t120")).toEqual({ error: "2行目: 正解は0〜100の数字にしてください" });
     expect(parseQuestions("a\t0m\t5000m\t6000")).toEqual({ error: "1行目: 正解は0m〜5,000mの数字にしてください" });
-    expect(parseQuestions("a\t\tc\t50")).toEqual({ error: "1行目: お題・左・右の3つを入れてください" });
+    expect(parseQuestions("a\t\tc\t50")).toEqual({ error: "1行目: 左と右を入れてください（自由回答の問題は、左と右を空欄か x にします）" });
   });
 
   it("round-trips through the export", () => {
@@ -544,5 +619,176 @@ describe("hidden totals", () => {
     applyTable(t, 1, { t: "submit", v: 75 }, 1000);
     applyAdmin(t, { t: "reveal" }, 2000);
     expect(buildView(t, { role: "screen" }, new Set(), 2000).tables[0]).toMatchObject({ score: 0.5, rank: 1 });
+  });
+});
+
+const HEADER = "カテゴリ\tお題\t左\t右\t正解\t解説\t所要時間(秒)\t配点\t針の刻み";
+const days = (y: number, m: number, d: number) => Date.UTC(y, m - 1, d) / 86400000;
+
+describe("date dials", () => {
+  it("reads dates in several spellings and rejects impossible ones", () => {
+    expect(parseDate("1983年4月15日")).toEqual({ y: 1983, m: 4, d: 15 });
+    expect(parseDate("2019年10月")).toEqual({ y: 2019, m: 10 });
+    expect(parseDate("1983/4/15")).toEqual({ y: 1983, m: 4, d: 15 });
+    expect(parseDate("2019-10")).toEqual({ y: 2019, m: 10 });
+    expect(parseDate("１９８３年４月１５日")).toEqual({ y: 1983, m: 4, d: 15 });
+    expect(parseDate("2019年13月")).toBeNull();
+    expect(parseDate("2019年2月30日")).toBeNull();
+    expect(parseDate("2019年")).toBeNull();
+  });
+
+  it("counts days since 1970-01-01, or months as year × 12 + month − 1", () => {
+    expect(rangeOf("1950年1月1日", "2000年12月31日")).toEqual({ min: days(1950, 1, 1), max: days(2000, 12, 31), unit: DAY });
+    expect(rangeOf("1990年1月", "2030年12月")).toEqual({ min: 1990 * 12, max: 2030 * 12 + 11, unit: MONTH });
+  });
+
+  it("writes dates, steps and ISO values", () => {
+    expect(formatValue(days(1983, 4, 15), DAY)).toBe("1983年4月15日");
+    expect(formatValue(2019 * 12 + 9, MONTH)).toBe("2019年10月");
+    expect(formatStep(1, DAY)).toBe("1日");
+    expect(formatStep(3, MONTH)).toBe("3か月");
+    expect(isoDate(days(1983, 4, 15), DAY)).toBe("1983-04-15");
+    expect(isoDate(2019 * 12 + 9, MONTH)).toBe("2019-10");
+  });
+
+  it("steps a long day dial one day at a time, and checks the question", () => {
+    const base = { prompt: "x", left: "1950年1月1日", right: "2000年12月31日", target: days(1983, 4, 15) };
+    expect(scaleOf(base).step).toBe(1);
+    expect(questionProblem({ ...base, step: 1 })).toBeNull();
+    expect(questionProblem({ ...base, step: 1.5 })).toMatch(/針の刻み/);
+    expect(questionProblem({ ...base, right: "2000" })).toBeTruthy();
+    expect(questionProblem({ ...base, left: "1950", right: "2000年12月31日" })).toBeTruthy();
+  });
+
+  it("scores a miss in days as a share of the dial's width", () => {
+    const q = { left: "1950年1月1日", right: "2000年12月31日", target: days(1983, 4, 15), worth: 100 };
+    const width = days(2000, 12, 31) - days(1950, 1, 1);
+    expect(pointsFor(q, q.target + 30)).toBe(Math.round((100 * 30) / width * 10) / 10); // points are rounded to 0.1
+  });
+
+  it("imports a day question", () => {
+    const qs = parsed(`${HEADER}\n数値当て\t東京ディズニーランドの開園日は？\t1950年1月1日\t2000年12月31日\t1983年4月15日\t1983年4月15日開園\t60\t100\t1日単位`);
+    expect(qs).toHaveLength(1);
+    expect(qs[0].target).toBe(days(1983, 4, 15));
+    expect(qs[0].step).toBe(1);
+    expect(scaleOf(qs[0]).unit).toBe(DAY);
+  });
+
+  it("imports a month question", () => {
+    const qs = parsed(`${HEADER}\n年代当て\t消費税が10％になったのは？\t1990年1月1日\t2030年12月1日\t2019年10月\t解説\t60\t100\t1月単位`);
+    expect(qs[0]).toMatchObject({ left: "1990年1月", right: "2030年12月", target: 2019 * 12 + 9 });
+    expect(scaleOf(qs[0]).unit).toBe(MONTH);
+  });
+
+  it("turns a 1年単位 step into a year dial", () => {
+    const qs = parsed(`${HEADER}\n年代当て\t問\t1990年1月1日\t2030年12月1日\t2020年7月1日\t解説\t60\t100\t1年単位`);
+    expect(qs[0]).toMatchObject({ left: "1990年", right: "2030年", target: 2020 });
+  });
+
+  it("refuses a day dial whose answer has no day", () => {
+    const r = parseQuestions(`${HEADER}\n数値当て\t問\t1950年1月1日\t2000年12月31日\t2019年10月\t解説\t60\t100\t1日単位`);
+    expect(r).toHaveProperty("error");
+    expect((r as { error: string }).error).toMatch(/日付/);
+  });
+
+  it("round-trips a date question through TSV", () => {
+    const s = initialState(parsed(`${HEADER}\n数値当て\t問\t1950年1月1日\t2000年12月31日\t1983年4月15日\t解説\t60\t100\t1日単位`));
+    const back = parsed(toTsv(s.questions));
+    expect(back[0].target).toBe(s.questions[0].target);
+  });
+});
+
+describe("free-input questions", () => {
+  const FREE = { prompt: "食べると「安心」するケーキは？", left: "", right: "", target: 0, answer: "ホットケーキ", worth: 100 };
+
+  function freeStarted(): GameState {
+    const s = initialState([FREE, ...Q]);
+    s.tableCount = 3;
+    expect(applyAdmin(s, { t: "start", qid: s.questions[0].id }, 0)).toBeUndefined();
+    return s;
+  }
+
+  it("imports a row with blank or x ends as a free question", () => {
+    const row = "ナンセンスクイズ\t食べると「安心」するケーキはなに？\tx\tx\tホットケーキ\tホットするから\t60\t100\t";
+    const qs = parsed(`${HEADER}\n${row}`);
+    expect(qs[0]).toMatchObject({ left: "", right: "", answer: "ホットケーキ" });
+    const blank = parsed(`${HEADER}\nナンセンスクイズ\t問\t\t\tホットケーキ\t解説\t60\t100\t`);
+    expect(blank[0]).toMatchObject({ left: "", right: "", answer: "ホットケーキ" });
+  });
+
+  it("refuses a free row without 正解", () => {
+    expect(parseQuestions(`${HEADER}\nナンセンスクイズ\t問\tx\tx\t\t解説\t60\t100\t`)).toHaveProperty("error");
+  });
+
+  it("matches typed answers loosely", () => {
+    for (const t of ["ホットケーキ", "ほっとけーき", "ﾎｯﾄｹｰｷ", "ホットケーキです！", " ホット ケーキ "]) {
+      expect(isCorrectText("ホットケーキ", t), t).toBe(true);
+    }
+    expect(isCorrectText("ホットケーキ", "パンケーキ")).toBe(false);
+    expect(isCorrectText("ホットケーキ", "")).toBe(false);
+    expect(isCorrectText("ホットケーキ/パンケーキ", "パンケーキ")).toBe(true);
+  });
+
+  it("shows the keywords", () => {
+    expect(answerShown("ホットケーキ/ほっとけーき")).toBe("ホットケーキ（ほっとけーき も正解）");
+  });
+
+  it("takes the worth off each table that typed it right", () => {
+    const s = freeStarted();
+    const id = s.questions[0].id;
+    expect(applyTable(s, 1, { t: "type", text: "ほっとけーき" }, 1000)).toBeUndefined();
+    expect(applyTable(s, 2, { t: "submitText", text: "パンケーキ" }, 1000)).toBeUndefined();
+    applyAdmin(s, { t: "close" }, 2000);
+    applyAdmin(s, { t: "reveal" }, 3000);
+    expect(s.results[id].points).toEqual({ 1: -100, 2: 0, 3: 0 });
+    expect(s.results[id].texts).toEqual({ 1: "ほっとけーき", 2: "パンケーキ" });
+    expect(scoreOf(s, 1)).toBe(-100);
+    expect(scoreOf(s, 2)).toBe(0);
+    expect(scoreOf(s, 3)).toBe(0);
+  });
+
+  it("keeps dial and text messages apart", () => {
+    const s = freeStarted();
+    expect(typeof applyTable(s, 1, { t: "move", v: 5 }, 1000)).toBe("string");
+    expect(typeof applyTable(s, 1, { t: "submit", v: 5 }, 1000)).toBe("string");
+    const d = started();
+    expect(typeof applyTable(d, 1, { t: "type", text: "あ" }, 1000)).toBe("string");
+  });
+
+  it("locks typing after 回答 until 修正する, and handles empty text", () => {
+    const s = freeStarted();
+    applyTable(s, 1, { t: "submitText", text: "パンケーキ" }, 1000);
+    applyTable(s, 1, { t: "type", text: "ホットケーキ" }, 1100);
+    expect(s.answers[1].text).toBe("パンケーキ");
+    applyTable(s, 1, { t: "unsubmit" }, 1200);
+    applyTable(s, 1, { t: "type", text: "ホットケーキ" }, 1300);
+    expect(s.answers[1].text).toBe("ホットケーキ");
+    applyTable(s, 1, { t: "type", text: "" }, 1400);
+    expect(s.answers[1]).toBeUndefined();
+    expect(typeof applyTable(s, 1, { t: "submitText", text: "" }, 1500)).toBe("string");
+  });
+
+  it("builds views for a free question", () => {
+    const s = freeStarted();
+    applyTable(s, 1, { t: "submitText", text: "ほっとけーき" }, 1000);
+    applyTable(s, 2, { t: "submitText", text: "パンケーキ" }, 1000);
+    applyAdmin(s, { t: "reveal" }, 2000);
+    const screen = buildView(s, { role: "screen" }, new Set(), 2000);
+    expect(screen.question!.free).toBe(true);
+    expect(screen.maxScore).toBe(200); // the two dial questions only
+    expect(screen.result!.answer).toBe("ホットケーキ");
+    expect(screen.result!.texts).toEqual({ 1: "ほっとけーき", 2: "パンケーキ" });
+    const phone = buildView(s, { role: "table", n: 2 }, new Set(), 2000);
+    expect(phone.result!.texts).toEqual({ 2: "パンケーキ" });
+  });
+
+  it("re-scores a revealed free question when its answer is edited", () => {
+    const s = freeStarted();
+    const q = s.questions[0];
+    applyTable(s, 1, { t: "submitText", text: "ほっとけーき" }, 1000);
+    applyTable(s, 2, { t: "submitText", text: "パンケーキ" }, 1000);
+    applyAdmin(s, { t: "reveal" }, 2000);
+    expect(applyAdmin(s, { t: "updateQuestion", id: q.id, question: { ...FREE, answer: "パンケーキ" } }, 3000)).toBeUndefined();
+    expect(s.results[q.id].points).toEqual({ 1: 0, 2: -100, 3: 0 });
   });
 });

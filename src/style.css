@@ -780,6 +780,7 @@ circle.needle-ink {
 }
 
 .nudge {
+  position: relative;
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -812,6 +813,58 @@ circle.needle-ink {
 
 .nudge-value.long {
   font-size: 2.3rem;
+}
+
+/* Date questions: an invisible date input over the value, so a tap opens the phone's calendar. */
+.nudge-picker {
+  position: absolute;
+  inset: 0 72px;
+  width: auto;
+  height: 100%;
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  opacity: 0;
+  cursor: pointer;
+}
+
+.nudge-picker:disabled {
+  display: none;
+}
+
+/* Free-input questions: a big text box in the card where the dial would be. */
+.free-form {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.answering .dial-card.free-card,
+.free-card {
+  min-height: 0;
+  padding: 18px 14px;
+}
+
+.free-input {
+  width: 100%;
+  font-size: 1.6rem;
+  font-weight: 900;
+  text-align: center;
+  padding: 12px 10px;
+  border: 3px solid var(--blue);
+  border-radius: 16px;
+  background: var(--card);
+  color: var(--mix);
+}
+
+.free-mine {
+  margin: 0;
+  text-align: center;
+  font-size: 1.6rem;
+  font-weight: 900;
+  color: var(--mix);
+  overflow-wrap: anywhere;
 }
 
 .nudge-value.longer {
@@ -1094,6 +1147,48 @@ body[data-page="screen"] {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+
+/* Free-input questions on the projector: the answers where the dial would be. */
+.free-box {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  overflow: hidden;
+  /* room for the chips' pink offset shadow, which overflow would cut off */
+  padding: 0 calc(0.8 * var(--sh, 1vh)) calc(0.8 * var(--sh, 1vh)) 0;
+}
+
+.free-note {
+  text-align: center;
+  font-size: calc(4 * var(--sh, 1vh));
+  font-weight: 900;
+  color: var(--mix);
+}
+
+.free-grid {
+  grid-template-columns: repeat(auto-fill, minmax(calc(22 * var(--sw, 1vw)), 1fr));
+}
+
+.free-chip {
+  border-radius: 20px;
+  transition: opacity 0.4s, background 0.4s;
+}
+
+.free-chip .table-chip-name {
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+
+.free-chip.right {
+  background: var(--pink);
+  border-color: var(--pink);
+}
+
+.free-chip.wrong {
+  opacity: 0.4;
 }
 
 .screen-round {

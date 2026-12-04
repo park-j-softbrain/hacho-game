@@ -15,7 +15,44 @@ export type Question = {
   worth: number; // 配点: 範囲の端から端までずれたときの点数
   step?: number; // 針の刻み、問題の単位で。なければ範囲の約1%
   color?: string; // 色の問題（左右が色コード）の正解の色 "#BC002D"。target はその帯の上の位置 0〜100
+  // 自由回答の問題の正解。回答がこの言葉を含めば正解で、配点のぶん合計が減る。
+  // 「/」で区切ると、どれか1つを含めば正解。この問題では left・right は空、target は 0
+  answer?: string;
 };
+
+export function isFree(q: { answer?: string }): boolean {
+  return typeof q.answer === "string";
+}
+
+const MAX_TEXT = 40;
+
+// For matching typed answers: width, case and katakana/hiragana don't matter, nor do spaces and punctuation.
+export function normalizeAnswer(t: string): string {
+  return t
+    .normalize("NFKC")
+    .toLowerCase()
+    .replace(/[\u30a1-\u30f6]/g, (c) => String.fromCharCode(c.charCodeAt(0) - 0x60))
+    .replace(/[\s・、。,.!?！？「」『』()（）"'“”‘’]/g, "");
+}
+
+export function answerKeywords(answer: string): string[] {
+  return answer
+    .split(/[/／]/)
+    .map(normalizeAnswer)
+    .filter((k) => k !== "");
+}
+
+// The keywords as shown at the reveal: "ホットケーキ/ほっとけーき" -> "ホットケーキ（ほっとけーき も正解）"
+export function answerShown(answer: string): string {
+  const [first, ...rest] = answer.split(/[/／]/).map((x) => x.trim()).filter(Boolean);
+  return rest.length ? `${first}（${rest.join("・")} も正解）` : (first ?? "");
+}
+
+// A typed answer is correct when it contains any of the keywords: "ホットケーキです" contains "ホットケーキ".
+export function isCorrectText(answer: string, text: string): boolean {
+  const t = normalizeAnswer(text);
+  return t !== "" && answerKeywords(answer).some((k) => t.includes(k));
+}
 
 // seconds and worth may be left out: they fall back to DEFAULT_SECONDS and DEFAULT_WORTH.
 export type QuestionInput = Omit<Question, "id" | "seconds" | "worth"> & { seconds?: number; worth?: number };
@@ -23,6 +60,7 @@ export type QuestionInput = Omit<Question, "id" | "seconds" | "worth"> & { secon
 export const DEFAULT_WORTH = 100;
 export const MAX_WORTH = 100000;
 export const MAX_STEPS = 1000; // the finest step: 1/1000 of the range
+export const MAX_DATE_STEPS = 40000; // a date dial may go day by day across about a century
 
 // ---- the dial's range ----
 // When both end labels start with a number ("0m" and "5,000m"), the dial runs
@@ -47,28 +85,110 @@ export function parseLabel(label: string): { n: number; unit: string } | null {
 
 export function rangeOf(left: string, right: string): { min: number; max: number; unit: string } {
   if (colorEnds(left, right)) return { min: 0, max: 100, unit: "" };
+  const da = parseDate(left);
+  const db = parseDate(right);
+  if (da && db) {
+    const unit = da.d !== undefined || db.d !== undefined ? DAY : MONTH;
+    const min = dateNumber(da, unit);
+    const max = dateNumber(db, unit);
+    if (min !== max) return { min, max, unit };
+  }
   const a = parseLabel(left);
   const b = parseLabel(right);
   if (!a || !b || a.n === b.n) return { min: 0, max: 100, unit: "" };
   return { min: a.n, max: b.n, unit: b.unit || a.unit };
 }
 
+// ---- dates ----
+// When both ends are dates the dial runs on whole days ("1950年1月1日"〜"2000年12月31日")
+// or, when neither end names a day, whole months ("1990年1月"〜"2030年12月"). A day is
+// counted from 1970-01-01 and a month is year × 12 + month − 1, so the range, the step
+// and the scoring stay plain arithmetic. The unit carries the kind: DAY or MONTH.
+export const DAY = "@day";
+export const MONTH = "@month";
+
+export function isDateUnit(unit: string): boolean {
+  return unit === DAY || unit === MONTH;
+}
+
+type DateParts = { y: number; m: number; d?: number };
+
+// "1983年4月15日", "2019年10月", "1983/4/15", "2019-10" (full-width digits too); anything else is null.
+export function parseDate(raw: string): DateParts | null {
+  const t = halfWidth(raw).replace(/\s/g, "");
+  const m = /^(\d{4})年(\d{1,2})月(?:(\d{1,2})日)?$/.exec(t) ?? /^(\d{4})[/.-](\d{1,2})(?:[/.-](\d{1,2}))?$/.exec(t);
+  if (!m) return null;
+  const y = Number(m[1]);
+  const mo = Number(m[2]);
+  if (mo < 1 || mo > 12) return null;
+  if (m[3] === undefined) return { y, m: mo };
+  const d = Number(m[3]);
+  const back = new Date(Date.UTC(y, mo - 1, d));
+  if (back.getUTCMonth() !== mo - 1 || back.getUTCDate() !== d) return null;
+  return { y, m: mo, d };
+}
+
+function dateNumber(p: DateParts, unit: string): number {
+  return unit === DAY ? Date.UTC(p.y, p.m - 1, p.d ?? 1) / 86400000 : p.y * 12 + p.m - 1;
+}
+
+// A date typed as an answer, on a dial of this unit: a day dial needs the day, a month dial ignores it.
+export function dateValue(raw: string, unit: string): number | null {
+  const p = parseDate(raw);
+  if (!p || (unit === DAY && p.d === undefined)) return null;
+  return dateNumber(p, unit);
+}
+
+// "1983年4月15日" / "2019年10月"
+function formatDate(v: number, unit: string): string {
+  if (unit === MONTH) {
+    const i = Math.round(v);
+    return `${Math.floor(i / 12)}年${(((i % 12) + 12) % 12) + 1}月`;
+  }
+  const d = new Date(Math.round(v) * 86400000);
+  return `${d.getUTCFullYear()}年${d.getUTCMonth() + 1}月${d.getUTCDate()}日`;
+}
+
+// "2019-10-01" / "2019-10": the value an <input type="date"> or type="month" takes.
+export function isoDate(v: number, unit: string): string {
+  if (unit === MONTH) {
+    const i = Math.round(v);
+    return `${String(Math.floor(i / 12)).padStart(4, "0")}-${String((((i % 12) + 12) % 12) + 1).padStart(2, "0")}`;
+  }
+  return new Date(Math.round(v) * 86400000).toISOString().slice(0, 10);
+}
+
+// A step or a width as text: "1日", "3か月" on a date dial, else in the question's unit.
+export function formatStep(v: number, unit: string): string {
+  if (unit === DAY) return `${formatValue(v)}日`;
+  if (unit === MONTH) return `${formatValue(v)}か月`;
+  return formatValue(v, unit);
+}
+
 // About 1% of the range, rounded down to 1, 2 or 5 × a power of ten (5000 -> 50, 125 -> 1).
-export function defaultStep(width: number): number {
+// A date dial goes day by day (or month by month) unless that would be too fine.
+export function defaultStep(width: number, unit = ""): number {
+  if (isDateUnit(unit) && Math.abs(width) <= MAX_DATE_STEPS) return 1;
   const x = Math.abs(width) / 100;
   const p = 10 ** Math.floor(Math.log10(x));
   const f = x / p;
   return round6((f >= 5 ? 5 : f >= 2 ? 2 : 1) * p);
 }
 
-function stepOk(step: unknown, width: number): step is number {
-  return typeof step === "number" && Number.isFinite(step) && step > 0 && step <= Math.abs(width) && Math.abs(width) / step <= MAX_STEPS;
+function maxSteps(unit: string): number {
+  return isDateUnit(unit) ? MAX_DATE_STEPS : MAX_STEPS;
+}
+
+function stepOk(step: unknown, width: number, unit = ""): step is number {
+  if (typeof step !== "number" || !Number.isFinite(step) || step <= 0 || step > Math.abs(width)) return false;
+  if (isDateUnit(unit) && !Number.isInteger(step)) return false;
+  return Math.abs(width) / step <= maxSteps(unit);
 }
 
 export function scaleOf(q: { left: string; right: string; step?: number; color?: string }): Scale {
   const r = rangeOf(q.left, q.right);
   const width = r.max - r.min;
-  const sc: Scale = { ...r, step: stepOk(q.step, width) ? q.step : defaultStep(width) };
+  const sc: Scale = { ...r, step: stepOk(q.step, width, r.unit) ? q.step : defaultStep(width, r.unit) };
   const ends = colorEnds(q.left, q.right);
   if (ends) {
     const at = colorTarget(q);
@@ -113,7 +233,9 @@ function round6(x: number): number {
 
 // "3,776m", "-12.5℃": the number the way the projector and phones show it.
 export function formatValue(v: number, unit = ""): string {
-  return v.toLocaleString("ja-JP", { maximumFractionDigits: 2 }) + unit;
+  if (isDateUnit(unit)) return formatDate(v, unit);
+  // A year is not a quantity: "2019年", not "2,019年".
+  return v.toLocaleString("ja-JP", { maximumFractionDigits: 2, useGrouping: !unit.startsWith("年") }) + unit;
 }
 
 export const DEFAULT_SECONDS = 60;
@@ -122,11 +244,12 @@ export const MAX_SECONDS = 600;
 
 export type Phase = "lobby" | "open" | "closed" | "reveal" | "scores" | "finale";
 
-export type Answer = { v: number; submitted: boolean };
+export type Answer = { v: number; submitted: boolean; text?: string }; // text: a free-input question's answer
 
 export type RoundResult = {
-  answers: Record<number, number>;
+  answers: Record<number, number>; // a free-input question keeps 0 here for each table that answered
   points: Record<number, number>;
+  texts?: Record<number, string>; // a free-input question's answers
 };
 
 export type GameState = {
@@ -179,9 +302,13 @@ function round1(x: number): number {
 }
 
 // Every table's miss for one question, from the answers that were in when it closed.
-function scoreRound(s: GameState, q: Question, answers: Record<number, number>): Record<number, number> {
+// A free-input question takes its worth off each table that got it right and leaves the rest at 0.
+function scoreRound(s: GameState, q: Question, answers: Record<number, number>, texts?: Record<number, string>): Record<number, number> {
   const points: Record<number, number> = {};
-  for (const n of tableNumbers(s)) points[n] = n in answers ? pointsFor(q, answers[n]) : missPenalty(q);
+  for (const n of tableNumbers(s)) {
+    if (isFree(q)) points[n] = texts?.[n] !== undefined && isCorrectText(q.answer!, texts[n]) ? -q.worth : 0;
+    else points[n] = n in answers ? pointsFor(q, answers[n]) : missPenalty(q);
+  }
   return points;
 }
 
@@ -312,7 +439,9 @@ export type TableMsg =
   | { t: "name"; name: string }
   | { t: "move"; v: number }
   | { t: "submit"; v: number }
-  | { t: "unsubmit" };
+  | { t: "unsubmit" }
+  | { t: "type"; text: string } // a free-input answer being typed; the last one counts at time-up
+  | { t: "submitText"; text: string };
 
 export type AdminMsg =
   | { t: "start"; qid: string }
@@ -342,10 +471,27 @@ export function applyTable(s: GameState, n: number, m: TableMsg, now: number): s
     case "name":
       setName(s, n, m.name);
       return;
+    case "type":
+    case "submitText": {
+      const q = currentQuestion(s);
+      if (s.phase !== "open" || !q || now > s.deadline + GRACE_MS) return CLOSED;
+      if (!isFree(q)) return "この問題はダイヤルで答えます";
+      if (typeof m.text !== "string") return "回答が読み取れませんでした";
+      if (m.t === "type" && s.answers[n]?.submitted) return; // locked until "修正する"
+      const text = clean(m.text, MAX_TEXT);
+      if (!text) {
+        if (m.t === "submitText") return "回答を入力してください";
+        delete s.answers[n];
+        return;
+      }
+      s.answers[n] = { v: 0, submitted: m.t === "submitText", text };
+      return;
+    }
     case "move":
     case "submit": {
       const q = currentQuestion(s);
       if (s.phase !== "open" || !q || now > s.deadline + GRACE_MS) return CLOSED;
+      if (isFree(q)) return "この問題は文字で答えます";
       if (typeof m.v !== "number" || !Number.isFinite(m.v)) return "回答が読み取れませんでした";
       const v = snap(scaleOf(q), m.v);
       if (m.t === "move" && s.answers[n]?.submitted) return; // locked until "修正する"
@@ -383,8 +529,15 @@ export function applyAdmin(s: GameState, m: AdminMsg, now: number): string | und
       const q = currentQuestion(s);
       if (s.phase !== "closed" || !q) return "締め切ったあとに発表できます";
       const answers: Record<number, number> = {};
-      for (const [key, a] of Object.entries(s.answers)) answers[Number(key)] = a.v;
-      s.results[q.id] = { answers, points: scoreRound(s, q, answers) }; // re-running a question replaces its earlier result
+      const texts: Record<number, string> = {};
+      for (const [key, a] of Object.entries(s.answers)) {
+        answers[Number(key)] = a.v;
+        if (a.text !== undefined) texts[Number(key)] = a.text;
+      }
+      // re-running a question replaces its earlier result
+      s.results[q.id] = isFree(q)
+        ? { answers, points: scoreRound(s, q, answers, texts), texts }
+        : { answers, points: scoreRound(s, q, answers) };
       s.played = [...playedOrder(s).filter((id) => id !== q.id), q.id];
       s.phase = "reveal";
       return;
@@ -455,9 +608,10 @@ export function applyAdmin(s: GameState, m: AdminMsg, now: number): string | und
       if (!fresh.comment) delete old.comment;
       if (fresh.step === undefined) delete old.step;
       if (fresh.color === undefined) delete old.color;
+      if (fresh.answer === undefined) delete old.answer;
       // A question that was already revealed is scored again against its new answer.
       const r = s.results[old.id];
-      if (r) r.points = scoreRound(s, old, r.answers);
+      if (r) r.points = scoreRound(s, old, r.answers, r.texts);
       return;
     }
     case "moveQuestion": {
@@ -522,6 +676,19 @@ function setQuestions(s: GameState, questions: QuestionInput[]) {
 }
 
 function makeQuestion(s: GameState, q: QuestionInput, id = `q${s.nextId++}`): Question {
+  if (isFree(q)) {
+    return {
+      id,
+      prompt: clean(q.prompt, 80),
+      left: "",
+      right: "",
+      target: 0,
+      answer: clean(q.answer, MAX_TEXT),
+      ...(q.comment ? { comment: clean(q.comment, 160) } : {}),
+      seconds: clampInt(q.seconds ?? DEFAULT_SECONDS, MIN_SECONDS, MAX_SECONDS),
+      worth: worthOk(q.worth) ? q.worth : DEFAULT_WORTH,
+    };
+  }
   const left = clean(q.left, 24);
   const right = clean(q.right, 24);
   const r = rangeOf(left, right);
@@ -539,7 +706,7 @@ function makeQuestion(s: GameState, q: QuestionInput, id = `q${s.nextId++}`): Qu
     ...(q.comment ? { comment: clean(q.comment, 160) } : {}),
     seconds: clampInt(q.seconds ?? DEFAULT_SECONDS, MIN_SECONDS, MAX_SECONDS),
     worth: worthOk(q.worth) ? q.worth : DEFAULT_WORTH,
-    ...(stepOk(q.step, r.max - r.min) ? { step: round6(q.step) } : {}),
+    ...(stepOk(q.step, r.max - r.min, r.unit) ? { step: round6(q.step) } : {}),
     ...(color && at !== null ? { color } : {}),
   };
 }
@@ -551,6 +718,14 @@ function worthOk(w: unknown): w is number {
 // What is wrong with a question's answer, worth, step or time, or null. Shared
 // by the admin form and the spreadsheet import, which add where the problem is.
 export function questionProblem(q: QuestionInput): string | null {
+  if (isFree(q)) {
+    if (answerKeywords(q.answer ?? "").length === 0) return "正解とみなす言葉を入れてください";
+    if (q.worth !== undefined && !worthOk(q.worth)) return "配点は1以上の整数にしてください";
+    if (q.seconds !== undefined && !(Number.isInteger(q.seconds) && q.seconds >= MIN_SECONDS && q.seconds <= MAX_SECONDS)) {
+      return `回答時間は${MIN_SECONDS}〜${MAX_SECONDS}秒の整数にしてください`;
+    }
+    return null;
+  }
   const r = rangeOf(q.left ?? "", q.right ?? "");
   const lo = Math.min(r.min, r.max);
   const hi = Math.max(r.min, r.max);
@@ -564,12 +739,17 @@ export function questionProblem(q: QuestionInput): string | null {
     } else if (typeof q.target !== "number" || !Number.isFinite(q.target) || q.target < 0 || q.target > 100) {
       return "正解は色コード（#BC002D など）か0〜100の数字にしてください";
     }
+  } else if (!!parseDate(q.left ?? "") !== !!parseDate(q.right ?? "")) {
+    return "日付の問題は、左と右の両方を「1990年1月1日」のような日付にしてください";
   } else if (typeof q.target !== "number" || !Number.isFinite(q.target) || q.target < lo || q.target > hi) {
-    return `正解は${formatValue(lo, r.unit)}〜${formatValue(hi, r.unit)}の数字にしてください`;
+    return isDateUnit(r.unit)
+      ? `正解は${formatValue(lo, r.unit)}〜${formatValue(hi, r.unit)}の日付にしてください`
+      : `正解は${formatValue(lo, r.unit)}〜${formatValue(hi, r.unit)}の数字にしてください`;
   }
   if (q.worth !== undefined && !worthOk(q.worth)) return "配点は1以上の整数にしてください";
-  if (q.step !== undefined && !stepOk(q.step, width)) {
-    return `針の刻みは${formatValue(round6(width / MAX_STEPS), r.unit)}〜${formatValue(width, r.unit)}の数字にしてください（空欄なら${formatValue(defaultStep(width), r.unit)}）`;
+  if (q.step !== undefined && !stepOk(q.step, width, r.unit)) {
+    const finest = isDateUnit(r.unit) ? Math.max(1, Math.ceil(width / MAX_DATE_STEPS)) : round6(width / MAX_STEPS);
+    return `針の刻みは${formatStep(finest, r.unit)}〜${formatStep(width, r.unit)}の${isDateUnit(r.unit) ? "整数" : "数字"}にしてください（空欄なら${formatStep(defaultStep(width, r.unit), r.unit)}）`;
   }
   if (q.seconds !== undefined && !(Number.isInteger(q.seconds) && q.seconds >= MIN_SECONDS && q.seconds <= MAX_SECONDS)) {
     return `回答時間は${MIN_SECONDS}〜${MAX_SECONDS}秒の整数にしてください`;
@@ -645,18 +825,20 @@ export type View = {
   qid: string | null;
   qNo: number;
   qCount: number;
-  question: { prompt: string; left: string; right: string; scale: Scale } | null;
-  maxScore: number; // every question's worth added up: the most a table can lose
+  question: { prompt: string; left: string; right: string; scale: Scale; free: boolean } | null;
+  maxScore: number; // every dial question's worth added up: the most a table can lose
   startedAt: number;
   deadline: number;
   tables: TableRow[]; // by table number
   // all tables' needles: admin always, projector once the round is closed
-  answers?: { n: number; v: number; submitted: boolean }[];
+  answers?: { n: number; v: number; submitted: boolean; text?: string }[];
   average?: number | null;
   // points = each table's score for this question (lower is better); ranks only cover tables that answered.
   // While the totals are hidden, a phone gets only its own points and rank.
   result?: {
     target: number;
+    answer?: string; // a free-input question's keywords
+    texts?: Record<number, string>; // a free-input question's answers (a phone gets only its own while the totals are hidden)
     comment?: string;
     points: Record<number, number>;
     ranks: Record<number, number>;
@@ -738,8 +920,10 @@ export function buildView(s: GameState, viewer: Viewer, online: Set<number>, now
     qid: q?.id ?? null,
     qNo: q ? s.questions.indexOf(q) + 1 : 0,
     qCount: s.questions.length,
-    question: q && s.phase !== "lobby" ? { prompt: q.prompt, left: q.left, right: q.right, scale: scaleOf(q) } : null,
-    maxScore: s.questions.reduce((a, x) => a + (x.worth ?? DEFAULT_WORTH), 0),
+    question:
+      q && s.phase !== "lobby" ? { prompt: q.prompt, left: q.left, right: q.right, scale: scaleOf(q), free: isFree(q) } : null,
+    // a free-input question can only take points off, so it adds nothing to what a table can lose
+    maxScore: s.questions.reduce((a, x) => a + (isFree(x) ? 0 : (x.worth ?? DEFAULT_WORTH)), 0),
     startedAt: s.startedAt,
     deadline: s.deadline,
     tables: tableNumbers(s).map((n) => ({
@@ -753,20 +937,35 @@ export function buildView(s: GameState, viewer: Viewer, online: Set<number>, now
     })),
   };
   if (viewer.role === "admin" || (viewer.role === "screen" && roundOver)) {
-    view.answers = Object.entries(s.answers).map(([n, a]) => ({ n: Number(n), v: a.v, submitted: a.submitted }));
-    view.average = average(view.answers.map((a) => a.v));
+    view.answers = Object.entries(s.answers).map(([n, a]) => ({
+      n: Number(n),
+      v: a.v,
+      submitted: a.submitted,
+      ...(a.text !== undefined ? { text: a.text } : {}),
+    }));
+    view.average = q && isFree(q) ? null : average(view.answers.map((a) => a.v));
   }
   if (s.phase === "reveal" && q) {
     const r = s.results[q.id];
     const ex = r ? extremes(r) : null;
     let points = r?.points ?? {};
     let roundRank = r ? roundRanks(r) : {};
+    let texts = r?.texts;
     if (hide && viewer.role === "table") {
       const n = viewer.n;
       points = n in points ? { [n]: points[n] } : {};
       roundRank = n in roundRank ? { [n]: roundRank[n] } : {};
+      texts = texts && n in texts ? { [n]: texts[n] } : texts && {};
     }
-    view.result = { target: q.target, comment: q.comment, points, ranks: roundRank, best: ex?.best ?? null, worst: ex?.worst ?? null };
+    view.result = {
+      target: q.target,
+      ...(isFree(q) ? { answer: q.answer, texts: texts ?? {} } : {}),
+      comment: q.comment,
+      points,
+      ranks: roundRank,
+      best: ex?.best ?? null,
+      worst: ex?.worst ?? null,
+    };
   }
   if (s.phase === "scores" && !hide) view.board = buildBoard(s);
   if (s.phase === "finale") {
