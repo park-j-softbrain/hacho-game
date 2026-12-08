@@ -2,6 +2,7 @@ import { useRef, useState } from "preact/hooks";
 import {
   DEFAULT_SECONDS,
   DEFAULT_WORTH,
+  HOWTO_STEPS,
   MAX_SECONDS,
   MIN_SECONDS,
   type QuestionInput,
@@ -23,6 +24,14 @@ import { storage, useGame } from "../net";
 import { Banner, Center, Countdown, Logo, PHASE_LABEL } from "../ui";
 
 export const ADMIN_KEY = "adminKey";
+
+// A question's name as the room sees it: 練習, or Q1… counting only the questions that score.
+function qLabel(questions: { id: string; practice?: boolean }[], id: string): string {
+  const q = questions.find((x) => x.id === id);
+  if (!q) return "";
+  if (q.practice) return "練習";
+  return `Q${questions.filter((x) => !x.practice).indexOf(q) + 1}`;
+}
 
 export function AdminPage() {
   const [key, setKey] = useState(() => storage.get(ADMIN_KEY));
@@ -106,9 +115,14 @@ function Console({ k, onLogout }: { k: string; onLogout: () => void }) {
           <span class={`phase phase-${view.phase}`}>
             {PHASE_LABEL[view.phase]}
           </span>
-          {current >= 0 && view.phase !== "lobby" && (
+          {current >= 0 && view.question && (
             <span class="chip chip-small">
-              Q{current + 1} / {questions.length}
+              {questions[current].practice ? "練習" : `${qLabel(questions, questions[current].id)} / ${view.qCount}`}
+            </span>
+          )}
+          {view.phase === "howto" && (
+            <span class="chip chip-small">
+              {view.howto} / {HOWTO_STEPS}
             </span>
           )}
           <span class="conn">
@@ -172,19 +186,59 @@ function Controls({ view, send }: { view: View; send: Send }) {
   const start = (qid: string) => send({ t: "start", qid });
   const q = questions[current];
   const open = view.phase === "open";
+  const howto = view.phase === "howto";
+  const step = view.howto ?? 1;
+  // After あそびかた: the practice question if there is one still to play, else 本番.
+  const practice = questions.find((x) => x.practice && !x.done) ?? null;
+  const afterHowto = () => (practice ? start(practice.id) : send({ t: "kickoff" }));
+  const afterHowtoLabel = practice ? `▶ 練習問題を出題（${practice.seconds}秒）` : "本番をはじめる ▶";
+  // Before anything has been played, the game opens with あそびかた.
+  const fresh = view.phase === "lobby" && !questions.some((x) => x.done);
+  const practiceShown = view.phase === "reveal" && !!q?.practice;
 
   return (
     <section class="panel controls">
       <h2>進行</h2>
-      {q && view.phase !== "lobby" && (
+      {q && view.question && (
         <p class="controls-q">
-          Q{current + 1}「{q.prompt}」 {q.left} ↔ {q.right}
+          {qLabel(questions, q.id)}「{q.prompt}」 {q.left} ↔ {q.right}
+        </p>
+      )}
+      {howto && (
+        <p class="controls-q">
+          あそびかた {step} / {HOWTO_STEPS}（スクリーンとスマホが一緒に進みます）
         </p>
       )}
       {open && (
         <Countdown startedAt={view.startedAt} deadline={view.deadline} />
       )}
       <div class="controls-buttons">
+        {fresh && (
+          <button class="primary" onClick={() => send({ t: "howto", step: 1 })}>
+            あそびかたを始める
+          </button>
+        )}
+        {howto && (
+          <>
+            <button class="secondary" disabled={step <= 1} onClick={() => send({ t: "howto", step: step - 1 })}>
+              ◀ 前へ
+            </button>
+            {step < HOWTO_STEPS ? (
+              <>
+                <button class="primary" onClick={() => send({ t: "howto", step: step + 1 })}>
+                  次へ ▶
+                </button>
+                <button class="secondary" onClick={afterHowto}>
+                  あそびかたを飛ばす
+                </button>
+              </>
+            ) : (
+              <button class="primary" onClick={afterHowto}>
+                {afterHowtoLabel}
+              </button>
+            )}
+          </>
+        )}
         {open && (
           <button class="primary" onClick={() => send({ t: "close" })}>
             締め切る
@@ -195,7 +249,13 @@ function Controls({ view, send }: { view: View; send: Send }) {
             正解を発表
           </button>
         )}
-        {view.phase === "reveal" && !view.final && (
+        {practiceShown && (
+          // practice counts for nothing, so there is no score screen after it
+          <button class="primary" onClick={() => send({ t: "kickoff" })}>
+            本番をはじめる ▶
+          </button>
+        )}
+        {view.phase === "reveal" && !view.final && !practiceShown && (
           <button
             class={next ? "secondary" : "primary"}
             onClick={() => send({ t: "scores" })}
@@ -203,12 +263,12 @@ function Controls({ view, send }: { view: View; send: Send }) {
             {view.secret ? "途中経過を表示" : "スコアを表示"}
           </button>
         )}
-        {!open && view.phase !== "closed" && view.phase !== "finale" && next && (
-          <button class="primary" onClick={() => start(next.id)}>
-            ▶ Q{questions.indexOf(next) + 1} を出題（{next.seconds}秒）
+        {!open && !howto && view.phase !== "closed" && view.phase !== "finale" && next && (
+          <button class={fresh || practiceShown ? "secondary" : "primary"} onClick={() => start(next.id)}>
+            {next.practice ? "▶ 練習問題を出題" : `▶ ${qLabel(questions, next.id)} を出題`}（{next.seconds}秒）
           </button>
         )}
-        {!open && view.phase !== "closed" && view.phase !== "finale" && !next && (
+        {!open && !howto && view.phase !== "closed" && view.phase !== "finale" && !next && (
           <button class="primary" onClick={() => send({ t: "finale" })}>
             全問終了画面へ
           </button>
@@ -226,6 +286,11 @@ function Controls({ view, send }: { view: View; send: Send }) {
         {view.phase !== "lobby" && !open && (
           <button class="secondary" onClick={() => send({ t: "lobby" })}>
             待機画面に戻す
+          </button>
+        )}
+        {!fresh && (view.phase === "lobby" || view.phase === "kickoff") && (
+          <button class="secondary" onClick={() => send({ t: "howto", step: 1 })}>
+            あそびかたを見せる
           </button>
         )}
       </div>
@@ -535,7 +600,7 @@ function Questions({ view, send }: { view: View; send: Send }) {
           if (editing === q.id) {
             return (
               <QuestionForm
-                title={`Q${i + 1} を編集`}
+                title={`${qLabel(admin.questions, q.id)} を編集`}
                 initial={q}
                 note={
                   q.done
@@ -554,7 +619,7 @@ function Questions({ view, send }: { view: View; send: Send }) {
               class={`card question-card${live ? " card-dots live" : ""}`}
             >
               <div class="question-top">
-                <span class="display q-big">Q{i + 1}</span>
+                <span class="display q-big">{qLabel(admin.questions, q.id)}</span>
                 <span
                   class={`status ${live ? "status-unsent" : q.done ? "status-sent" : "status-none"}`}
                 >
@@ -562,6 +627,7 @@ function Questions({ view, send }: { view: View; send: Send }) {
                 </span>
               </div>
               <p class="question-prompt">{q.prompt}</p>
+              {q.practice && <p class="small">練習問題：点数には入りません。番号は次の問題から Q1 です</p>}
               {isFree(q) ? (
                 <p class="question-meta">
                   自由回答・正解 <b class="display">{answerShown(q.answer!)}</b>・{q.seconds}秒・正解で−{q.worth}点
@@ -589,7 +655,7 @@ function Questions({ view, send }: { view: View; send: Send }) {
                 <button
                   class="link question-move"
                   disabled={busy || i === 0}
-                  aria-label={`Q${i + 1}を上へ`}
+                  aria-label={`${qLabel(admin.questions, q.id)}を上へ`}
                   title="上へ"
                   onClick={() => send({ t: "moveQuestion", id: q.id, by: -1 })}
                 >
@@ -598,7 +664,7 @@ function Questions({ view, send }: { view: View; send: Send }) {
                 <button
                   class="link question-move question-move-last"
                   disabled={busy || i === admin.questions.length - 1}
-                  aria-label={`Q${i + 1}を下へ`}
+                  aria-label={`${qLabel(admin.questions, q.id)}を下へ`}
                   title="下へ"
                   onClick={() => send({ t: "moveQuestion", id: q.id, by: 1 })}
                 >
@@ -616,7 +682,7 @@ function Questions({ view, send }: { view: View; send: Send }) {
                   disabled={locked}
                   onClick={() =>
                     confirm(
-                      `Q${i + 1}「${q.prompt}」を削除しますか？${q.done ? "この問題の得点も消えます。" : ""}`,
+                      `${qLabel(admin.questions, q.id)}「${q.prompt}」を削除しますか？${q.done ? "この問題の得点も消えます。" : ""}`,
                     ) && send({ t: "deleteQuestion", id: q.id })
                   }
                 >
@@ -669,10 +735,11 @@ function QuestionForm({
   const [seconds, setSeconds] = useState(String(initial?.seconds ?? DEFAULT_SECONDS));
   const [worth, setWorth] = useState(String(initial?.worth ?? DEFAULT_WORTH));
   const [step, setStep] = useState(initial?.step !== undefined ? String(initial.step) : "");
+  const [practice, setPractice] = useState(!!initial?.practice);
   const num = (v: string) => (v.trim() === "" ? NaN : Number(v));
   const color = colorEnds(left, right) && !/^\s*-?[\d.]+\s*$/.test(target);
   const q: QuestionInput = free
-    ? { prompt, left: "", right: "", target: 0, answer, comment, seconds: num(seconds), worth: num(worth) }
+    ? { prompt, left: "", right: "", target: 0, answer, comment, seconds: num(seconds), worth: num(worth), practice }
     : {
         prompt,
         left,
@@ -683,6 +750,7 @@ function QuestionForm({
         seconds: num(seconds),
         worth: num(worth),
         ...(step.trim() !== "" ? { step: num(step) } : {}),
+        practice,
       };
   const range = rangeOf(left, right);
   const sc = scaleOf({ left, right });
@@ -799,6 +867,10 @@ function QuestionForm({
         />
       </label>
       )}
+      <label class="check">
+        <input type="checkbox" checked={practice} onChange={(e) => setPractice(e.currentTarget.checked)} />
+        練習問題（点数に入れない。あそびかたのあとに出題します）
+      </label>
       {problem && <p class="small error">{problem}</p>}
       {note && <p class="small">{note}</p>}
       <div class="controls-buttons">
@@ -879,6 +951,7 @@ function Import({ view, send }: { view: View; send: Send }) {
         左右の両方に「明るい赤 #FF9A9A」「暗い赤 #4A0012」のように色コードを入れると、色のダイヤルになります。正解も「#BC002D」のように色コードで書き、左右の間の明るさにしてください。
         左右に「1950年1月1日」「2000年12月31日」のような日付を入れると、日付のダイヤルになります。正解も「1983年4月15日」のように書きます。針の刻みを「1月単位」にすると月ごと（正解は「2019年10月」）、「1年単位」にすると年ごとになります。
         左右を空欄か「x」にすると自由回答の問題になり、スマホで文字を入力して答えます。正解の欄には正解とみなす言葉を書きます。回答がその言葉を含めば正解で、配点のぶん合計から点をひきます（「/」で区切ると複数の言葉を正解にできます）。
+        「カテゴリ」の列に「練習問題」と書いた行は練習問題になり、点数に入りません。
         読み込むと問題一覧が置き換わります。これまでの得点は残ります。
       </p>
       <textarea

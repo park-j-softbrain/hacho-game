@@ -71,7 +71,9 @@ export const TSV_HEADER = ["お題", "左", "右", "正解", "解説", "所要�
 // 正解 and 針の刻み are in the question's own unit ("0m"〜"5,000m" なら 3776, 10).
 // When 左 and 右 both hold a colour code ("明るい赤 #FF9A9A"), 正解 is a colour too.
 // A JSON array also works.
+// A カテゴリ column is read for one thing: a row whose カテゴリ contains 練習 is the practice question.
 const HEADER_ALIASES: Record<string, string> = { 所要時間: "所要時間(秒)", 秒: "所要時間(秒)" };
+const CATEGORY = "カテゴリ";
 
 function headerName(cell: string): string {
   const n = cell.trim().replace(/（/g, "(").replace(/）/g, ")").replace(/\s+/g, "");
@@ -94,7 +96,7 @@ export function parseQuestions(text: string): { questions: QuestionInput[] } | {
   if (hasHeader) {
     for (const [idx, c] of rows[0].cells.entries()) {
       const name = headerName(c);
-      if (TSV_HEADER.includes(name) && !col.has(name)) col.set(name, idx);
+      if ((TSV_HEADER.includes(name) || name === CATEGORY) && !col.has(name)) col.set(name, idx);
     }
     const missing = ["お題", "左", "右", "正解"].filter((n) => !col.has(n));
     if (missing.length) return { error: `見出し行に ${missing.join("・")} の列がありません` };
@@ -116,6 +118,7 @@ export function parseQuestions(text: string): { questions: QuestionInput[] } | {
     const rawSeconds = get("所要時間(秒)");
     const rawWorth = get("配点");
     const rawStep = get("針の刻み");
+    const practice = /練習/.test(get(CATEGORY));
     const free = isFreeEnds(get("左"), get("右"));
     // 針の刻み「1月単位」「1年単位」 turns a day-by-day date dial into a month or year dial.
     const { left, right } = free ? { left: "", right: "" } : dateEndsFor(get("左"), get("右"), rawStep);
@@ -159,6 +162,7 @@ export function parseQuestions(text: string): { questions: QuestionInput[] } | {
         ...(comment ? { comment } : {}),
         ...(seconds ? { seconds } : {}),
         ...(worth !== undefined ? { worth } : {}),
+        ...(practice ? { practice } : {}),
       };
       const problem = questionProblem(q);
       if (problem) return { error: at + problem };
@@ -175,6 +179,7 @@ export function parseQuestions(text: string): { questions: QuestionInput[] } | {
       ...(seconds ? { seconds } : {}),
       ...(worth !== undefined ? { worth } : {}),
       ...(step !== undefined ? { step } : {}),
+      ...(practice ? { practice } : {}),
     };
     const problem = questionProblem(q);
     if (problem) return { error: at + problem };
@@ -211,6 +216,7 @@ function parseJson(body: string): { questions: QuestionInput[] } | { error: stri
       ...(seconds ? { seconds } : {}),
       ...(r.worth != null ? { worth: Number(r.worth) } : {}),
       ...(r.step != null ? { step: Number(r.step) } : {}),
+      ...(r.practice ? { practice: true } : {}),
     };
     const problem = questionProblem(q);
     if (problem) return { error: `${i + 1}問目: ${problem}` };
@@ -274,6 +280,7 @@ export function toTsv(questions: Question[]): string {
     String(q.seconds),
     String(q.worth),
     q.step !== undefined ? String(q.step) : "",
+    q.practice ? "練習問題" : "",
   ]);
-  return [TSV_HEADER, ...rows].map((r) => r.join("\t")).join("\n");
+  return [[...TSV_HEADER, CATEGORY], ...rows].map((r) => r.join("\t")).join("\n");
 }

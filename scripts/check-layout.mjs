@@ -42,7 +42,24 @@ const QUESTIONS = [
   { prompt: "社長が好きなカレーの辛さは？", left: "甘口", right: "激辛", target: 70, comment: "社長に事前に聞いた答えを正解にしてください" },
   { prompt: "東京ディズニーランドが開園したのはいつ？", left: "1950年1月1日", right: "2000年12月31日", target: 4852, comment: "1983年（昭和58年）4月15日開園", step: 1 },
   { prompt: "食べると「安心」するケーキはなに？", left: "", right: "", target: 0, answer: "ホットケーキ/ほっとけーき", comment: "ホッとするから" },
+  { prompt: "日本の国民の祝日は年に何日？", left: "0日", right: "50日", target: 16, practice: true },
 ];
+const PRACTICE = 7;
+// あそびかた's four slides, then the practice question and the 本番 card
+async function opening(label) {
+  for (let step = 1; step <= 4; step++) {
+    await send({ t: "howto", step });
+    await shoot(`howto-${step}`, step === 2 ? 2500 : 1500);
+  }
+  await send({ t: "start", qid: admin.last.admin.questions[PRACTICE].id });
+  for (const [i, f] of SPREAD.entries()) if (f != null && i + 1 !== PHONE) await answer(i + 1, f, false);
+  await shoot("open-practice");
+  await answer(PHONE, 0.34);
+  await reveal();
+  await shoot("reveal-practice", label === "screen" ? 4500 : 2500);
+  await send({ t: "kickoff" });
+  await shoot("kickoff");
+}
 const TEXTS = ["ホットケーキ", "パンケーキ", "ほっとけーき！", "チーズケーキ", null, "安心ケーキ", "ホットケーキです", "ショートケーキとモンブランとチョコレートケーキの盛り合わせ", "ﾎｯﾄｹｰｷ", null, "ロールケーキ", "ホットケーキ"];
 const NAMES = ["営業二課", "カスタマーサクセス第一グループ", "経理のみなさん", "開発", "人事", "総務", "マーケティング戦略推進室", "品質保証", "情報システム", "広報", "法務", "カレー部"];
 async function setup(tables, hide, named = true) {
@@ -164,6 +181,7 @@ const SPREAD = [0.7, 0.75, 0.2, 0.9, 0.5, 0.6, 0.76, 0.1, 0.3, 0.8, 0.74, 0.4];
 if (PAGE === "screen") {
   await setup(12, true);
   await shoot("lobby");
+  await opening("screen");
   await round(0, [0.3, 0.02, 0.5, 0.1, null, 0.8, 0.4, 0.2, 0.6, null, 0.05, 0.9]);
   await shoot("open");
   await send({ t: "close" });
@@ -199,6 +217,7 @@ if (PAGE === "screen") {
   await shoot("name");
   for (let i = 0; i < 12; i++) await send({ t: "rename", n: i + 1, name: NAMES[i] }, 30);
   await shoot("lobby");
+  await opening("phone");
   await send({ t: "start", qid: admin.last.admin.questions[2].id });
   await answer(PHONE, 0.754, false);
   await shoot("open-long");

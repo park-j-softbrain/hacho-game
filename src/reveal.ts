@@ -102,7 +102,7 @@ export function useScreenSounds(view: View | null, stage: Stage, live: boolean, 
     // a free-input question: someone got it right; a dial question: someone came close
     const hit = view.question?.free ? misses.some((p) => p < 0) : misses.length && Math.min(...misses) <= CLOSE;
     play(hit ? "correct" : "incorrect");
-    if (!hp) return;
+    if (!hp || view.question?.practice) return; // practice takes no HP
     const max = Math.max(1, view.maxScore);
     const low = view.tables.some((t) => {
       const was = max - (t.score - (result.points[t.n] ?? 0));

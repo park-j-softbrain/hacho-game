@@ -18,6 +18,7 @@ export type Question = {
   // 自由回答の問題の正解。回答がこの言葉を含めば正解で、配点のぶん合計が減る。
   // 「/」で区切ると、どれか1つを含めば正解。この問題では left・right は空、target は 0
   answer?: string;
+  practice?: boolean; // 練習問題: played like any other, but never added to the totals and not numbered
 };
 
 export function isFree(q: { answer?: string }): boolean {
@@ -242,7 +243,12 @@ export const DEFAULT_SECONDS = 60;
 export const MIN_SECONDS = 5;
 export const MAX_SECONDS = 600;
 
-export type Phase = "lobby" | "open" | "closed" | "reveal" | "scores" | "finale";
+// howto: the あそびかた slides before the game; kickoff: the 「ここから本番！」 card after the practice question
+export type Phase = "lobby" | "howto" | "kickoff" | "open" | "closed" | "reveal" | "scores" | "finale";
+
+// The あそびかた slides walk through one fixed example, so there is nothing to prepare.
+export const HOWTO_STEPS = 4;
+export const HOWTO_EXAMPLE = { prompt: "富士山の高さは？", left: "0m", right: "5,000m", target: 3776, guess: 3500, worth: 100 } as const;
 
 export type Answer = { v: number; submitted: boolean; text?: string }; // text: a free-input question's answer
 
@@ -268,6 +274,7 @@ export type GameState = {
   deadline: number;
   answers: Record<number, Answer>; // current round, by table
   shown: number; // finale: how many podium places are out (0 = the "全問終了" screen)
+  howto?: number; // the あそびかた slide on show, 1〜HOWTO_STEPS
   // Keep the totals and the ranking off the projector and the phones until the
   // finale has named 1位. Missing (older saved state) counts as on.
   hideTotals?: boolean;
@@ -358,8 +365,24 @@ export function tableNumbers(s: GameState): number[] {
 
 export function scoreOf(s: GameState, n: number): number {
   let total = s.adjust[n] ?? 0;
-  for (const r of Object.values(s.results)) total += r.points[n] ?? 0;
+  for (const id of scoredOrder(s)) total += s.results[id].points[n] ?? 0;
   return round1(total);
+}
+
+// The questions that count: every question but the practice ones.
+export function mainQuestions(s: GameState): Question[] {
+  return s.questions.filter((q) => !q.practice);
+}
+
+// Every counted question has been revealed.
+function allPlayed(s: GameState): boolean {
+  const main = mainQuestions(s);
+  return main.length > 0 && main.every((x) => s.results[x.id]);
+}
+
+// A question's number as the room sees it (Q1 is the first counted question); 0 for practice.
+export function questionNo(s: GameState, q: Question): number {
+  return q.practice ? 0 : mainQuestions(s).indexOf(q) + 1;
 }
 
 export type Standing = { n: number; name: string; score: number; rank: number };
@@ -407,7 +430,7 @@ export function groupsOf(rows: { n: number; score: number }[]): Record<number, n
 // The totals stay hidden until every question is revealed and the finale has shown every place.
 export function totalsHidden(s: GameState): boolean {
   if (s.hideTotals === false) return false;
-  const final = s.questions.length > 0 && s.questions.every((x) => s.results[x.id]);
+  const final = allPlayed(s);
   const places = podium(s).length;
   return !(final && places > 0 && (s.shown ?? 0) >= places);
 }
@@ -449,6 +472,8 @@ export type AdminMsg =
   | { t: "reveal" }
   | { t: "scores" }
   | { t: "lobby" }
+  | { t: "howto"; step: number } // show あそびかた slide 1〜HOWTO_STEPS
+  | { t: "kickoff" } // 「ここから本番！」
   | { t: "finale" } // the "全問終了" screen; phones wait for the results
   | { t: "finaleNext" } // the next podium place
   | { t: "addTime"; seconds: number }
@@ -548,6 +573,15 @@ export function applyAdmin(s: GameState, m: AdminMsg, now: number): string | und
     case "lobby":
       s.phase = "lobby";
       return;
+    case "howto":
+      if (s.phase === "open" || s.phase === "closed") return "出題中です。締め切ってから進めてください";
+      s.phase = "howto";
+      s.howto = clampInt(m.step, 1, HOWTO_STEPS);
+      return;
+    case "kickoff":
+      if (s.phase === "open" || s.phase === "closed") return "出題中です。締め切ってから進めてください";
+      s.phase = "kickoff";
+      return;
     case "finale":
       s.phase = "finale";
       s.shown = 0;
@@ -609,6 +643,7 @@ export function applyAdmin(s: GameState, m: AdminMsg, now: number): string | und
       if (fresh.step === undefined) delete old.step;
       if (fresh.color === undefined) delete old.color;
       if (fresh.answer === undefined) delete old.answer;
+      if (!fresh.practice) delete old.practice;
       // A question that was already revealed is scored again against its new answer.
       const r = s.results[old.id];
       if (r) r.points = scoreRound(s, old, r.answers, r.texts);
@@ -663,6 +698,13 @@ function playedOrder(s: GameState): string[] {
   return [...known, ...Object.keys(s.results).filter((id) => !known.includes(id))];
 }
 
+// The same, without practice questions: the ones that count. Results of questions replaced by a
+// new import stay counted, so loading a new list mid-game keeps the scores.
+function scoredOrder(s: GameState): string[] {
+  const practice = new Set(s.questions.filter((q) => q.practice).map((q) => q.id));
+  return playedOrder(s).filter((id) => !practice.has(id));
+}
+
 // Called by the Worker's alarm when the clock runs out.
 export function closeIfExpired(s: GameState, now: number): boolean {
   if (s.phase !== "open" || now < s.deadline) return false;
@@ -687,6 +729,7 @@ function makeQuestion(s: GameState, q: QuestionInput, id = `q${s.nextId++}`): Qu
       ...(q.comment ? { comment: clean(q.comment, 160) } : {}),
       seconds: clampInt(q.seconds ?? DEFAULT_SECONDS, MIN_SECONDS, MAX_SECONDS),
       worth: worthOk(q.worth) ? q.worth : DEFAULT_WORTH,
+      ...(q.practice ? { practice: true } : {}),
     };
   }
   const left = clean(q.left, 24);
@@ -708,6 +751,7 @@ function makeQuestion(s: GameState, q: QuestionInput, id = `q${s.nextId++}`): Qu
     worth: worthOk(q.worth) ? q.worth : DEFAULT_WORTH,
     ...(stepOk(q.step, r.max - r.min, r.unit) ? { step: round6(q.step) } : {}),
     ...(color && at !== null ? { color } : {}),
+    ...(q.practice ? { practice: true } : {}),
   };
 }
 
@@ -820,12 +864,14 @@ export type View = {
   title: string;
   phase: Phase;
   final: boolean; // every question has been revealed
-  played: number; // questions revealed so far; scores mean nothing before the first
+  played: number; // counted questions revealed so far; scores mean nothing before the first
   secret: boolean; // the totals are hidden from the projector and the phones
   qid: string | null;
-  qNo: number;
-  qCount: number;
-  question: { prompt: string; left: string; right: string; scale: Scale; free: boolean } | null;
+  qNo: number; // 0 for a practice question
+  qCount: number; // counted questions only
+  question: { prompt: string; left: string; right: string; scale: Scale; free: boolean; practice: boolean } | null;
+  howto?: number; // the あそびかた slide, while phase is howto
+  practiceNext?: boolean; // with howto: a practice question is still to be played
   maxScore: number; // every dial question's worth added up: the most a table can lose
   startedAt: number;
   deadline: number;
@@ -879,7 +925,7 @@ export type Board = {
 };
 
 export function buildBoard(s: GameState): Board {
-  const order = playedOrder(s);
+  const order = scoredOrder(s);
   const last = order.at(-1);
   const rows = tableNumbers(s).map((n) => ({
     n,
@@ -891,10 +937,13 @@ export function buildBoard(s: GameState): Board {
     const before = rows.map((r) => round1(scoreOf(s, r.n) - r.pts[r.pts.length - 1]));
     rows.forEach((r, i) => (r.prevRank = 1 + before.filter((b) => b < before[i]).length));
   }
-  const qNo = (id: string) => s.questions.findIndex((q) => q.id === id) + 1;
+  const qNo = (id: string) => mainQuestions(s).findIndex((q) => q.id === id) + 1;
   const lastIndex = last ? qNo(last) : 0;
   return { lastQNo: lastIndex > 0 ? lastIndex : null, qNos: order.map(qNo), rows };
 }
+
+// The phases with a question on screen. The others (lobby, howto, kickoff) send none.
+const ROUND_PHASES: Phase[] = ["open", "closed", "reveal", "scores", "finale"];
 
 export type Viewer =
   | { role: "screen" }
@@ -907,23 +956,25 @@ export function buildView(s: GameState, viewer: Viewer, online: Set<number>, now
   const roundOver = s.phase === "closed" || s.phase === "reveal";
   const secret = totalsHidden(s);
   const hide = secret && viewer.role !== "admin";
-  const played = playedOrder(s);
+  const played = scoredOrder(s);
   const groups = secret && played.length > 0 ? groupsOf([...ranks.values()]) : null;
   const view: View = {
     t: "state",
     now,
     title: s.title,
     phase: s.phase,
-    final: s.questions.length > 0 && s.questions.every((x) => s.results[x.id]),
+    final: allPlayed(s),
     played: played.length,
     secret,
     qid: q?.id ?? null,
-    qNo: q ? s.questions.indexOf(q) + 1 : 0,
-    qCount: s.questions.length,
+    qNo: q ? questionNo(s, q) : 0,
+    qCount: mainQuestions(s).length,
     question:
-      q && s.phase !== "lobby" ? { prompt: q.prompt, left: q.left, right: q.right, scale: scaleOf(q), free: isFree(q) } : null,
+      q && ROUND_PHASES.includes(s.phase)
+        ? { prompt: q.prompt, left: q.left, right: q.right, scale: scaleOf(q), free: isFree(q), practice: !!q.practice }
+        : null,
     // a free-input question can only take points off, so it adds nothing to what a table can lose
-    maxScore: s.questions.reduce((a, x) => a + (isFree(x) ? 0 : (x.worth ?? DEFAULT_WORTH)), 0),
+    maxScore: mainQuestions(s).reduce((a, x) => a + (isFree(x) ? 0 : (x.worth ?? DEFAULT_WORTH)), 0),
     startedAt: s.startedAt,
     deadline: s.deadline,
     tables: tableNumbers(s).map((n) => ({
@@ -966,6 +1017,10 @@ export function buildView(s: GameState, viewer: Viewer, online: Set<number>, now
       best: ex?.best ?? null,
       worst: ex?.worst ?? null,
     };
+  }
+  if (s.phase === "howto") {
+    view.howto = clampInt(s.howto ?? 1, 1, HOWTO_STEPS);
+    view.practiceNext = s.questions.some((x) => x.practice && !s.results[x.id]);
   }
   if (s.phase === "scores" && !hide) view.board = buildBoard(s);
   if (s.phase === "finale") {

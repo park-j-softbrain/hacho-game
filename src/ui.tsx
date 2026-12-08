@@ -86,6 +86,8 @@ export function Burst({ children, label }: { children: ComponentChildren; label?
 
 export const PHASE_LABEL = {
   lobby: "待機中",
+  howto: "あそびかた",
+  kickoff: "本番スタート",
   open: "回答受付中",
   closed: "締め切り",
   reveal: "正解発表中",

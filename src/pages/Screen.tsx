@@ -1,6 +1,6 @@
-import { useState } from "preact/hooks";
+import { useEffect, useState } from "preact/hooks";
 import { endLabel } from "../../shared/color";
-import { type Board, type Extreme, GROUP_NAMES, type View } from "../../shared/game";
+import { type Board, type Extreme, GROUP_NAMES, HOWTO_EXAMPLE, HOWTO_STEPS, type View, pointsFor, scaleOf, snap } from "../../shared/game";
 import { Dial, Ends, Shown, fmt, fmtOn } from "../Dial";
 import { FINALE_SOUNDS, Finale } from "../Finale";
 import { ScoreBand } from "../ScoreBand";
@@ -44,11 +44,20 @@ export function ScreenPage() {
         </div>
         <div class="screen-chips">
           {view.question && view.phase !== "scores" && view.phase !== "finale" && (
+            view.question.practice ? (
+              <span class="chip chip-q chip-practice">練習</span>
+            ) : (
+              <span class="chip chip-q">
+                Q{view.qNo} / {view.qCount}
+              </span>
+            )
+          )}
+          {view.phase === "howto" && (
             <span class="chip chip-q">
-              Q{view.qNo} / {view.qCount}
+              あそびかた {view.howto} / {HOWTO_STEPS}
             </span>
           )}
-          {view.phase !== "lobby" && (
+          {view.phase !== "lobby" && view.phase !== "howto" && view.phase !== "kickoff" && (
             <span class="chip chip-phase">
               {view.phase === "scores"
                 ? view.secret
@@ -62,6 +71,8 @@ export function ScreenPage() {
         </div>
       </header>
       {view.phase === "lobby" && <Lobby view={view} />}
+      {view.phase === "howto" && <Howto view={view} />}
+      {view.phase === "kickoff" && <Kickoff view={view} />}
       {round && <Round view={view} stage={stage} />}
       {view.phase === "finale" && view.finale && <Finale view={view} />}
       {view.phase === "scores" && view.secret && <GroupBoard view={view} />}
@@ -145,6 +156,7 @@ function Round({ view, stage }: { view: View; stage: Stage }) {
         )}
       </div>
       <aside class="screen-side" ref={side}>
+        {view.question!.practice && view.phase === "open" && <PracticeBanner />}
         {view.phase === "open" && <Answering view={view} />}
         {(view.phase === "closed" || (view.phase === "reveal" && intro)) && (
           <div class="card card-dots side-card">
@@ -153,6 +165,7 @@ function Round({ view, stage }: { view: View; stage: Stage }) {
           </div>
         )}
         {view.phase === "reveal" && !intro && result && (q.free ? <FreeResult view={view} /> : <Result view={view} />)}
+        {view.question!.practice && view.phase === "reveal" && !intro && <PracticeBanner after />}
         {view.phase !== "open" && !intro && view.average != null && (
           <div class="average-pill">
             <span>みんなの平均</span>
@@ -160,6 +173,138 @@ function Round({ view, stage }: { view: View; stage: Stage }) {
           </div>
         )}
       </aside>
+    </div>
+  );
+}
+
+function PracticeBanner({ after }: { after?: boolean }) {
+  return (
+    <p class="practice-banner">
+      {after ? "練習なので、" : "練習問題　"}
+      <b>点数には入りません</b>
+    </p>
+  );
+}
+
+// あそびかた: four slides on one fixed example question, stepped through from the admin page.
+const HOWTO_TITLES = ["お題が出ます", "テーブルで相談して、針を回す", "正解とのズレが点数", "おぼえておくこと"];
+
+function Howto({ view }: { view: View }) {
+  const step = view.howto ?? 1;
+  const ex = HOWTO_EXAMPLE;
+  const sc = scaleOf(ex);
+  const swing = useSwing(step === 2, sc);
+  const needle = step === 2 ? swing : step >= 3 ? ex.guess : null;
+  const side = useFitChildren<HTMLElement>(`howto|${step}|${view.practiceNext}`);
+  return (
+    <div class="screen-round howto">
+      <div class="screen-main">
+        <span class="chip chip-small">お題</span>
+        <h2 class="screen-prompt display print">{ex.prompt}</h2>
+        <div class={`dial-box${step === 1 ? " howto-ends" : ""}`}>
+          <Dial scale={sc} value={needle} target={step === 3 ? ex.target : undefined} label="あそびかたの例のダイヤル" />
+          <Ends left={step === 1 ? `左のはし ${ex.left}` : ex.left} right={step === 1 ? `${ex.right} 右のはし` : ex.right} />
+        </div>
+      </div>
+      <aside class="screen-side" ref={side}>
+        <div class="card card-dots side-card howto-card">
+          <p class="howto-title display">
+            <span class="howto-num">{step}</span>
+            {HOWTO_TITLES[step - 1]}
+          </p>
+          <HowtoBody step={step} />
+        </div>
+        <div class="howto-dots" aria-hidden="true">
+          {Array.from({ length: HOWTO_STEPS }, (_, i) => (
+            <i class={i + 1 === step ? "on" : ""} />
+          ))}
+        </div>
+        {step === HOWTO_STEPS && (
+          <p class="practice-banner">
+            {view.practiceNext ? (
+              <>
+                次は<b>練習問題</b>。点数には入りません
+              </>
+            ) : (
+              <>
+                次は<b>本番</b>です
+              </>
+            )}
+          </p>
+        )}
+      </aside>
+    </div>
+  );
+}
+
+function HowtoBody({ step }: { step: number }) {
+  const ex = HOWTO_EXAMPLE;
+  const u = scaleOf(ex).unit;
+  switch (step) {
+    case 1:
+      return (
+        <p class="screen-comment">
+          答えは、左のはしと右のはしのあいだのどこか。この例なら {fmt(0, u)}〜{fmt(5000, u)} のどこかです。
+        </p>
+      );
+    case 2:
+      return (
+        <p class="screen-comment">
+          スマホは1テーブルに1台。みんなで相談して針を合わせ、「この位置で回答する」を押します。時間内なら何度でも直せます。
+        </p>
+      );
+    case 3:
+      return (
+        <>
+          <p class="screen-comment">
+            正解 {fmt(ex.target, u)} に、{fmt(ex.guess, u)} と答えたら
+          </p>
+          <p class="howto-points display print">
+            {fmt(pointsFor(ex, ex.guess))}
+            <small>点</small>
+          </p>
+          <p class="screen-comment howto-small">
+            ズレ {fmt(ex.target - ex.guess, u)} ÷ はばの {fmt(5000, u)} × {ex.worth}点
+          </p>
+          <p class="screen-comment">合計がいちばん少ないチームが優勝！</p>
+        </>
+      );
+    default:
+      return (
+        <dl class="howto-rules">
+          <dt>時間切れ</dt>
+          <dd>最後の針の位置が回答になります</dd>
+          <dt>針を動かさなかった</dt>
+          <dd>いちばん大きいズレになります</dd>
+          <dt>文字で答える問題</dt>
+          <dd>正解すると、合計から点が引かれます</dd>
+        </dl>
+      );
+  }
+}
+
+// The example needle swinging back and forth, to show the motion on slide 2.
+function useSwing(on: boolean, sc: ReturnType<typeof scaleOf>): number {
+  const [v, setV] = useState((sc.min + sc.max) / 2);
+  useEffect(() => {
+    if (!on) return;
+    const t0 = Date.now();
+    const t = setInterval(() => {
+      const f = 0.5 + 0.4 * Math.sin((Date.now() - t0) / 700);
+      setV(snap(sc, sc.min + f * (sc.max - sc.min)));
+    }, 50);
+    return () => clearInterval(t);
+  }, [on]);
+  return v;
+}
+
+// Between the practice question and Q1: from here on, points count.
+function Kickoff({ view }: { view: View }) {
+  return (
+    <div class="screen-lobby kickoff">
+      <p class="kickoff-title display print">ここから本番！</p>
+      <p class="screen-sub">ここからの点数が合計に入ります。合計がいちばん少ないチームが優勝</p>
+      <span class="chip chip-pink kickoff-count">全{view.qCount}問</span>
     </div>
   );
 }

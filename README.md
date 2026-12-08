@@ -12,6 +12,19 @@ an admin page.
 | Admin | staff (password) | `/admin` |
 | QR cards | staff, for printing | `/admin/qr` |
 
+## Opening: あそびかた, then a practice question
+
+Before Q1, the admin presses **あそびかたを始める**. Four slides walk through a fixed example
+(富士山, 0–5,000m) on the projector, and each phone gets a needle to try that sends nothing.
+**次へ** moves the projector and every phone together.
+
+The last slide starts the practice question: any question whose カテゴリ is 「練習問題」 on
+import, or whose 練習問題 box is ticked on the admin page. It plays like any other question and
+each table sees its miss and place, but it never counts: it is left out of the totals, the
+healthbars, the score chart, the question numbers (Q1 is the first counted question) and the
+final ranking. After its reveal, **本番をはじめる** shows a 「ここから本番！」 card, then Q1.
+Without a practice question, the slides lead straight to that card.
+
 ## How a round goes
 
 1. The admin presses **▶ Qn を出題**. The question and the timer appear on the projector and on every phone.
@@ -70,6 +83,8 @@ npm run build && npx wrangler deploy --durable-objects-code-update-mode immediat
    - **Colour codes** (`明るい赤 #FF9A9A` / `暗い赤 #4A0012`): a colour band, and 正解 is a colour (`#BC002D`).
    - **Words** (`甘口` / `激辛`): 0–100, and 正解 is a number on that scale. A survey average or the CEO's own answer makes a good target.
    - **Blank or `x`**: a free-input question. Tables type an answer; it is right if it contains 正解's word (`ホットケーキ`; several words with `/`). Width, case and katakana/hiragana don't matter. A right answer takes 配点 off the table's total; a wrong or missing one changes nothing.
+
+   A カテゴリ column is ignored except for one thing: a row whose カテゴリ contains 練習 (「練習問題」) becomes the practice question.
 
    配点 is a whole number of 1 or more (blank: 100). The miss scores `|正解 − 回答| × 配点 ÷ 範囲の幅`.
 3. Open `/admin/qr` **on the deployed URL** and print one card per table.

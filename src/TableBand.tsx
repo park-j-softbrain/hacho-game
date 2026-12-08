@@ -33,8 +33,8 @@ export function TableBand({ view }: { view: View }) {
 const KANJI = ["一", "二", "三"];
 
 function Seat({ row, view, max, hp, rank }: { row: TableRow; view: View; max: number; hp: number; rank: number }) {
-  // this question's miss, shown while the answer is up
-  const hit = view.phase === "reveal" ? view.result?.points[row.n] : undefined;
+  // this question's miss, shown while the answer is up (a practice question takes no HP)
+  const hit = view.phase === "reveal" && !view.question?.practice ? view.result?.points[row.n] : undefined;
   const pct = `${(hp / max) * 100}%`;
   const cls = ["seat", rank ? `r${rank}` : "", hp / max < 0.2 ? "low" : "", hit != null && hit > 50 ? "shake" : ""];
   return (

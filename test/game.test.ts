@@ -792,3 +792,104 @@ describe("free-input questions", () => {
     expect(s.results[q.id].points).toEqual({ 1: 0, 2: -100, 3: 0 });
   });
 });
+
+describe("あそびかた and the practice question", () => {
+  const P = [
+    { prompt: "祝日は何日？", left: "0日", right: "50日", target: 16, practice: true },
+    { prompt: "森林の割合", left: "0%", right: "100%", target: 75.5 },
+    { prompt: "海の割合", left: "0%", right: "100%", target: 71 },
+  ];
+  function practiced(): GameState {
+    const s = initialState(P);
+    s.tableCount = 2;
+    s.hideTotals = false;
+    applyAdmin(s, { t: "start", qid: s.questions[0].id }, 0);
+    applyTable(s, 1, { t: "submit", v: 17 }, 100);
+    applyTable(s, 2, { t: "submit", v: 30 }, 100);
+    applyAdmin(s, { t: "reveal" }, 200);
+    return s;
+  }
+
+  it("steps through the slides and sends them to every page", () => {
+    const s = initialState(P);
+    expect(applyAdmin(s, { t: "howto", step: 2 }, 0)).toBeUndefined();
+    const v = buildView(s, { role: "table", n: 1 }, new Set(), 0);
+    expect(v.phase).toBe("howto");
+    expect(v.howto).toBe(2);
+    expect(v.practiceNext).toBe(true);
+    expect(v.question).toBeNull();
+    applyAdmin(s, { t: "howto", step: 99 }, 0);
+    expect(s.howto).toBe(4);
+  });
+
+  it("can't interrupt a running round", () => {
+    const s = initialState(P);
+    applyAdmin(s, { t: "start", qid: s.questions[1].id }, 0);
+    expect(applyAdmin(s, { t: "howto", step: 1 }, 0)).toBeTruthy();
+    expect(applyAdmin(s, { t: "kickoff" }, 0)).toBeTruthy();
+    expect(s.phase).toBe("open");
+  });
+
+  it("scores the practice question for each table but adds nothing to the totals", () => {
+    const s = practiced();
+    expect(s.results[s.questions[0].id].points).toEqual({ 1: 2, 2: 28 });
+    expect(scoreOf(s, 1)).toBe(0);
+    expect(scoreOf(s, 2)).toBe(0);
+    const v = buildView(s, { role: "table", n: 1 }, new Set(), 0);
+    expect(v.result?.points[1]).toBe(2);
+    expect(v.question?.practice).toBe(true);
+    expect(v.qNo).toBe(0);
+    expect(v.played).toBe(0);
+  });
+
+  it("numbers and totals only the questions that count", () => {
+    const s = practiced();
+    applyAdmin(s, { t: "kickoff" }, 300);
+    expect(buildView(s, { role: "screen" }, new Set(), 300).qCount).toBe(2);
+    applyAdmin(s, { t: "start", qid: s.questions[1].id }, 400);
+    applyTable(s, 1, { t: "submit", v: 75 }, 500);
+    applyAdmin(s, { t: "reveal" }, 600);
+    const v = buildView(s, { role: "screen" }, new Set(), 600);
+    expect(v.qNo).toBe(1);
+    expect(v.played).toBe(1);
+    expect(v.maxScore).toBe(200);
+    expect(scoreOf(s, 1)).toBe(0.5);
+    applyAdmin(s, { t: "scores" }, 700);
+    expect(buildView(s, { role: "screen" }, new Set(), 700).board?.qNos).toEqual([1]);
+  });
+
+  it("is final, and shows the totals, once every counted question is out", () => {
+    const s = initialState(P);
+    s.tableCount = 2;
+    for (const q of s.questions.slice(1)) {
+      applyAdmin(s, { t: "start", qid: q.id }, 0);
+      applyAdmin(s, { t: "reveal" }, 0);
+    }
+    expect(buildView(s, { role: "screen" }, new Set(), 0).final).toBe(true);
+  });
+
+  it("reads a カテゴリ of 練習問題 as the practice question, and exports it back", () => {
+    const sheet = "カテゴリ\tお題\t左\t右\t正解\n練習問題\t祝日は何日？\t0日\t50日\t16\n数値当て\t山手線の駅は？\t0駅\t50駅\t30";
+    const parsed = parseQuestions(sheet);
+    expect(parsed).toEqual({
+      questions: [
+        { prompt: "祝日は何日？", left: "0日", right: "50日", target: 16, practice: true },
+        { prompt: "山手線の駅は？", left: "0駅", right: "50駅", target: 30 },
+      ],
+    });
+    const s = initialState("questions" in parsed ? parsed.questions : []);
+    expect(parseQuestions(toTsv(s.questions))).toEqual({
+      questions: [
+        { prompt: "祝日は何日？", left: "0日", right: "50日", target: 16, seconds: 60, worth: 100, practice: true },
+        { prompt: "山手線の駅は？", left: "0駅", right: "50駅", target: 30, seconds: 60, worth: 100 },
+      ],
+    });
+  });
+
+  it("drops the practice mark when an edit unticks it", () => {
+    const s = initialState(P);
+    const q = s.questions[0];
+    expect(applyAdmin(s, { t: "updateQuestion", id: q.id, question: { ...P[0], practice: false } }, 0)).toBeUndefined();
+    expect(q.practice).toBeUndefined();
+  });
+});

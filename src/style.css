@@ -3340,3 +3340,141 @@ label.check {
     display: none;
   }
 }
+
+/* ---- あそびかた, the practice question and the 本番 card ---- */
+
+/* the practice question's chip: the purple of both inks, so it never reads as Q-something */
+.chip-practice {
+  background: var(--mix);
+  border-color: var(--mix);
+  color: var(--card);
+  font-family: var(--font);
+  font-weight: 900;
+  letter-spacing: 0.12em;
+}
+
+.practice-banner {
+  margin: 0;
+  padding: calc(1.2 * var(--sh, 1vh)) calc(2 * var(--sw, 1vw));
+  border-radius: 999px;
+  background: var(--mix);
+  color: var(--card);
+  text-align: center;
+  font-size: calc(3 * var(--sh, 1vh));
+  font-weight: 900;
+}
+
+.practice-banner b {
+  color: var(--pink);
+}
+
+.howto-title {
+  display: flex;
+  align-items: center;
+  gap: calc(1.2 * var(--sw, 1vw));
+  margin: 0;
+  font-size: calc(4.4 * var(--sh, 1vh));
+  line-height: 1.25;
+}
+
+.howto-num {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: calc(6 * var(--sh, 1vh));
+  height: calc(6 * var(--sh, 1vh));
+  border-radius: 50%;
+  background: var(--pink);
+  color: var(--mix);
+  font-size: calc(3.4 * var(--sh, 1vh));
+}
+
+.howto-points {
+  margin: 0;
+  font-size: calc(12 * var(--sh, 1vh));
+  line-height: 1;
+  color: var(--blue);
+  text-shadow: 0.05em 0.035em 0 var(--pink);
+}
+
+.howto-points small {
+  font-size: 0.35em;
+  margin-left: 0.1em;
+}
+
+.howto-small {
+  font-size: calc(2.4 * var(--sh, 1vh));
+  font-weight: 700;
+}
+
+/* each rule's name on its own line, the rule under it */
+.howto-rules {
+  display: grid;
+  gap: calc(0.2 * var(--sh, 1vh));
+  margin: calc(0.6 * var(--sh, 1vh)) 0 0;
+  font-size: calc(2.8 * var(--sh, 1vh));
+  line-height: 1.35;
+}
+
+.howto-rules dt {
+  font-weight: 900;
+  color: var(--mix);
+}
+
+.howto-rules dd {
+  margin: 0 0 calc(1.2 * var(--sh, 1vh));
+  font-weight: 700;
+}
+
+.howto-rules dd:last-child {
+  margin-bottom: 0;
+}
+
+.howto-dots {
+  display: flex;
+  justify-content: center;
+  gap: calc(1.2 * var(--sh, 1vh));
+}
+
+.howto-dots i {
+  width: calc(1.8 * var(--sh, 1vh));
+  height: calc(1.8 * var(--sh, 1vh));
+  border: 3px solid var(--blue);
+  border-radius: 50%;
+}
+
+.howto-dots i.on {
+  background: var(--blue);
+}
+
+/* slide 1 points at the two ends */
+.howto-ends .ends {
+  color: var(--pink);
+}
+
+.kickoff-title {
+  margin: 0;
+  font-size: calc(16 * var(--sh, 1vh));
+  line-height: 1.1;
+}
+
+.kickoff .kickoff-count {
+  font-size: calc(3.4 * var(--sh, 1vh));
+  height: calc(7 * var(--sh, 1vh));
+  border-width: 4px;
+}
+
+/* phone */
+.q-no.q-practice {
+  background: var(--mix);
+  font-family: var(--font);
+  font-weight: 900;
+}
+
+.total-pill.practice-note {
+  white-space: normal;
+  border-radius: 24px;
+  font-weight: 900;
+  font-size: 0.95rem;
+  line-height: 1.5;
+}

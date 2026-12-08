@@ -1,6 +1,20 @@
 import type { ComponentChildren } from "preact";
 import { useEffect, useRef, useState } from "preact/hooks";
-import { type Extreme, GROUP_NAMES, MONTH, type View, answerShown, dateValue, fractionOf, isDateUnit, isoDate, snap } from "../../shared/game";
+import {
+  type Extreme,
+  GROUP_NAMES,
+  HOWTO_EXAMPLE,
+  HOWTO_STEPS,
+  MONTH,
+  type View,
+  answerShown,
+  dateValue,
+  fractionOf,
+  isDateUnit,
+  isoDate,
+  scaleOf,
+  snap,
+} from "../../shared/game";
 import { Dial, Ends, Shown, fmt, fmtOn } from "../Dial";
 import { serverNow, useGame, useTick } from "../net";
 import { click, play, useSound } from "../sound";
@@ -80,6 +94,18 @@ function Body({
           </button>
         </Center>
       );
+    case "howto":
+      return <HowtoTry view={view} />;
+    case "kickoff":
+      return (
+        <Center>
+          <Burst>
+            <span class="display">本番！</span>
+          </Burst>
+          <p class="big">ここからの点数が合計に入ります</p>
+          <p>スクリーンに Q1 が出るまでお待ちください</p>
+        </Center>
+      );
     case "open":
       return view.question!.free ? <FreeAnswering view={view} send={send} /> : <Answering view={view} send={send} />;
     case "closed":
@@ -118,7 +144,7 @@ function Body({
       const sc = view.question!.scale;
       return (
         <div class="phone-round">
-          <Burst label="今回の点数（ズレ）">
+          <Burst label={view.question!.practice ? "練習のズレ" : "今回の点数（ズレ）"}>
             {me.answer ? (
               <Fit class="points">
                 {fmt(points ?? 0)}
@@ -153,7 +179,9 @@ function Body({
           </p>
           {result.comment && <p class="small">{result.comment}</p>}
           {me.answer && points != null && <Spread best={result.best} worst={result.worst} mine={points} />}
-          {view.secret ? (
+          {view.question!.practice ? (
+            <PracticeNote />
+          ) : view.secret ? (
             me.group != null && (
               <Fit tag="p" class="total-pill">
                 いまのグループ <b>{GROUP_NAMES[me.group]}</b>
@@ -414,8 +442,10 @@ function FreeResult({ view }: { view: View }) {
       </p>
       {mine !== undefined && <p class="answer-mine">あなたの回答: {mine}</p>}
       {result.comment && <p class="small">{result.comment}</p>}
-      {right && <p class="small">合計から{fmt(-points)}点ひかれます（少ないほど上位）</p>}
-      {view.secret ? (
+      {right && !view.question!.practice && <p class="small">合計から{fmt(-points)}点ひかれます（少ないほど上位）</p>}
+      {view.question!.practice ? (
+        <PracticeNote />
+      ) : view.secret ? (
         me.group != null && (
           <Fit tag="p" class="total-pill">
             いまのグループ <b>{GROUP_NAMES[me.group]}</b>
@@ -426,6 +456,53 @@ function FreeResult({ view }: { view: View }) {
           合計 <b>{fmt(me.score)}</b>点・<b>{me.rank}</b>位
         </Fit>
       )}
+    </div>
+  );
+}
+
+function PracticeNote() {
+  return (
+    <p class="total-pill practice-note">
+      練習なので合計には入りません。
+      <br />
+      本番ならこの点数でした
+    </p>
+  );
+}
+
+// あそびかた: the projector explains, and the phone has a needle to try. Nothing is sent.
+function HowtoTry({ view }: { view: View }) {
+  const ex = HOWTO_EXAMPLE;
+  const sc = scaleOf(ex);
+  const [pos, setPos] = useState(() => snap(sc, (sc.min + sc.max) / 2));
+  const move = (v: number) => {
+    if (v === pos) return;
+    click(Math.floor(fractionOf(sc, v) * 10) !== Math.floor(fractionOf(sc, pos) * 10));
+    setPos(v);
+  };
+  const nudge = (d: number) => move(snap(sc, pos + d * sc.step * 5));
+  return (
+    <div class="phone-round answering">
+      <div class="q-head">
+        <span class="q-no">
+          あそびかた {view.howto ?? 1} / {HOWTO_STEPS}
+        </span>
+        <h2 class="q-prompt">{ex.prompt}</h2>
+      </div>
+      <DialCard>
+        <Dial scale={sc} value={pos} onChange={move} label="ためしに回すダイヤル" />
+        <Ends left={ex.left} right={ex.right} />
+      </DialCard>
+      <div class="nudge">
+        <button onClick={() => nudge(-1)} aria-label="左へ">
+          <Chevron d="M15 5 L8 12 L15 19" />
+        </button>
+        <Fit class="nudge-value long">{fmtOn(sc, pos)}</Fit>
+        <button onClick={() => nudge(1)} aria-label="右へ">
+          <Chevron d="M9 5 L16 12 L9 19" />
+        </button>
+      </div>
+      <p class="hint">ためしに針を回してみましょう（送信されません）。説明はスクリーンをご覧ください</p>
     </div>
   );
 }
@@ -559,8 +636,8 @@ function QuestionHead({ view }: { view: View }) {
   const prompt = useFitText<HTMLHeadingElement>(view.question!.prompt, "height", 0.45);
   return (
     <div class="q-head">
-      <span class="q-no">
-        Q{view.qNo} / {view.qCount}
+      <span class={`q-no${view.question!.practice ? " q-practice" : ""}`}>
+        {view.question!.practice ? "練習・点数には入りません" : `Q${view.qNo} / ${view.qCount}`}
       </span>
       <h2 class="q-prompt" ref={prompt}>{view.question!.prompt}</h2>
     </div>
