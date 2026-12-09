@@ -2449,13 +2449,13 @@ button.round-fill {
 .sound-hint {
   position: fixed;
   left: 12px;
-  bottom: 52px;
+  bottom: 60px;
   z-index: 20;
-  padding: 6px 14px;
+  padding: 0.5em 1.2em;
   border-radius: 999px;
   background: var(--mix);
   color: #fff;
-  font-size: 14px;
+  font-size: clamp(16px, 2.6vh, 32px);
   font-weight: 900;
   pointer-events: none;
 }
@@ -3477,4 +3477,12 @@ label.check {
   font-weight: 900;
   font-size: 0.95rem;
   line-height: 1.5;
+}
+
+/* Admin: nothing has unlocked sound in this window yet, so the projector's
+   sounds can't play through it. */
+.admin-status .sound-off {
+  border-color: var(--pink);
+  background: var(--pink);
+  color: #fff;
 }

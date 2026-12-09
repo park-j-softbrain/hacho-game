@@ -11,7 +11,6 @@ import { play } from "./sound";
 const DRUM_MS = 2000;
 const DRUM_FIRST_MS = 3800;
 
-export const FINALE_SOUNDS = ["drumroll", "fanfare", "fanfare_first"] as const;
 
 export function Finale({ view }: { view: View }) {
   const f = view.finale!;

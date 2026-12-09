@@ -21,6 +21,7 @@ import { parseQuestions, readTarget, toTsv } from "../../shared/questions";
 import { Dial, Ends, Shown, fmt, fmtOn } from "../Dial";
 import { colorEnds } from "../../shared/color";
 import { storage, useGame } from "../net";
+import { SCREEN_SOUNDS, useSoundRelay } from "../sound";
 import { Banner, Center, Countdown, Logo, PHASE_LABEL } from "../ui";
 
 export const ADMIN_KEY = "adminKey";
@@ -88,6 +89,8 @@ function Console({ k, onLogout }: { k: string; onLogout: () => void }) {
   const { view, status, fatal, error, send } = useGame(
     `role=admin&k=${encodeURIComponent(k)}`,
   );
+  // The projector plays its sounds through this window until someone clicks it.
+  const sound = useSoundRelay(SCREEN_SOUNDS);
   if (fatal) {
     return (
       <Center>
@@ -123,6 +126,11 @@ function Console({ k, onLogout }: { k: string; onLogout: () => void }) {
           {view.phase === "howto" && (
             <span class="chip chip-small">
               {view.howto} / {HOWTO_STEPS}
+            </span>
+          )}
+          {!sound.ready && (
+            <span class="chip chip-small sound-off">
+              音を出すには、この画面を一度クリック
             </span>
           )}
           <span class="conn">

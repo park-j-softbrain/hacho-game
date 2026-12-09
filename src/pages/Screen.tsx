@@ -2,14 +2,14 @@ import { useEffect, useState } from "preact/hooks";
 import { endLabel } from "../../shared/color";
 import { type Board, type Extreme, GROUP_NAMES, HOWTO_EXAMPLE, HOWTO_STEPS, type View, pointsFor, scaleOf, snap } from "../../shared/game";
 import { Dial, Ends, Shown, fmt, fmtOn } from "../Dial";
-import { FINALE_SOUNDS, Finale } from "../Finale";
+import { Finale } from "../Finale";
 import { ScoreBand } from "../ScoreBand";
 import { TableBand } from "../TableBand";
 import { SoundHint, ViewSwitch, useScoreView } from "../ViewSwitch";
 import { useFitChildren, useFitText } from "../fit";
 import { useGame } from "../net";
 import { type Stage, useReveal, useScreenSounds } from "../reveal";
-import { useSound } from "../sound";
+import { SCREEN_SOUNDS, useScreenSound } from "../sound";
 import { Banner, Center, Countdown, Logo, PHASE_LABEL } from "../ui";
 
 // The projector. Shows nothing secret before the reveal: the server only sends
@@ -17,7 +17,7 @@ import { Banner, Center, Countdown, Logo, PHASE_LABEL } from "../ui";
 export function ScreenPage() {
   const { view, status } = useGame("role=screen");
   const [mode, setMode] = useScoreView();
-  const sound = useSound(SCREEN_SOUNDS);
+  const sound = useScreenSound(SCREEN_SOUNDS);
   const { stage, before, live } = useReveal(view);
   useScreenSounds(view, stage, live, mode === "tables" && !view?.secret);
   if (!view) return <Center>接続中…</Center>;
@@ -110,11 +110,6 @@ function Lobby({ view }: { view: View }) {
     </div>
   );
 }
-
-const SCREEN_SOUNDS = [
-  "question_start", "tick", "time_up", "join", "needle_sweep",
-  "correct", "incorrect", "hp_down", "hp_low", ...FINALE_SOUNDS,
-] as const;
 
 function Round({ view, stage }: { view: View; stage: Stage }) {
   const q = view.question!;

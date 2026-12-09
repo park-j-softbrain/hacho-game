@@ -99,6 +99,7 @@ npm run build && npx wrangler deploy --durable-objects-code-update-mode immediat
 - **A phone dies:** scan the same table card with another phone.
 - **Time runs out too early:** use **+15秒** while answers are open, or start the question again from 問題一覧. Playing a question again replaces its earlier points.
 - **A page says アクセスが多すぎます:** the server's rate limits were hit (20 wrong passwords or QR codes from one address in a minute, or far more requests than the app sends). Wait a minute and reload. The limits are at the top of `worker/game.ts`.
+- **No sound:** browsers keep a page silent until it has been clicked. The projector and the admin page can run as two windows of the same browser on one PC: once the admin window has been clicked, the projector's sounds play through it (the admin header shows a pink 「音を出すには、この画面を一度クリック」 until then). Clicking the projector window makes it play by itself instead. A projector on a different PC from the admin page needs its own click. 音オフ on the projector stays off in that browser until it is pressed again.
 - **A score needs fixing:** use the **+1 / −1** buttons in スコア, or click the score and type the new total (Enter saves, Esc cancels). Team names can be changed there too.
 
 ## Look

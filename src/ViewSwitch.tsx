@@ -75,5 +75,5 @@ function SoundButton() {
 
 // Browsers keep a page silent until someone clicks it: say so on the projector.
 export function SoundHint() {
-  return <div class="sound-hint">クリックすると音が出ます</div>;
+  return <div class="sound-hint">管理画面かこの画面をクリックすると音が出ます</div>;
 }

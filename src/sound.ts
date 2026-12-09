@@ -1,8 +1,14 @@
 import { useEffect, useState } from "preact/hooks";
 
 // Game sound effects (CC0, from Openverse; see public/sfx/CREDITS.md).
-// Browsers only allow sound after someone has clicked or tapped the page, so
-// nothing plays until the first click; the projector shows a hint until then.
+// Sound tries to start when the page loads (this works where the browser allows
+// autoplay for the site) and otherwise starts on the first click or tap; the
+// projector shows a hint until then.
+//
+// The projector and the admin page usually run as two windows on one PC, and
+// the operator only ever clicks the admin one. A click there can't unlock the
+// projector's audio, so while the projector can't play it hands each sound to
+// an admin window over a BroadcastChannel, and that window plays it.
 export type Sfx =
   | "question_start"
   | "tick"
@@ -17,6 +23,14 @@ export type Sfx =
   | "hp_low"
   | "fanfare"
   | "fanfare_first"; // 1位: the fanfare twice, higher, longer and louder
+
+// Everything the projector plays (the phone only plays "submit"). The admin
+// page preloads these too, since it plays them while the projector can't.
+export const SCREEN_SOUNDS: readonly Sfx[] = [
+  "question_start", "tick", "time_up", "join", "needle_sweep",
+  "correct", "incorrect", "hp_down", "hp_low",
+  "drumroll", "fanfare", "fanfare_first",
+];
 
 const VOLUME: Partial<Record<Sfx, number>> = { tick: 0.5, join: 0.6, hp_low: 0.7 };
 const KEY = "sound-on";
@@ -60,10 +74,19 @@ export function unlockSound(preload: readonly Sfx[]) {
   notify();
 }
 
+const running = () => !!ctx && ctx.state === "running";
+
 // rate > 1 plays higher and faster (2位 uses the 3位 fanfare at 1.12).
+// Mute is decided here, by the page the sound belongs to.
 export function play(name: Sfx, rate = 1) {
-  if (muted || !ctx || ctx.state !== "running") return;
-  const c = ctx;
+  if (muted) return;
+  if (running()) playHere(name, rate);
+  else relayTo()?.postMessage({ t: "play", to: relayTo.id, name, rate } satisfies Msg);
+}
+
+function playHere(name: Sfx, rate: number) {
+  if (!running()) return;
+  const c = ctx!;
   load(name).then((buf) => {
     if (!buf) return;
     const src = c.createBufferSource();
@@ -110,21 +133,111 @@ export function setMuted(m: boolean) {
   notify();
 }
 
-// Unlocks on the first click or key press anywhere on the page, and re-renders
+// Tries to unlock at load (works where the browser allows autoplay for the
+// site; otherwise the context just stays suspended) and again on the first
+// click, tap or key press. pointerup/touchend/click are listened to as well
+// because on phones pointerdown does not count as a user gesture. Re-renders
 // when sound becomes available or is muted.
+const UNLOCK_EVENTS = ["pointerdown", "pointerup", "touchend", "click", "keydown"] as const;
+
 export function useSound(preload: readonly Sfx[]) {
   const [, bump] = useState(0);
   useEffect(() => {
     const on = () => bump((x) => x + 1);
     listeners.add(on);
     const first = () => unlockSound(preload);
-    window.addEventListener("pointerdown", first);
-    window.addEventListener("keydown", first);
+    unlockSound(preload);
+    const opts = (e: string) => (e === "touchend" ? { passive: true } : undefined);
+    UNLOCK_EVENTS.forEach((e) => window.addEventListener(e, first, opts(e)));
     return () => {
       listeners.delete(on);
-      window.removeEventListener("pointerdown", first);
-      window.removeEventListener("keydown", first);
+      UNLOCK_EVENTS.forEach((e) => window.removeEventListener(e, first));
     };
   }, []);
-  return { ready: !!ctx && ctx.state === "running", muted };
+  return { ready: running(), muted };
+}
+
+// --- Relay between the projector and admin windows --------------------------
+
+type Msg =
+  | { t: "hello" } // projector → admin: say whether you can play
+  | { t: "ready"; id: string; on: boolean } // admin → projector
+  | { t: "play"; to: string; name: Sfx; rate: number }; // projector → one admin
+
+const CHANNEL = "hacho-sound";
+const openChannel = () =>
+  typeof BroadcastChannel === "undefined" ? null : new BroadcastChannel(CHANNEL);
+
+// Projector side: the admin windows that can play right now, oldest first.
+// Sounds go to the first one only, so two admin tabs don't play twice.
+const relays = new Set<string>();
+let screenChannel: BroadcastChannel | null = null;
+function relayTo() {
+  const id = relays.values().next().value;
+  relayTo.id = id ?? "";
+  return id ? screenChannel : null;
+}
+relayTo.id = "";
+
+// The projector: plays itself once clicked, through an admin window until then.
+// `ready` is true when either can play.
+export function useScreenSound(preload: readonly Sfx[]) {
+  const own = useSound(preload);
+  useEffect(() => {
+    const ch = openChannel();
+    if (!ch) return;
+    screenChannel = ch;
+    ch.onmessage = (e: MessageEvent<Msg>) => {
+      const m = e.data;
+      if (m.t !== "ready") return;
+      if (m.on) relays.add(m.id);
+      else relays.delete(m.id);
+      notify();
+    };
+    ch.postMessage({ t: "hello" } satisfies Msg);
+    return () => {
+      ch.close();
+      screenChannel = null;
+      relays.clear();
+    };
+  }, []);
+  return { ...own, ready: own.ready || relays.size > 0, relayed: !own.ready && relays.size > 0 };
+}
+
+// The admin page: unlocks on the operator's clicks and plays what the projector
+// sends. Its own mute doesn't apply; the projector has already checked its own.
+export function useSoundRelay(preload: readonly Sfx[]) {
+  const own = useSound(preload);
+  useEffect(() => {
+    const ch = openChannel();
+    if (!ch) return;
+    const id = Math.random().toString(36).slice(2);
+    let last: boolean | null = null;
+    const say = (force = false) => {
+      const on = running();
+      if (!force && on === last) return;
+      last = on;
+      ch.postMessage({ t: "ready", id, on } satisfies Msg);
+    };
+    ch.onmessage = (e: MessageEvent<Msg>) => {
+      const m = e.data;
+      if (m.t === "hello") say(true);
+      else if (m.t === "play" && m.to === id) playHere(m.name, m.rate);
+    };
+    const changed = () => say();
+    listeners.add(changed);
+    say(true);
+    const bye = () => ch.postMessage({ t: "ready", id, on: false } satisfies Msg);
+    const back = () => say(true); // restored from the back/forward cache
+    window.addEventListener("pagehide", bye);
+    window.addEventListener("pageshow", back);
+    return () => {
+      bye();
+      listeners.delete(changed);
+      window.removeEventListener("pagehide", bye);
+      window.removeEventListener("pageshow", back);
+      ch.close();
+    };
+  }, []);
+  return own;
 }
