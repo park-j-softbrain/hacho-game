@@ -135,6 +135,8 @@ const CHECK = (page) => `(() => {
   for (let i = 0; i < items.length; i++) for (let j = i + 1; j < items.length; j++) {
     const a = items[i], b = items[j];
     if (a.e.contains(b.e) || b.e.contains(a.e)) continue;
+    // the ぴったり stamp is tilted on purpose, so its two lines' boxes overlap
+    if (a.e.closest(".pittari-stamp") && a.e.closest(".pittari-stamp") === b.e.closest(".pittari-stamp")) continue;
     const w = Math.min(a.r.right, b.r.right) - Math.max(a.r.left, b.r.left), h = Math.min(a.r.bottom, b.r.bottom) - Math.max(a.r.top, b.r.top);
     if (w > 4 && h > 4 && w * h > 0.15 * Math.min(a.r.width * a.r.height, b.r.width * b.r.height)) bad.push("overlap: " + name(a.e) + " " + a.t + "  ×  " + name(b.e) + " " + b.t);
   }

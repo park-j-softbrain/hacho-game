@@ -14,8 +14,24 @@ is required; the sources are listed here so they can be found again.
 | drumroll.mp3 | buzz roll.wav | bigjoedrummer | https://freesound.org/people/bigjoedrummer/sounds/77305 |
 | needle_sweep.mp3 | Wheel Spin Click Slow Down.wav | pooky1 | https://freesound.org/people/pooky1/sounds/398235 |
 | correct.mp3 | Correct.wav | bwg2020 | https://freesound.org/people/bwg2020/sounds/456161 |
-| incorrect.mp3 | Pacman Is Dead | plasterbrain | https://freesound.org/people/plasterbrain/sounds/266163 |
 | hp_low.mp3 | Bleeper 1 | magnuswaker | https://freesound.org/people/magnuswaker/sounds/522162 |
 | fanfare.mp3 | Tada Fanfare A | plasterbrain | https://freesound.org/people/plasterbrain/sounds/397355 |
 | hp_down.mp3 | High Score Fill - Descending Fastest | TheAtomicBrain | https://freesound.org/people/TheAtomicBrain/sounds/194181 |
 | fanfare_first.mp3 | Tada Fanfare A, played twice and pitched up (+4, then +9 semitones) with an echo | plasterbrain | https://freesound.org/people/plasterbrain/sounds/397355 |
+
+## Made for this game
+
+These are synthesized by `scripts/sfx/synth.js` (marimba, bell, swish and whistle
+voices from plain oscillators and noise) and rendered to MP3 by
+`node scripts/sfx/make-sfx.mjs`, which needs Google Chrome and ffmpeg. Change a
+sound there and run the script again rather than editing the MP3.
+
+| File | When it plays |
+|---|---|
+| howto_start.mp3 | あそびかた 1 appears |
+| slide.mp3 | an あそびかた slide turns |
+| howto_points.mp3 | あそびかた 3 shows its example points |
+| kickoff.mp3 | 「ここから本番！」 appears |
+| pittari_a.mp3 | ぴったり (a table within 1 point), first, third… time: 「ジャ、ジャーン！」, sparkles, applause |
+| pittari_b.mp3 | ぴったり, second, fourth… time: a snare roll into 「ジャーン！」, sparkles, applause |
+| miss.mp3 | a reveal where no table came within 5 points (replaced incorrect.mp3) |

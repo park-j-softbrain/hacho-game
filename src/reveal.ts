@@ -15,6 +15,8 @@ const SHOW_MS = PAUSE_MS + SWEEP_MS;
 const BARS_MS = 1800;
 const SETTLED_MS = 3400;
 const CLOSE = 5; // a miss this small counts as a hit for the "correct" sound
+// あそびかた 3 shows its example points a moment after the slide turns
+const POINTS_MS = 350;
 
 export type Stage = "pause" | "sweep" | "done";
 
@@ -56,15 +58,25 @@ export function useReveal(view: View | null) {
 
 // The other sounds, keyed off changes in what the server sends.
 export function useScreenSounds(view: View | null, stage: Stage, live: boolean, hp: boolean) {
-  const last = useRef<{ phase?: string; qid?: string | null; online?: number }>({});
+  const last = useRef<{ phase?: string; qid?: string | null; online?: number; howto?: number }>({});
   const timeUp = useRef<string | null>(null);
 
-  // phase changes: a new question, answering closed, a table joining (the finale plays its own)
+  // phase changes: a new question, answering closed, a table joining (the finale plays its own),
+  // and the あそびかた slides and the 「ここから本番！」 card
   useEffect(() => {
     if (!view) return;
     const p = last.current;
     const online = view.tables.filter((t) => t.online).length;
     if (p.phase !== undefined) {
+      if (view.phase === "howto" && view.howto !== undefined) {
+        if (p.phase !== "howto") play(view.howto === 1 ? "howto_start" : "slide");
+        else if (view.howto !== p.howto) play("slide");
+        if (view.howto === 3 && (p.phase !== "howto" || p.howto !== 3)) {
+          // skipped if the slide has moved on by then
+          setTimeout(() => last.current.phase === "howto" && last.current.howto === 3 && play("howto_points"), POINTS_MS);
+        }
+      }
+      if (view.phase === "kickoff" && p.phase !== "kickoff") play("kickoff");
       if (view.phase === "open" && (p.phase !== "open" || p.qid !== view.qid)) play("question_start");
       if (view.phase === "closed" && p.phase === "open" && timeUp.current !== view.qid) {
         timeUp.current = view.qid;
@@ -72,7 +84,7 @@ export function useScreenSounds(view: View | null, stage: Stage, live: boolean, 
       }
       if (view.phase === "lobby" && p.online !== undefined && online > p.online) play("join");
     }
-    last.current = { phase: view.phase, qid: view.qid, online };
+    last.current = { phase: view.phase, qid: view.qid, online, howto: view.howto };
   });
 
   // the last ten seconds tick, then time is up
@@ -101,7 +113,9 @@ export function useScreenSounds(view: View | null, stage: Stage, live: boolean, 
     const misses = Object.keys(result.ranks).map((n) => result.points[Number(n)] ?? Infinity);
     // a free-input question: someone got it right; a dial question: someone came close
     const hit = view.question?.free ? misses.some((p) => p < 0) : misses.length && Math.min(...misses) <= CLOSE;
-    play(hit ? "correct" : "incorrect");
+    // ぴったり (the closest within 1 point) gets its own big sound; the two versions take turns
+    if (result.pittari !== undefined) play(result.pittari === 0 ? "pittari_a" : "pittari_b");
+    else play(hit ? "correct" : "miss");
     if (!hp || view.question?.practice) return; // practice takes no HP
     const max = Math.max(1, view.maxScore);
     const low = view.tables.some((t) => {

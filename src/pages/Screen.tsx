@@ -3,6 +3,7 @@ import { endLabel } from "../../shared/color";
 import { type Board, type Extreme, GROUP_NAMES, HOWTO_EXAMPLE, HOWTO_STEPS, type View, pointsFor, scaleOf, snap } from "../../shared/game";
 import { Dial, Ends, Shown, fmt, fmtOn } from "../Dial";
 import { Finale } from "../Finale";
+import { PITTARI_GLOW_MS, PittariScreen, PittariStamp } from "../Pittari";
 import { ScoreBand } from "../ScoreBand";
 import { TableBand } from "../TableBand";
 import { SoundHint, ViewSwitch, useScoreView } from "../ViewSwitch";
@@ -33,9 +34,12 @@ export function ScreenPage() {
   // Until the reveal's results show, the bands keep the totals from before it.
   const intro = stage !== "done";
   const shown: View = intro ? { ...view, phase: "closed", tables: before, result: undefined } : view;
+  const pittari = pittariOf(view, stage, live);
 
   return (
-    <div class={`screen${band ? " with-band" : ""}${tables ? " with-tables" : ""}${view.phase === "finale" ? " with-finale" : ""}`}>
+    <div
+      class={`screen${band ? " with-band" : ""}${tables ? " with-tables" : ""}${view.phase === "finale" ? " with-finale" : ""}${pittari?.live && pittari.turn === 0 ? " pittari-shake" : ""}`}
+    >
       <Banner status={status} error={null} />
       <header class="screen-head">
         <div class="brand">
@@ -73,7 +77,7 @@ export function ScreenPage() {
       {view.phase === "lobby" && <Lobby view={view} />}
       {view.phase === "howto" && <Howto view={view} />}
       {view.phase === "kickoff" && <Kickoff view={view} />}
-      {round && <Round view={view} stage={stage} />}
+      {round && <Round view={view} stage={stage} pittari={pittari} />}
       {view.phase === "finale" && view.finale && <Finale view={view} />}
       {view.phase === "scores" && view.secret && <GroupBoard view={view} />}
       {view.phase === "scores" && view.board && (
@@ -81,6 +85,7 @@ export function ScreenPage() {
       )}
       {band && <ScoreBand tables={shown.tables} />}
       {tables && <TableBand view={shown} />}
+      {pittari?.live && <PittariScreen key={view.qid} turn={pittari.turn} who={pittari.who} />}
       <FullscreenButton />
       {!view.secret && <ViewSwitch mode={mode} onChange={setMode} />}
       {!sound.ready && !sound.muted && <SoundHint />}
@@ -111,7 +116,21 @@ function Lobby({ view }: { view: View }) {
   );
 }
 
-function Round({ view, stage }: { view: View; stage: Stage }) {
+type Pittari = { turn: 0 | 1; live: boolean; who: string; miss: string };
+
+// The ぴったり celebration for this reveal, once its results are showing.
+function pittariOf(view: View, stage: Stage, live: boolean): Pittari | null {
+  const r = view.result;
+  if (view.phase !== "reveal" || stage !== "done" || !r || r.pittari === undefined || !r.best || view.question?.free) return null;
+  const names = new Map(view.tables.map((t) => [t.n, t.name]));
+  return { turn: r.pittari, live, who: whoOf(r.best, names), miss: fmt(r.best.miss) };
+}
+
+function whoOf(ex: Extreme, names: Map<number, string>): string {
+  return ex.ns.length > 3 ? `${ex.ns.length}チーム` : ex.ns.map((n) => names.get(n) ?? `テーブル${n}`).join("・");
+}
+
+function Round({ view, stage, pittari }: { view: View; stage: Stage; pittari: Pittari | null }) {
   const q = view.question!;
   const intro = stage !== "done";
   const result = view.result;
@@ -131,7 +150,10 @@ function Round({ view, stage }: { view: View; stage: Stage }) {
   const prompt = useFitText<HTMLHeadingElement>(q.prompt, "height");
   const side = useFitChildren<HTMLElement>(`${view.phase}|${stage}|${view.qid}`);
   return (
-    <div class="screen-round">
+    <div
+      class={`screen-round${pittari ? ` pittari${pittari.live ? " live" : ""}` : ""}`}
+      style={pittari ? { "--pittari-delay": `${PITTARI_GLOW_MS[pittari.turn]}ms` } : undefined}
+    >
       <div class="screen-main">
         <span class="chip chip-small">お題</span>
         <h2 class={`screen-prompt display print${long}`} ref={prompt}>{q.prompt}</h2>
@@ -147,6 +169,7 @@ function Round({ view, stage }: { view: View; stage: Stage }) {
               label={`ダイヤル。${endLabel(q.left)}から${endLabel(q.right)}`}
             />
             <Ends left={q.left} right={q.right} />
+            {pittari && <PittariStamp {...pittari} />}
           </div>
         )}
       </div>
@@ -451,7 +474,7 @@ function FreeResult({ view }: { view: View }) {
 
 // One end of this question's results: the table(s) and their miss.
 function Extremity({ label, ex, names, best }: { label: string; ex: Extreme; names: Map<number, string>; best?: boolean }) {
-  const who = ex.ns.length > 3 ? `${ex.ns.length}チーム` : ex.ns.map((n) => names.get(n) ?? `テーブル${n}`).join("・");
+  const who = whoOf(ex, names);
   const fit = useFitText<HTMLSpanElement>(who);
   return (
     <div class={`extreme${best ? " extreme-best" : ""}`}>

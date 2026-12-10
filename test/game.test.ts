@@ -1018,3 +1018,47 @@ describe("send order", () => {
     expect(arrivalOrder(undefined)).toEqual([]);
   });
 });
+
+describe("ぴったり", () => {
+  // Q[0]: 0〜100%, target 75.5; a miss of 1 point is 1% of the width
+  const reveal = (s: GameState, i: number, v: number) => {
+    applyAdmin(s, { t: "start", qid: s.questions[i].id }, 0);
+    applyTable(s, 1, { t: "submit", v }, 100);
+    applyAdmin(s, { t: "reveal" }, 200);
+    return buildView(s, { role: "screen" }, new Set(), 300).result?.pittari;
+  };
+  const game = () => {
+    const s = initialState([Q[0], { ...Q[0], prompt: "二問目" }, { ...Q[0], prompt: "三問目" }, { ...Q[0], prompt: "四問目" }]);
+    s.tableCount = 2;
+    return s;
+  };
+
+  it("takes turns: the first is 0, the next 1, then 0 again, skipping questions nobody nailed", () => {
+    const s = game();
+    expect(reveal(s, 0, 75)).toBe(0);
+    expect(reveal(s, 1, 40)).toBeUndefined();
+    expect(reveal(s, 2, 76)).toBe(1);
+    expect(reveal(s, 3, 75.5)).toBe(0);
+  });
+
+  it("counts a miss of exactly 1 point, not more", () => {
+    expect(reveal(game(), 0, 74.5)).toBe(0);
+    expect(reveal(game(), 0, 74.4)).toBeUndefined();
+  });
+
+  it("keeps its turn when the projector reconnects", () => {
+    const s = game();
+    reveal(s, 0, 75);
+    reveal(s, 1, 75);
+    expect(buildView(s, { role: "screen" }, new Set(), 900).result?.pittari).toBe(1);
+  });
+
+  it("is never given to a free-input question", () => {
+    const s = initialState([{ ...Q[0], answer: "森" }]);
+    s.tableCount = 1;
+    applyAdmin(s, { t: "start", qid: s.questions[0].id }, 0);
+    applyTable(s, 1, { t: "submitText", text: "森" }, 100);
+    applyAdmin(s, { t: "reveal" }, 200);
+    expect(buildView(s, { role: "screen" }, new Set(), 300).result?.pittari).toBeUndefined();
+  });
+});

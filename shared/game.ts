@@ -465,6 +465,26 @@ export function extremes(r: RoundResult): { best: Extreme; worst: Extreme } | nu
   return { best: pick(lo), worst: pick(hi) };
 }
 
+// A dial question where the closest table came within this many points gets the ぴったり celebration.
+export const PITTARI = 1;
+
+function isPittari(s: GameState, id: string): boolean {
+  const q = s.questions.find((x) => x.id === id);
+  const r = s.results[id];
+  if (!q || !r || isFree(q)) return false;
+  const ex = extremes(r);
+  return !!ex && ex.best.miss <= PITTARI;
+}
+
+// Which ぴったり celebration a revealed question gets: they take turns (0, 1, 0, …) in the order the
+// questions were revealed. Undefined when nobody came that close.
+export function pittariTurn(s: GameState, id: string): 0 | 1 | undefined {
+  if (!isPittari(s, id)) return undefined;
+  const order = playedOrder(s);
+  const before = order.slice(0, order.indexOf(id)).filter((x) => isPittari(s, x)).length;
+  return (before % 2) as 0 | 1;
+}
+
 export function currentQuestion(s: GameState): Question | null {
   return s.questions.find((q) => q.id === s.qid) ?? null;
 }
@@ -923,6 +943,7 @@ export type View = {
     ranks: Record<number, number>;
     best: Extreme | null; // closest
     worst: Extreme | null; // farthest (おしかった賞)
+    pittari?: 0 | 1; // the closest table was within PITTARI points: which celebration (they take turns)
   };
   me?: {
     n: number;
@@ -1057,6 +1078,8 @@ export function buildView(s: GameState, viewer: Viewer, online: Set<number>, now
       best: ex?.best ?? null,
       worst: ex?.worst ?? null,
     };
+    const turn = pittariTurn(s, q.id);
+    if (turn !== undefined) view.result.pittari = turn;
   }
   if (s.phase === "howto") {
     view.howto = clampInt(s.howto ?? 1, 1, HOWTO_STEPS);

@@ -1,6 +1,7 @@
 import { useEffect, useState } from "preact/hooks";
 
-// Game sound effects (CC0, from Openverse; see public/sfx/CREDITS.md).
+// Game sound effects: found ones (CC0, from Openverse) and ones made by
+// scripts/sfx/synth.js; see public/sfx/CREDITS.md.
 // Sound tries to start when the page loads (this works where the browser allows
 // autoplay for the site) and otherwise starts on the first click or tap; the
 // projector shows a hint until then.
@@ -18,7 +19,13 @@ export type Sfx =
   | "drumroll"
   | "needle_sweep"
   | "correct"
-  | "incorrect"
+  | "miss" // nobody came close: a slide whistle, a joke for the room rather than a failure
+  | "howto_start"
+  | "slide"
+  | "howto_points"
+  | "kickoff"
+  | "pittari_a" // the closest table within 1 point; the two take turns
+  | "pittari_b"
   | "hp_down"
   | "hp_low"
   | "fanfare"
@@ -28,7 +35,8 @@ export type Sfx =
 // page preloads these too, since it plays them while the projector can't.
 export const SCREEN_SOUNDS: readonly Sfx[] = [
   "question_start", "tick", "time_up", "join", "needle_sweep",
-  "correct", "incorrect", "hp_down", "hp_low",
+  "correct", "miss", "hp_down", "hp_low",
+  "howto_start", "slide", "howto_points", "kickoff", "pittari_a", "pittari_b",
   "drumroll", "fanfare", "fanfare_first",
 ];
 
