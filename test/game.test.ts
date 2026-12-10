@@ -24,6 +24,8 @@ import {
   pointsFor,
   scaleOf,
   snap,
+  tableCountLocked,
+  arrivalOrder,
   roundRanks,
   standings,
   type GameState,
@@ -143,7 +145,7 @@ describe("a round", () => {
     const s = started();
     applyTable(s, 1, { t: "submit", v: 30 }, 1000);
     applyTable(s, 1, { t: "move", v: 90 }, 1100);
-    expect(s.answers[1]).toEqual({ v: 30, submitted: true });
+    expect(s.answers[1]).toEqual({ v: 30, submitted: true, at: 1000 });
     applyTable(s, 1, { t: "unsubmit" }, 1200);
     applyTable(s, 1, { t: "move", v: 90 }, 1300);
     expect(s.answers[1]).toEqual({ v: 90, submitted: false });
@@ -544,7 +546,7 @@ describe("colour questions", () => {
     if (!("questions" in r)) throw new Error(r.error);
     const s = initialState(r.questions);
     s.tableCount = 2;
-    applyAdmin(s, { t: "open", id: s.questions[0].id }, 0);
+    applyAdmin(s, { t: "start", qid: s.questions[0].id }, 0);
     const v = buildView(s, { role: "table", n: 1 }, new Set([1]), 0);
     expect(JSON.stringify(v)).not.toContain('"target"');
     expect(JSON.stringify(v)).not.toContain('"color"');
@@ -891,5 +893,128 @@ describe("あそびかた and the practice question", () => {
     const q = s.questions[0];
     expect(applyAdmin(s, { t: "updateQuestion", id: q.id, question: { ...P[0], practice: false } }, 0)).toBeUndefined();
     expect(q.practice).toBeUndefined();
+  });
+});
+
+describe("table count", () => {
+  const REFUSED = "ゲームが始まったあとはテーブル数を変えられません（ゲームをリセットすると変えられます）";
+
+  it("defaults to 23 tables", () => {
+    expect(initialState(Q).tableCount).toBe(23);
+  });
+
+  it("can be changed in the lobby, within 1 to MAX_TABLES", () => {
+    const s = initialState(Q);
+    expect(tableCountLocked(s)).toBe(false);
+    expect(applyAdmin(s, { t: "settings", tableCount: 24 }, 0)).toBeUndefined();
+    expect(s.tableCount).toBe(24);
+    applyAdmin(s, { t: "settings", tableCount: 0 }, 0);
+    expect(s.tableCount).toBe(1);
+    expect(buildView(s, { role: "admin", tokens: {} }, new Set(), 0).admin?.tableCountLocked).toBe(false);
+  });
+
+  it("stays changeable during あそびかた and the kickoff screen", () => {
+    const s = initialState(Q);
+    applyAdmin(s, { t: "howto", step: 1 }, 0);
+    expect(applyAdmin(s, { t: "settings", tableCount: 5 }, 0)).toBeUndefined();
+    applyAdmin(s, { t: "kickoff" }, 0);
+    expect(applyAdmin(s, { t: "settings", tableCount: 6 }, 0)).toBeUndefined();
+    expect(s.tableCount).toBe(6);
+  });
+
+  it("is refused once a question has started, and nothing else in the message is applied", () => {
+    const s = started();
+    expect(tableCountLocked(s)).toBe(true);
+    expect(applyAdmin(s, { t: "settings", title: "新しい名前", tableCount: 9 }, 10)).toBe(REFUSED);
+    expect(s.tableCount).toBe(3);
+    expect(s.title).not.toBe("新しい名前");
+    expect(buildView(s, { role: "admin", tokens: {} }, new Set(), 10).admin?.tableCountLocked).toBe(true);
+    // the title alone still works
+    expect(applyAdmin(s, { t: "settings", title: "新しい名前" }, 10)).toBeUndefined();
+    expect(s.title).toBe("新しい名前");
+  });
+
+  it("is refused after a reveal, including a practice question", () => {
+    const s = started();
+    applyAdmin(s, { t: "reveal" }, 2000);
+    expect(applyAdmin(s, { t: "settings", tableCount: 9 }, 3000)).toBe(REFUSED);
+    const p = initialState([{ ...Q[0], practice: true }, Q[1]]);
+    applyAdmin(p, { t: "start", qid: p.questions[0].id }, 0);
+    applyAdmin(p, { t: "reveal" }, 2000);
+    applyAdmin(p, { t: "lobby" }, 3000);
+    expect(Object.keys(p.results).length).toBe(1);
+    expect(applyAdmin(p, { t: "settings", tableCount: 9 }, 3000)).toBe(REFUSED);
+  });
+
+  it("can be changed again after a reset", () => {
+    const s = started();
+    expect(applyAdmin(s, { t: "settings", tableCount: 9 }, 10)).toBe(REFUSED);
+    expect(applyAdmin(s, { t: "reset" }, 20)).toBeUndefined();
+    expect(tableCountLocked(s)).toBe(false);
+    expect(applyAdmin(s, { t: "settings", tableCount: 9 }, 30)).toBeUndefined();
+    expect(s.tableCount).toBe(9);
+  });
+});
+
+describe("send order", () => {
+  const admin = (s: GameState, now = 5000) => buildView(s, { role: "admin", tokens: {} }, new Set(), now);
+
+  it("numbers the tables in the order they pressed 回答, on every view", () => {
+    const s = started(100);
+    applyTable(s, 3, { t: "submit", v: 10 }, 1500);
+    applyTable(s, 1, { t: "move", v: 40 }, 1600);
+    applyTable(s, 1, { t: "submit", v: 40 }, 2500);
+    const screen = buildView(s, { role: "screen" }, new Set(), 3000);
+    expect(screen.tables.map((t) => t.order)).toEqual([2, undefined, 1]);
+    expect(admin(s).answers?.find((a) => a.n === 3)?.at).toBe(1500);
+  });
+
+  it("puts a table that sends again after 修正する behind the others", () => {
+    const s = started();
+    applyTable(s, 1, { t: "submit", v: 10 }, 1000);
+    applyTable(s, 2, { t: "submit", v: 20 }, 2000);
+    applyTable(s, 1, { t: "unsubmit" }, 3000);
+    expect(s.answers[1].at).toBeUndefined();
+    expect(admin(s).tables.map((t) => t.order)).toEqual([undefined, 1, undefined]);
+    applyTable(s, 1, { t: "submit", v: 15 }, 4000);
+    expect(admin(s).tables.map((t) => t.order)).toEqual([2, 1, undefined]);
+  });
+
+  it("keeps the first time when 回答 arrives twice", () => {
+    const s = started();
+    applyTable(s, 1, { t: "submit", v: 10 }, 1000);
+    applyTable(s, 1, { t: "submit", v: 10 }, 1800);
+    expect(s.answers[1].at).toBe(1000);
+  });
+
+  it("keeps each question's send times after the reveal, for the admin only", () => {
+    const s = started(100);
+    applyTable(s, 2, { t: "submit", v: 10 }, 900);
+    applyTable(s, 1, { t: "submit", v: 70 }, 1200);
+    applyTable(s, 3, { t: "move", v: 50 }, 1300); // never sent: no time
+    applyAdmin(s, { t: "reveal" }, 2000);
+    const r = s.results[s.questions[0].id];
+    expect(r.startedAt).toBe(100);
+    expect(r.at).toEqual({ 1: 1200, 2: 900 });
+    expect(arrivalOrder(r.at)).toEqual([2, 1]);
+    // the next question starts afresh; the first one's record stays
+    applyAdmin(s, { t: "start", qid: s.questions[1].id }, 3000);
+    expect(admin(s).tables.every((t) => t.order === undefined)).toBe(true);
+    expect(admin(s).admin?.results[s.questions[0].id].at).toEqual({ 1: 1200, 2: 900 });
+    expect(buildView(s, { role: "screen" }, new Set(), 3000).admin).toBeUndefined();
+  });
+
+  it("records free-input answers too, and keeps them through a re-score", () => {
+    const s = initialState([{ ...Q[0], answer: "森" }]);
+    s.tableCount = 2;
+    applyAdmin(s, { t: "start", qid: s.questions[0].id }, 0);
+    applyTable(s, 2, { t: "submitText", text: "森" }, 700);
+    applyAdmin(s, { t: "reveal" }, 2000);
+    expect(s.results[s.questions[0].id].at).toEqual({ 2: 700 });
+  });
+
+  it("orders equal times by table number", () => {
+    expect(arrivalOrder({ 5: 10, 2: 10, 9: 3 })).toEqual([9, 2, 5]);
+    expect(arrivalOrder(undefined)).toEqual([]);
   });
 });

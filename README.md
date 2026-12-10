@@ -74,7 +74,7 @@ npm run build && npx wrangler deploy --durable-objects-code-update-mode immediat
 
 ## Before the event
 
-1. Admin → 設定: set the title, the number of tables and the answer time.
+1. Admin → 設定: set the title, the number of tables (23 by default; − / + until the first question starts, then locked until ゲームをリセット) and the answer time.
 2. Admin → 問題一覧: add, edit and delete questions one at a time (＋問題を追加, 編集, 削除). The question on screen can't be changed while it is open. Changing the answer of a question that was already revealed scores it again. For many at once, use 問題の読み込み: paste your questions from a spreadsheet. With a header row (お題, 左, 右, 正解, 解説, 所要時間(秒), 配点, 針の刻み) the columns can come in any order and other columns (カテゴリ, ＃) are skipped; without one, use that order. Only お題, 左, 右 and 正解 are required.
 
    What kind of dial a question gets depends on its ends:
@@ -90,7 +90,17 @@ npm run build && npx wrangler deploy --durable-objects-code-update-mode immediat
 3. Open `/admin/qr` **on the deployed URL** and print one card per table.
    - The cards stay valid across resets.
    - They change only if the game's storage is wiped (for example, if you delete the Worker).
-4. Rehearse with a few phones on the venue Wi-Fi, then press **ゲームをリセット**. This clears scores and team names, and keeps the questions, the settings and the QR cards.
+4. Rehearse with a few phones on the venue Wi-Fi, then press **ゲームをリセット**. This clears scores and team names, and keeps the questions, the settings and the QR cards. It also clears the send order (below), so save that first if you want it.
+
+## Who sent first
+
+While answers are open, the projector lines up the tables that have pressed 回答 in the order they sent (1着, 2着, …), with the rest below. A table that presses 修正する and sends again goes to the back. The server keeps each table's last send time with every revealed question:
+
+- 回答状況 on the admin page shows each table's place and the seconds since the question opened.
+- In 問題一覧, a played (済) question has 送信順を見る: every table that sent, in order, with its seconds, the clock time, its answer and its points.
+- **全問の送信記録をCSVで保存** (under 問題一覧) saves all of that for every played question as one CSV file that opens in Excel.
+
+Playing a question again replaces its send order, like its points.
 
 ## If something goes wrong on the day
 

@@ -4,10 +4,12 @@ import {
   DEFAULT_WORTH,
   HOWTO_STEPS,
   MAX_SECONDS,
+  MAX_TABLES,
   MIN_SECONDS,
   type QuestionInput,
   type View,
   answerShown,
+  arrivalOrder,
   formatStep,
   formatValue,
   isCorrectText,
@@ -25,6 +27,59 @@ import { SCREEN_SOUNDS, useSoundRelay } from "../sound";
 import { Banner, Center, Countdown, Logo, PHASE_LABEL } from "../ui";
 
 export const ADMIN_KEY = "adminKey";
+
+// Seconds from the question opening to a table's 回答, to a tenth.
+function secs(at: number, startedAt: number): string {
+  return ((at - startedAt) / 1000).toFixed(1);
+}
+
+function clock(at: number): string {
+  return new Date(at).toLocaleTimeString("ja-JP", { hour12: false });
+}
+
+type SendRow = { order: number; n: number; name: string; secs: string; clock: string; answer: string; points: number };
+
+// The tables that sent an answer to a revealed question, earliest first. Empty for a question revealed before
+// send times were recorded.
+function sendLog(view: View, qid: string): SendRow[] {
+  const admin = view.admin!;
+  const q = admin.questions.find((x) => x.id === qid);
+  const r = admin.results[qid];
+  if (!q || !r?.at || r.startedAt === undefined) return [];
+  const names = new Map(view.tables.map((t) => [t.n, t.name]));
+  return arrivalOrder(r.at).map((n, i) => ({
+    order: i + 1,
+    n,
+    name: names.get(n) ?? `${n}卓`,
+    secs: secs(r.at![n], r.startedAt!),
+    clock: clock(r.at![n]),
+    answer: isFree(q) ? (r.texts?.[n] ?? "") : fmtOn(scaleOf(q), r.answers[n]),
+    points: r.points[n] ?? 0,
+  }));
+}
+
+function csvCell(v: string | number): string {
+  const x = String(v);
+  return /[",\r\n]/.test(x) ? `"${x.replace(/"/g, '""')}"` : x;
+}
+
+// Every revealed question's send order in one file, for keeping after ゲームをリセット.
+function saveSendLog(view: View) {
+  const lines = [["問題", "問題文", "送信順", "卓", "チーム", "出題からの秒数", "送信時刻", "回答", "点数"]];
+  for (const q of view.admin!.questions) {
+    for (const row of sendLog(view, q.id)) {
+      lines.push([qLabel(view.admin!.questions, q.id), q.prompt, row.order, row.n, row.name, row.secs, row.clock, row.answer, fmt(row.points)].map(String));
+    }
+  }
+  const csv = "\ufeff" + lines.map((l) => l.map(csvCell).join(",")).join("\r\n") + "\r\n";
+  const d = new Date();
+  const pad = (x: number) => String(x).padStart(2, "0");
+  const a = document.createElement("a");
+  a.href = URL.createObjectURL(new Blob([csv], { type: "text/csv" }));
+  a.download = `送信記録-${d.getFullYear()}${pad(d.getMonth() + 1)}${pad(d.getDate())}-${pad(d.getHours())}${pad(d.getMinutes())}.csv`;
+  a.click();
+  setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+}
 
 // A question's name as the room sees it: 練習, or Q1… counting only the questions that score.
 function qLabel(questions: { id: string; practice?: boolean }[], id: string): string {
@@ -446,6 +501,7 @@ function Answers({ view }: { view: View }) {
                 <th>チーム</th>
                 <th>回答</th>
                 <th>状態</th>
+                <th>送信順</th>
                 {view.result && <th>{free ? "点数" : "ズレ"}</th>}
               </tr>
             </thead>
@@ -478,6 +534,16 @@ function Answers({ view }: { view: View }) {
                               : "未送信（針の位置）"
                           : "未回答"}
                       </span>
+                    </td>
+                    <td class="num send-order">
+                      {t.order && a?.at !== undefined ? (
+                        <>
+                          <b class="display">{t.order}着</b>
+                          <small>{secs(a.at, view.startedAt)}秒</small>
+                        </>
+                      ) : (
+                        "—"
+                      )}
                     </td>
                     {view.result && (
                       <td class="display">{fmt(view.result.points[t.n] ?? 0)}点</td>
@@ -622,6 +688,7 @@ function Questions({ view, send }: { view: View; send: Send }) {
               />
             );
           }
+          const log = q.done ? sendLog(view, q.id) : [];
           return (
             <article
               class={`card question-card${live ? " card-dots live" : ""}`}
@@ -659,6 +726,37 @@ function Questions({ view, send }: { view: View; send: Send }) {
               >
                 {q.done || live ? "もう一度" : "出題"}
               </button>
+              {log.length > 0 && (
+                <details class="send-log">
+                  <summary>送信順を見る（{log.length}テーブル）</summary>
+                  <table class="admin-table">
+                    <thead>
+                      <tr>
+                        <th>送信順</th>
+                        <th>卓</th>
+                        <th>チーム</th>
+                        <th>送信</th>
+                        <th>回答</th>
+                        <th>{isFree(q) ? "点数" : "ズレ"}</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {log.map((r) => (
+                        <tr key={r.n}>
+                          <td class="display">{r.order}着</td>
+                          <td class="display">{r.n}</td>
+                          <td>{r.name}</td>
+                          <td>
+                            {r.secs}秒<span class="muted">（{r.clock}）</span>
+                          </td>
+                          <td class={isFree(q) ? "" : "display"}>{r.answer || "—"}</td>
+                          <td class="display">{fmt(r.points)}点</td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </details>
+              )}
               <div class="question-edit">
                 <button
                   class="link question-move"
@@ -712,6 +810,18 @@ function Questions({ view, send }: { view: View; send: Send }) {
           </button>
         )}
       </div>
+      <p class="send-log-save">
+        <button
+          class="secondary"
+          disabled={!admin.questions.some((q) => sendLog(view, q.id).length > 0)}
+          onClick={() => saveSendLog(view)}
+        >
+          全問の送信記録をCSVで保存
+        </button>
+        <span class="muted small">
+          問題ごとに、各テーブルが「回答」を押した順番と時刻です。ゲームをリセットすると記録が消えるので、その前に保存してください
+        </span>
+      </p>
     </section>
   );
 }
@@ -896,7 +1006,6 @@ function QuestionForm({
 function Settings({ view, send }: { view: View; send: Send }) {
   const admin = view.admin!;
   const [title, setTitle] = useState(view.title);
-  const [tableCount, setTableCount] = useState(admin.tableCount);
   return (
     <section class="panel">
       <h2>設定</h2>
@@ -904,7 +1013,7 @@ function Settings({ view, send }: { view: View; send: Send }) {
         class="settings"
         onSubmit={(e) => {
           e.preventDefault();
-          send({ t: "settings", title, tableCount });
+          send({ t: "settings", title });
         }}
       >
         <label>
@@ -915,20 +1024,37 @@ function Settings({ view, send }: { view: View; send: Send }) {
             onInput={(e) => setTitle(e.currentTarget.value)}
           />
         </label>
-        <label>
-          テーブル数
-          <input
-            type="number"
-            min={1}
-            max={100}
-            value={tableCount}
-            onInput={(e) => setTableCount(Number(e.currentTarget.value))}
-          />
-        </label>
         <button class="primary" type="submit">
           保存
         </button>
       </form>
+      <div class="stepper">
+        <span class="stepper-label">テーブル数</span>
+        <button
+          class="secondary stepper-btn"
+          type="button"
+          aria-label="テーブルを1つ減らす"
+          disabled={admin.tableCountLocked || admin.tableCount <= 1}
+          onClick={() => send({ t: "settings", tableCount: admin.tableCount - 1 })}
+        >
+          −
+        </button>
+        <output class="stepper-value">{admin.tableCount}</output>
+        <button
+          class="secondary stepper-btn"
+          type="button"
+          aria-label="テーブルを1つ増やす"
+          disabled={admin.tableCountLocked || admin.tableCount >= MAX_TABLES}
+          onClick={() => send({ t: "settings", tableCount: admin.tableCount + 1 })}
+        >
+          +
+        </button>
+      </div>
+      <p class="muted small">
+        {admin.tableCountLocked
+          ? "ゲームが始まったので変更できません。ゲームをリセットすると変更できます。"
+          : "ゲーム開始前（最初の問題を出すまで）なら増やしたり減らしたりできます。増やしたテーブルのQRコードは「QRコード印刷」から印刷してください。"}
+      </p>
       <label class="check">
         <input
           type="checkbox"

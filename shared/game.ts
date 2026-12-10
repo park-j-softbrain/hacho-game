@@ -250,13 +250,31 @@ export type Phase = "lobby" | "howto" | "kickoff" | "open" | "closed" | "reveal"
 export const HOWTO_STEPS = 4;
 export const HOWTO_EXAMPLE = { prompt: "富士山の高さは？", left: "0m", right: "5,000m", target: 3776, guess: 3500, worth: 100 } as const;
 
-export type Answer = { v: number; submitted: boolean; text?: string }; // text: a free-input question's answer
+// text: a free-input question's answer. at: when 回答 was last pressed (ms), kept only while submitted;
+// "修正する" drops it, so a table that sends again lines up behind the others.
+export type Answer = { v: number; submitted: boolean; text?: string; at?: number };
 
 export type RoundResult = {
   answers: Record<number, number>; // a free-input question keeps 0 here for each table that answered
   points: Record<number, number>;
   texts?: Record<number, string>; // a free-input question's answers
+  // When the question opened and when each table last pressed 回答 (ms). Kept so the admin can look back at
+  // who sent first. Results saved before this was recorded have neither.
+  startedAt?: number;
+  at?: Record<number, number>;
 };
+
+// Table numbers in the order they sent their answers (the earliest first).
+export function arrivalOrder(at: Record<number, number> | undefined): number[] {
+  return Object.entries(at ?? {})
+    .sort(([n1, t1], [n2, t2]) => t1 - t2 || Number(n1) - Number(n2))
+    .map(([n]) => Number(n));
+}
+
+// A table that presses 回答 again while already sent keeps its first time.
+function sentAt(prev: Answer | undefined, now: number): number {
+  return prev?.submitted && prev.at !== undefined ? prev.at : now;
+}
 
 export type GameState = {
   title: string;
@@ -331,7 +349,7 @@ export function roundRanks(r: RoundResult): Record<number, number> {
 export function initialState(questions: QuestionInput[]): GameState {
   const s: GameState = {
     title: "波長あわせゲーム",
-    tableCount: 20,
+    tableCount: 23,
     seconds: DEFAULT_SECONDS,
     questions: [],
     nextId: 1,
@@ -509,7 +527,7 @@ export function applyTable(s: GameState, n: number, m: TableMsg, now: number): s
         delete s.answers[n];
         return;
       }
-      s.answers[n] = { v: 0, submitted: m.t === "submitText", text };
+      s.answers[n] = m.t === "submitText" ? { v: 0, submitted: true, text, at: sentAt(s.answers[n], now) } : { v: 0, submitted: false, text };
       return;
     }
     case "move":
@@ -520,13 +538,16 @@ export function applyTable(s: GameState, n: number, m: TableMsg, now: number): s
       if (typeof m.v !== "number" || !Number.isFinite(m.v)) return "回答が読み取れませんでした";
       const v = snap(scaleOf(q), m.v);
       if (m.t === "move" && s.answers[n]?.submitted) return; // locked until "修正する"
-      s.answers[n] = { v, submitted: m.t === "submit" };
+      s.answers[n] = m.t === "submit" ? { v, submitted: true, at: sentAt(s.answers[n], now) } : { v, submitted: false };
       return;
     }
     case "unsubmit": {
       if (s.phase !== "open" || now > s.deadline) return CLOSED;
       const a = s.answers[n];
-      if (a) a.submitted = false;
+      if (a) {
+        a.submitted = false;
+        delete a.at;
+      }
       return;
     }
   }
@@ -555,14 +576,17 @@ export function applyAdmin(s: GameState, m: AdminMsg, now: number): string | und
       if (s.phase !== "closed" || !q) return "締め切ったあとに発表できます";
       const answers: Record<number, number> = {};
       const texts: Record<number, string> = {};
+      const at: Record<number, number> = {};
       for (const [key, a] of Object.entries(s.answers)) {
         answers[Number(key)] = a.v;
         if (a.text !== undefined) texts[Number(key)] = a.text;
+        if (a.submitted && a.at !== undefined) at[Number(key)] = a.at;
       }
       // re-running a question replaces its earlier result
+      const sent = { startedAt: s.startedAt, at };
       s.results[q.id] = isFree(q)
-        ? { answers, points: scoreRound(s, q, answers, texts), texts }
-        : { answers, points: scoreRound(s, q, answers) };
+        ? { answers, points: scoreRound(s, q, answers, texts), texts, ...sent }
+        : { answers, points: scoreRound(s, q, answers), ...sent };
       s.played = [...playedOrder(s).filter((id) => id !== q.id), q.id];
       s.phase = "reveal";
       return;
@@ -598,6 +622,8 @@ export function applyAdmin(s: GameState, m: AdminMsg, now: number): string | und
       s.deadline = Math.max(s.deadline, now) + clampInt(m.seconds, 1, 600) * 1000;
       return;
     case "settings":
+      if (m.tableCount !== undefined && tableCountLocked(s))
+        return "ゲームが始まったあとはテーブル数を変えられません（ゲームをリセットすると変えられます）";
       if (m.title !== undefined) s.title = clean(m.title, 40) || s.title;
       if (m.tableCount !== undefined) s.tableCount = clampInt(m.tableCount, 1, MAX_TABLES);
       if (m.hideTotals !== undefined) s.hideTotals = !!m.hideTotals;
@@ -690,6 +716,12 @@ export function applyAdmin(s: GameState, m: AdminMsg, now: number): string | und
       return;
   }
   return "不明な操作です";
+}
+
+// The table count can only change before the game starts: no question has a result (the practice one included)
+// and no round or later screen is showing.
+export function tableCountLocked(s: GameState): boolean {
+  return Object.keys(s.results).length > 0 || !(s.phase === "lobby" || s.phase === "howto" || s.phase === "kickoff");
 }
 
 // Revealed question ids, oldest first. State saved before `played` existed falls back to the results' order.
@@ -853,6 +885,7 @@ export type TableRow = {
   name: string;
   online: boolean;
   answered: boolean; // pressed 回答 this round
+  order?: number; // with answered: 1 for the first table to send this round
   score: number; // 0 while the totals are hidden (admin excepted)
   rank: number; // 0 while the totals are hidden (admin excepted)
   group?: number; // index into GROUP_NAMES; sent while the totals are hidden, after the first reveal
@@ -877,7 +910,7 @@ export type View = {
   deadline: number;
   tables: TableRow[]; // by table number
   // all tables' needles: admin always, projector once the round is closed
-  answers?: { n: number; v: number; submitted: boolean; text?: string }[];
+  answers?: { n: number; v: number; submitted: boolean; text?: string; at?: number }[];
   average?: number | null;
   // points = each table's score for this question (lower is better); ranks only cover tables that answered.
   // While the totals are hidden, a phone gets only its own points and rank.
@@ -908,8 +941,10 @@ export type View = {
   admin?: {
     questions: (Question & { done: boolean })[];
     tableCount: number;
+    tableCountLocked: boolean;
     hideTotals: boolean;
     tokens: Record<number, string>;
+    results: Record<string, RoundResult>; // every revealed question, for looking back at who sent first
   };
 };
 
@@ -958,6 +993,9 @@ export function buildView(s: GameState, viewer: Viewer, online: Set<number>, now
   const hide = secret && viewer.role !== "admin";
   const played = scoredOrder(s);
   const groups = secret && played.length > 0 ? groupsOf([...ranks.values()]) : null;
+  const sentAts: Record<number, number> = {};
+  for (const [key, a] of Object.entries(s.answers)) if (a.submitted && a.at !== undefined) sentAts[Number(key)] = a.at;
+  const arrival = new Map(arrivalOrder(sentAts).map((n, i) => [n, i + 1]));
   const view: View = {
     t: "state",
     now,
@@ -982,6 +1020,7 @@ export function buildView(s: GameState, viewer: Viewer, online: Set<number>, now
       name: nameOf(s, n),
       online: online.has(n),
       answered: !!s.answers[n]?.submitted,
+      ...(arrival.has(n) ? { order: arrival.get(n) } : {}),
       score: hide ? 0 : (ranks.get(n)?.score ?? 0),
       rank: hide ? 0 : (ranks.get(n)?.rank ?? 0),
       ...(groups ? { group: groups[n] } : {}),
@@ -993,6 +1032,7 @@ export function buildView(s: GameState, viewer: Viewer, online: Set<number>, now
       v: a.v,
       submitted: a.submitted,
       ...(a.text !== undefined ? { text: a.text } : {}),
+      ...(a.at !== undefined ? { at: a.at } : {}),
     }));
     view.average = q && isFree(q) ? null : average(view.answers.map((a) => a.v));
   }
@@ -1052,8 +1092,10 @@ export function buildView(s: GameState, viewer: Viewer, online: Set<number>, now
     view.admin = {
       questions: s.questions.map((x) => ({ ...x, done: !!s.results[x.id] })),
       tableCount: s.tableCount,
+      tableCountLocked: tableCountLocked(s),
       hideTotals: s.hideTotals !== false,
       tokens: viewer.tokens,
+      results: s.results,
     };
   }
   return view;

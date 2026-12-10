@@ -313,19 +313,37 @@ function Average({ view }: { view: View }) {
   );
 }
 
+// Tables that have sent line up in the order they sent; the rest wait below in table order.
 function Answering({ view }: { view: View }) {
-  const done = view.tables.filter((t) => t.answered).length;
+  const sent = view.tables
+    .filter((t) => t.answered)
+    .sort((a, b) => (a.order ?? Infinity) - (b.order ?? Infinity) || a.n - b.n);
+  const waiting = view.tables.filter((t) => !t.answered);
   return (
     <>
       <Countdown startedAt={view.startedAt} deadline={view.deadline} large />
       <p class="screen-sub">
-        回答済み <b class="display">{done}</b> / {view.tables.length}
+        回答済み <b class="display">{sent.length}</b> / {view.tables.length}
       </p>
-      <div class="answered-grid">
-        {view.tables.map((t) => (
-          <span class={`answered-chip${t.answered ? " on" : ""}`}>{t.n}</span>
-        ))}
-      </div>
+      {sent.length > 0 && (
+        <div class="arrival-lane">
+          {sent.map((t) => (
+            <div class={`arrival${t.order === 1 ? " first" : ""}`} key={t.n}>
+              <em>{t.order ? `${t.order}着` : ""}</em>
+              <span class="answered-chip on">{t.n}</span>
+            </div>
+          ))}
+        </div>
+      )}
+      {waiting.length > 0 && (
+        <div class="answered-grid waiting">
+          {waiting.map((t) => (
+            <span class="answered-chip" key={t.n}>
+              {t.n}
+            </span>
+          ))}
+        </div>
+      )}
     </>
   );
 }
