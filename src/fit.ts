@@ -46,22 +46,43 @@ export function useFitChildren<T extends HTMLElement>(key: unknown) {
       const kids = [...el.children] as HTMLElement[];
       for (const k of kids) k.style.zoom = "";
       let zoom = 1;
-      for (let i = 0; i < 4; i++) {
-        const box = el.getBoundingClientRect();
-        const rects = kids.map((k) => k.getBoundingClientRect()).filter((r) => r.height > 0);
-        if (!rects.length) return;
-        // a child that fills the rest of the column (flex: 1) hides its overflow inside its own box
-        const inner = kids.reduce((sum, k) => sum + Math.max(0, k.scrollHeight - k.clientHeight) * zoom, 0);
-        const high = Math.max(...rects.map((r) => r.bottom)) - Math.min(...rects.map((r) => r.top)) + inner;
-        const wide = Math.max(...rects.map((r) => r.right)) - Math.min(...rects.map((r) => r.left));
-        const room = Math.min(box.height / high, box.width / wide);
-        if (room >= 0.995) return;
-        zoom *= room * 0.99;
-        for (const k of kids) k.style.zoom = String(zoom);
+      const restore = settleAnimations(el);
+      try {
+        for (let i = 0; i < 4; i++) {
+          const box = el.getBoundingClientRect();
+          const rects = kids.map((k) => k.getBoundingClientRect()).filter((r) => r.height > 0);
+          if (!rects.length) return;
+          // a child that fills the rest of the column (flex: 1) hides its overflow inside its own box
+          const inner = kids.reduce((sum, k) => sum + Math.max(0, k.scrollHeight - k.clientHeight) * zoom, 0);
+          const high = Math.max(...rects.map((r) => r.bottom)) - Math.min(...rects.map((r) => r.top)) + inner;
+          const wide = Math.max(...rects.map((r) => r.right)) - Math.min(...rects.map((r) => r.left));
+          const room = Math.min(box.height / high, box.width / wide);
+          if (room >= 0.995) return;
+          zoom *= room * 0.99;
+          for (const k of kids) k.style.zoom = String(zoom);
+        }
+      } finally {
+        restore();
       }
     });
   }, [key]);
   return ref;
+}
+
+// A card sliding in is measured where it will land, not where its entrance
+// animation has it this frame: the animations jump to their end for the
+// measurement and go back to where they were.
+function settleAnimations(el: HTMLElement): () => void {
+  const held: [Animation, CSSNumberish | null][] = [];
+  for (const a of el.getAnimations?.({ subtree: true }) ?? []) {
+    const end = a.effect?.getComputedTiming().endTime;
+    if (typeof end !== "number" || !isFinite(end)) continue;
+    held.push([a, a.currentTime]);
+    a.currentTime = end;
+  }
+  return () => {
+    for (const [a, t] of held) a.currentTime = t;
+  };
 }
 
 // Runs fit now, when the web fonts arrive, when the box around the element

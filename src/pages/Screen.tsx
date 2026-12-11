@@ -1,15 +1,15 @@
 import { useEffect, useRef, useState } from "preact/hooks";
 import { endLabel } from "../../shared/color";
 import { type Board, type Extreme, GROUP_NAMES, HOWTO_EXAMPLE, groupOrder, HOWTO_STEPS, type View, pointsFor, scaleOf, snap } from "../../shared/game";
-import { Dial, Ends, Shown, fmt, fmtOn } from "../Dial";
+import { Dial, Ends, Shown, dialAt, fmt, fmtOn } from "../Dial";
 import { Finale } from "../Finale";
 import { PITTARI_GLOW_MS, PittariScreen, PittariStamp } from "../Pittari";
 import { ScoreBand } from "../ScoreBand";
 import { TableBand } from "../TableBand";
 import { SoundHint, ViewSwitch, useScoreView } from "../ViewSwitch";
 import { useFitChildren, useFitText } from "../fit";
-import { useGame } from "../net";
-import { type Stage, useReveal, useScreenSounds } from "../reveal";
+import { serverNow, useGame } from "../net";
+import { SWEEP_MS, type Stage, useReveal, useScreenSounds } from "../reveal";
 import { SCREEN_SOUNDS, play, useScreenSound } from "../sound";
 import { Banner, Center, Countdown, Logo, PHASE_LABEL } from "../ui";
 
@@ -93,11 +93,20 @@ export function ScreenPage() {
   );
 }
 
+// A table that joins gets 「テーブルn 参加！」 at the bottom for a moment; the next one replaces it.
+const JOIN_TOAST_MS = 1200;
+
 function Lobby({ view }: { view: View }) {
   const joined = view.tables.filter((t) => t.online).length;
   const fit = useFitChildren<HTMLDivElement>(view.tables.map((t) => t.name).join("|"));
+  const toast = useJoinToast(view);
   return (
     <div class="screen-lobby" ref={fit}>
+      {toast && (
+        <p class="join-toast display" key={toast.at}>
+          {toast.name} 参加！
+        </p>
+      )}
       <p class="screen-lead display print">
         テーブルのQRコードをスマホで読み取って参加してください
       </p>
@@ -114,6 +123,26 @@ function Lobby({ view }: { view: View }) {
       </div>
     </div>
   );
+}
+
+function useJoinToast(view: View): { name: string; at: number } | null {
+  const [toast, setToast] = useState<{ name: string; at: number } | null>(null);
+  const was = useRef<Set<number> | null>(null);
+  const online = view.tables.filter((t) => t.online).map((t) => t.n);
+  useEffect(() => {
+    const before = was.current;
+    was.current = new Set(online);
+    if (!before) return; // those already here when the page opened
+    const fresh = view.tables.filter((t) => t.online && !before.has(t.n));
+    if (fresh.length === 0) return;
+    setToast({ name: fresh[fresh.length - 1].name, at: Date.now() });
+  }, [online.join()]);
+  useEffect(() => {
+    if (!toast) return;
+    const t = setTimeout(() => setToast(null), JOIN_TOAST_MS);
+    return () => clearTimeout(t);
+  }, [toast?.at]);
+  return toast;
 }
 
 type Pittari = { turn: 0 | 1; live: boolean; who: string; miss: string };
@@ -149,11 +178,17 @@ function Round({ view, stage, pittari }: { view: View; stage: Stage; pittari: Pi
         : "";
   const prompt = useFitText<HTMLHeadingElement>(q.prompt, "height");
   const side = useFitChildren<HTMLElement>(`${view.phase}|${stage}|${view.qid}`);
+  const entering = useQuestionEntrance(view);
   return (
     <div
-      class={`screen-round${pittari ? ` pittari${pittari.live ? " live" : ""}` : ""}`}
+      class={`screen-round${pittari ? ` pittari${pittari.live ? " live" : ""}` : ""}${entering ? " q-enter" : ""}`}
       style={pittari ? { "--pittari-delay": `${PITTARI_GLOW_MS[pittari.turn]}ms` } : undefined}
     >
+      {entering && (
+        <p class="q-intro display" aria-hidden="true">
+          {q.practice ? "練習" : `Q${view.qNo}`}
+        </p>
+      )}
       <div class="screen-main">
         <span class="chip chip-small">お題</span>
         <h2 class={`screen-prompt display print${long}`} ref={prompt}>{q.prompt}</h2>
@@ -163,6 +198,7 @@ function Round({ view, stage, pittari }: { view: View; stage: Stage; pittari: Pi
           <div class="dial-box">
             <Dial
               scale={q.scale}
+              drawIn={entering}
               target={stage === "pause" ? undefined : result?.target}
               sweep={stage === "sweep"}
               markers={markers}
@@ -195,6 +231,21 @@ function Round({ view, stage, pittari }: { view: View; stage: Stage; pittari: Pi
   );
 }
 
+// A question just put up: its number fills the screen, shrinks away to the top left, then the question
+// slams in, the dial draws itself and the side panel slides in (style.css .q-enter). Only when the page
+// sees the question open; one opened earlier (the page reloaded mid-question) just shows.
+const ENTRANCE_WINDOW_MS = 2000;
+
+function useQuestionEntrance(view: View): boolean {
+  // a question played again opens with a new start time, so it enters again
+  const key = `${view.qid}|${view.startedAt}`;
+  const seen = useRef<{ key: string; enter: boolean }>({ key: "", enter: false });
+  if (view.phase === "open" && seen.current.key !== key) {
+    seen.current = { key, enter: serverNow() - view.startedAt < ENTRANCE_WINDOW_MS };
+  }
+  return view.phase === "open" && seen.current.key === key && seen.current.enter;
+}
+
 function PracticeBanner({ after }: { after?: boolean }) {
   return (
     <p class="practice-banner">
@@ -207,37 +258,53 @@ function PracticeBanner({ after }: { after?: boolean }) {
 // あそびかた: four slides on one fixed example question, stepped through from the admin page.
 const HOWTO_TITLES = ["お題が出ます", "テーブルで相談して、針を回す", "正解とのズレが点数", "おぼえておくこと"];
 
+// The slides come and go like cards: the old one leaves to the left, the new one comes in from the right
+// (CARD_OUT_MS, then the in animation in style.css). On slides 2–4 the example dial then acts out the
+// card (HowtoDemo). Opening on slide 1 draws the dial and drops the question in.
+const CARD_OUT_MS = 300;
+const DEMO_AFTER_MS = 550; // the new card has landed
+
 function Howto({ view }: { view: View }) {
   const step = view.howto ?? 1;
+  // the slide on show: it trails `step` while the old card leaves
+  const [card, setCard] = useState(step);
+  const [leaving, setLeaving] = useState(false);
+  useEffect(() => {
+    if (step === card) return;
+    setLeaving(true);
+    const t = setTimeout(() => {
+      setCard(step);
+      setLeaving(false);
+    }, CARD_OUT_MS);
+    return () => clearTimeout(t);
+  }, [step]);
   const ex = HOWTO_EXAMPLE;
-  const sc = scaleOf(ex);
-  const swing = useSwing(step === 2, sc);
-  const needle = step === 2 ? swing : step >= 3 ? ex.guess : null;
-  const side = useFitChildren<HTMLElement>(`howto|${step}|${view.practiceNext}`);
+  const t = useElapsed(card, 9000);
+  const side = useFitChildren<HTMLElement>(`howto|${card}|${view.practiceNext}`);
   return (
-    <div class="screen-round howto">
+    <div class="screen-round howto howto-enter">
       <div class="screen-main">
         <span class="chip chip-small">お題</span>
         <h2 class="screen-prompt display print">{ex.prompt}</h2>
-        <div class={`dial-box${step === 1 ? " howto-ends" : ""}`}>
-          <Dial scale={sc} value={needle} target={step === 3 ? ex.target : undefined} label="あそびかたの例のダイヤル" />
-          <Ends left={step === 1 ? `左のはし ${ex.left}` : ex.left} right={step === 1 ? `${ex.right} 右のはし` : ex.right} />
+        <div class={`dial-box${card === 1 ? " howto-ends" : ""}`}>
+          <HowtoDemo step={card} t={leaving ? 0 : t - DEMO_AFTER_MS} />
+          <Ends left={card === 1 ? `左のはし ${ex.left}` : ex.left} right={card === 1 ? `${ex.right} 右のはし` : ex.right} />
         </div>
       </div>
       <aside class="screen-side" ref={side}>
-        <div class="card card-dots side-card howto-card">
+        <div class={`card card-dots side-card howto-card ${leaving ? "howto-out" : "howto-in"}`} key={card}>
           <p class="howto-title display">
-            <span class="howto-num">{step}</span>
-            {HOWTO_TITLES[step - 1]}
+            <span class="howto-num">{card}</span>
+            {HOWTO_TITLES[card - 1]}
           </p>
-          <HowtoBody step={step} />
+          <HowtoBody step={card} t={leaving ? 0 : t - DEMO_AFTER_MS} />
         </div>
         <div class="howto-dots" aria-hidden="true">
           {Array.from({ length: HOWTO_STEPS }, (_, i) => (
-            <i class={i + 1 === step ? "on" : ""} />
+            <i class={i + 1 === card ? "on" : ""} />
           ))}
         </div>
-        {step === HOWTO_STEPS && (
+        {card === HOWTO_STEPS && (
           <p class="practice-banner">
             {view.practiceNext ? (
               <>
@@ -255,7 +322,154 @@ function Howto({ view }: { view: View }) {
   );
 }
 
-function HowtoBody({ step }: { step: number }) {
+// Milliseconds since `key` last changed, re-rendering every frame until `until`.
+function useElapsed(key: unknown, until: number): number {
+  const [t, setT] = useState(0);
+  useEffect(() => {
+    const t0 = performance.now();
+    let raf = 0;
+    const tick = () => {
+      const e = performance.now() - t0;
+      setT(e);
+      if (e < until) raf = requestAnimationFrame(tick);
+    };
+    setT(0);
+    raf = requestAnimationFrame(tick);
+    return () => cancelAnimationFrame(raf);
+  }, [key]);
+  return t;
+}
+
+// Plays each sound once when the timeline passes its time; starts over when `key` changes.
+function useCues(key: unknown, t: number, cues: [number, () => void][]) {
+  const done = useRef<{ key: unknown; n: number }>({ key, n: 0 });
+  if (done.current.key !== key) done.current = { key, n: 0 };
+  useEffect(() => {
+    const d = done.current;
+    while (d.n < cues.length && t >= cues[d.n][0]) cues[d.n++][1]();
+  });
+}
+
+const ease = (x: number) => (x < 0.5 ? 2 * x * x : 1 - (-2 * x + 2) ** 2 / 2);
+
+// Slide 2: the needle wanders as if a table were arguing, settles on the example answer, and the phone sends it.
+// Each leg: [from, to] as fractions of the dial, and how long it takes.
+const ARGUE: [number, number, number][] = [
+  [0.5, 0.24, 700],
+  [0.24, 0.86, 900],
+  [0.86, 0.6, 650],
+  [0.6, 0.78, 600],
+  [0.78, 0.68, 450],
+];
+const ARGUE_PAUSE = 180;
+const SETTLE_MS = 350;
+// Slide 3: when the 正解 line starts its sweep (SWEEP_MS long), the gap fills, the points count up
+const S3_SWEEP = 300;
+const S3_GAP = S3_SWEEP + SWEEP_MS + 300;
+const S3_COUNT = S3_GAP + 700;
+const S3_COUNT_MS = 900;
+// Slide 4: a ten-second clock run in four seconds, then 時間切れ and the rules lit in turn
+const S4_CLOCK = 200;
+const S4_CLOCK_MS = 4000;
+const S4_ROW_MS = 900;
+
+function argueAt(t: number, guess: number): number {
+  let at = 0;
+  for (const [a, b, ms] of ARGUE) {
+    if (t < at + ms) return a + (b - a) * ease(Math.max(0, t - at) / ms);
+    at += ms + ARGUE_PAUSE;
+    if (t < at) return b;
+  }
+  const last = ARGUE[ARGUE.length - 1][1];
+  return last + (guess - last) * ease(Math.min(1, Math.max(0, t - at) / SETTLE_MS));
+}
+const ARGUE_END = ARGUE.reduce((a, [, , ms]) => a + ms + ARGUE_PAUSE, 0) + SETTLE_MS;
+const S2_SEND = ARGUE_END + 300;
+
+function HowtoDemo({ step, t }: { step: number; t: number }) {
+  const ex = HOWTO_EXAMPLE;
+  const sc = scaleOf(ex);
+  const frac = (v: number) => (v - sc.min) / (sc.max - sc.min);
+  const val = (f: number) => sc.min + f * (sc.max - sc.min);
+  useCues(step, t, step === 2 ? [[S2_SEND, () => play("submit")]] : step === 3 ? [[S3_SWEEP, () => play("needle_sweep")], [S3_COUNT + S3_COUNT_MS, () => play("howto_points")]] : step === 4 ? [
+    [S4_CLOCK + 0.7 * S4_CLOCK_MS, () => play("tick")],
+    [S4_CLOCK + 0.8 * S4_CLOCK_MS, () => play("tick")],
+    [S4_CLOCK + 0.9 * S4_CLOCK_MS, () => play("tick")],
+    [S4_CLOCK + S4_CLOCK_MS, () => play("time_up")],
+  ] : []);
+  const dial = (props: Partial<Parameters<typeof Dial>[0]>) => (
+    <Dial scale={sc} label="あそびかたの例のダイヤル" drawIn={step === 1} {...props} />
+  );
+  if (step === 1) return dial({});
+  if (step === 2) {
+    const v = snap(sc, val(argueAt(Math.max(0, t), frac(ex.guess))));
+    const sent = t >= S2_SEND;
+    return (
+      <>
+        {dial({ value: v })}
+        <b class="howto-readout display">{fmt(v, sc.unit)}</b>
+        <div class="howto-phone" aria-hidden="true">
+          <span class="display">テーブル1</span>
+          <b class={t >= S2_SEND && t < S2_SEND + 180 ? "press" : ""}>この位置で回答する</b>
+        </div>
+        {sent && <span class="howto-sent display">回答済み</span>}
+      </>
+    );
+  }
+  if (step === 3) {
+    const sweeping = t >= S3_SWEEP;
+    const gap = t >= S3_GAP;
+    const miss = Math.abs(ex.target - ex.guess);
+    const [tx, ty] = dialAt(sc, ex.target, 103);
+    const [gx, gy] = dialAt(sc, (ex.target + ex.guess) / 2, 70);
+    return dial({
+      value: ex.guess,
+      target: sweeping ? ex.target : undefined,
+      sweep: sweeping && t < S3_SWEEP + SWEEP_MS,
+      gap: gap ? [ex.guess, ex.target] : null,
+      children: (
+        <>
+          {t >= S3_SWEEP + SWEEP_MS && (
+            <text class="howto-label howto-label-target" x={tx} y={ty}>
+              正解 {fmt(ex.target, sc.unit)}
+            </text>
+          )}
+          {gap && (
+            <text class="howto-label howto-label-gap" x={gx} y={gy}>
+              ズレ {fmt(miss, sc.unit)}
+            </text>
+          )}
+        </>
+      ),
+    });
+  }
+  // step 4
+  const clock = Math.min(1, Math.max(0, t - S4_CLOCK) / S4_CLOCK_MS);
+  const over = clock >= 1;
+  const wander = (u: number) => 0.52 + 0.18 * Math.sin(u / 500);
+  const v = snap(sc, val(wander(over ? S4_CLOCK + S4_CLOCK_MS : Math.max(0, t))));
+  const left = Math.ceil(10 * (1 - clock));
+  return (
+    <>
+      {dial({ value: v })}
+      <div class={`howto-clock${left <= 3 ? " low" : ""}`} aria-hidden="true">
+        <span>
+          残り <b class="display">{left}</b>秒
+        </span>
+        <i>
+          <b style={{ width: `${100 * (1 - clock)}%` }} />
+        </i>
+      </div>
+      {over && (
+        <p class="howto-timeup display">
+          時間切れ！<small>この位置が回答になります</small>
+        </p>
+      )}
+    </>
+  );
+}
+
+function HowtoBody({ step, t }: { step: number; t: number }) {
   const ex = HOWTO_EXAMPLE;
   const u = scaleOf(ex).unit;
   switch (step) {
@@ -271,56 +485,62 @@ function HowtoBody({ step }: { step: number }) {
           スマホは1テーブルに1台。みんなで相談して針を合わせ、「この位置で回答する」を押します。時間内なら何度でも直せます。
         </p>
       );
-    case 3:
+    case 3: {
+      const full = pointsFor(ex, ex.guess);
+      const f = Math.min(1, Math.max(0, t - S3_COUNT) / S3_COUNT_MS);
       return (
         <>
           <p class="screen-comment">
             正解 {fmt(ex.target, u)} に、{fmt(ex.guess, u)} と答えたら
           </p>
-          <p class="howto-points display print">
-            {fmt(pointsFor(ex, ex.guess))}
+          <p class={`howto-points display print${f >= 1 ? " counted" : ""}`}>
+            {(full * f).toFixed(1)}
             <small>点</small>
           </p>
-          <p class="screen-comment howto-small">
+          <p class={`screen-comment howto-small${t >= S3_COUNT ? " shown" : " waiting"}`}>
             ズレ {fmt(ex.target - ex.guess, u)} ÷ はばの {fmt(5000, u)} × {ex.worth}点
           </p>
           <p class="screen-comment">合計がいちばん少ないチームが優勝！</p>
         </>
       );
-    default:
+    }
+    default: {
+      // after 時間切れ each rule lights in turn; the last stays lit
+      const since = t - S4_CLOCK - S4_CLOCK_MS;
+      const lit = since < 0 ? -1 : Math.min(2, Math.floor(since / S4_ROW_MS));
+      const rules: [string, string][] = [
+        ["時間切れ", "最後の針の位置が回答になります"],
+        ["針を動かさなかった", "いちばん大きいズレになります"],
+        ["文字で答える問題", "正解すると、合計から点が引かれます"],
+      ];
       return (
         <dl class="howto-rules">
-          <dt>時間切れ</dt>
-          <dd>最後の針の位置が回答になります</dd>
-          <dt>針を動かさなかった</dt>
-          <dd>いちばん大きいズレになります</dd>
-          <dt>文字で答える問題</dt>
-          <dd>正解すると、合計から点が引かれます</dd>
+          {rules.map(([dt, dd], i) => (
+            <div class={i === lit ? "lit" : ""}>
+              <dt>{dt}</dt>
+              <dd>{dd}</dd>
+            </div>
+          ))}
         </dl>
       );
+    }
   }
 }
 
-// The example needle swinging back and forth, to show the motion on slide 2.
-function useSwing(on: boolean, sc: ReturnType<typeof scaleOf>): number {
-  const [v, setV] = useState((sc.min + sc.max) / 2);
-  useEffect(() => {
-    if (!on) return;
-    const t0 = Date.now();
-    const t = setInterval(() => {
-      const f = 0.5 + 0.4 * Math.sin((Date.now() - t0) / 700);
-      setV(snap(sc, sc.min + f * (sc.max - sc.min)));
-    }, 50);
-    return () => clearInterval(t);
-  }, [on]);
-  return v;
-}
-
 // Between the practice question and Q1: from here on, points count.
+// 「ここから本番！」 stamps on a letter at a time; then the screen shakes and rays turn behind it (style.css).
 function Kickoff({ view }: { view: View }) {
+  const letters = [..."ここから本番！"];
   return (
-    <div class="screen-lobby kickoff">
-      <p class="kickoff-title display print">ここから本番！</p>
+    <div class="screen-lobby kickoff" style={{ "--letters": letters.length }}>
+      <div class="kickoff-rays" aria-hidden="true" />
+      <p class="kickoff-title display print" aria-label="ここから本番！">
+        {letters.map((c, i) => (
+          <span aria-hidden="true" style={{ "--i": i }}>
+            {c}
+          </span>
+        ))}
+      </p>
       <p class="screen-sub">ここからの点数が合計に入ります。合計がいちばん少ないチームが優勝</p>
       <span class="chip chip-pink kickoff-count">全{view.qCount}問</span>
     </div>

@@ -1,3 +1,4 @@
+import type { ComponentChildren } from "preact";
 import { useId, useRef, useState } from "preact/hooks";
 import { bandColor, endLabel } from "../shared/color";
 import { type Scale, formatValue, fractionOf, snap } from "../shared/game";
@@ -15,6 +16,22 @@ const RI = 46; // inner edge of the track
 function at(v: number, r: number): [number, number] {
   const a = Math.PI * (1 - v / 100);
   return [CX + r * Math.cos(a), CY - r * Math.sin(a)];
+}
+
+// A point on the dial for a value on this scale, in the dial's own drawing units: for things drawn
+// over it (a Dial's children), such as a label at the answer.
+export function dialAt(sc: Scale, v: number, r: number): [number, number] {
+  return at(100 * fractionOf(sc, v), r);
+}
+
+// The track between two positions (0–100), for the gap between an answer and the 正解.
+function wedge(a: number, b: number): string {
+  const [lo, hi] = a < b ? [a, b] : [b, a];
+  const [x1, y1] = at(lo, R);
+  const [x2, y2] = at(hi, R);
+  const [x3, y3] = at(hi, RI);
+  const [x4, y4] = at(lo, RI);
+  return `M${x1},${y1} A${R},${R} 0 0 1 ${x2},${y2} L${x3},${y3} A${RI},${RI} 0 0 0 ${x4},${y4} Z`;
 }
 
 const TRACK = (() => {
@@ -107,9 +124,26 @@ type Props = {
   disabled?: boolean;
   label?: string;
   sweep?: boolean; // the answer line swings in from the left end (projector reveal)
+  gap?: [number, number] | null; // fills the track between two values (あそびかた: the answer and the 正解)
+  drawIn?: boolean; // the outline draws itself from the left end and the track fades in (entrances)
+  children?: ComponentChildren; // drawn last, over everything, in the dial's units (see dialAt)
 };
 
-export function Dial({ scale = PLAIN, value, target, markers, onChange, onCommit, onZoom, disabled, label, sweep }: Props) {
+export function Dial({
+  scale = PLAIN,
+  value,
+  target,
+  markers,
+  onChange,
+  onCommit,
+  onZoom,
+  disabled,
+  label,
+  sweep,
+  gap,
+  drawIn,
+  children,
+}: Props) {
   const svg = useRef<SVGSVGElement>(null);
   const [zoom, setZoom] = useState<Zoom | null>(null);
   // While dragging: the finger's last angle, the needle unsnapped (so slow turns add up), the last value
@@ -220,7 +254,7 @@ export function Dial({ scale = PLAIN, value, target, markers, onChange, onCommit
   return (
     <svg
       ref={svg}
-      class={`dial${interactive ? " dial-live" : ""}${zoom ? " dial-zoomed" : ""}`}
+      class={`dial${interactive ? " dial-live" : ""}${zoom ? " dial-zoomed" : ""}${drawIn ? " dial-draw" : ""}`}
       viewBox="-10 -10 220 120"
       role="img"
       aria-label={label ?? (value != null ? `ダイヤル。針は${fmtOn(scale, value)}の位置` : "ダイヤル")}
@@ -235,8 +269,9 @@ export function Dial({ scale = PLAIN, value, target, markers, onChange, onCommit
           <circle class="ink-blue" cx="1.7" cy="1.7" r="0.62" />
         </pattern>
       </defs>
-      {scale.band ? bandWedges(scale.band) : <path d={TRACK} fill={`url(#${id}-track)`} />}
-      <path class="dial-outline" d={TRACK} />
+      <g class="dial-track">{scale.band ? bandWedges(scale.band) : <path d={TRACK} fill={`url(#${id}-track)`} />}</g>
+      {gap && <path class="dial-gap" d={wedge(pos(gap[0]), pos(gap[1]))} />}
+      <path class="dial-outline" d={TRACK} pathLength={1} />
       {!scale.band && <path class="dial-tick" d={TICKS.major} />}
       {!scale.band && <path class="dial-tick dial-tick-minor" d={TICKS.minor} />}
       {target != null && <TargetLine target={pos(target)} sweep={sweep} />}
@@ -244,6 +279,7 @@ export function Dial({ scale = PLAIN, value, target, markers, onChange, onCommit
       {value != null && <Needle v={pos(value)} fill={scale.band && bandColor(scale.band, pos(value))} />}
       <circle class="dial-hub" cx={CX} cy={CY} r={8} />
       <circle class="dial-hub-dot" cx={CX} cy={CY} r={3} />
+      {children}
     </svg>
   );
 }

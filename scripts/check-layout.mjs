@@ -171,6 +171,8 @@ async function shoot(label, settle = 1500) {
     await call("Emulation.setTouchEmulationEnabled", { enabled: mobile });
     await call("Page.navigate", { url });
     await wait(settle);
+    // measure where entrance animations end, not where they are this frame
+    await evaluate(`document.getAnimations().forEach((a) => { if (isFinite(a.effect?.getComputedTiming().endTime)) a.finish(); })`);
     const bad = await evaluate(CHECK(PAGE));
     const shot = await call("Page.captureScreenshot", { format: "png", captureBeyondViewport: PAGE === "phone" });
     writeFileSync(`${OUT}/${label}-${w}x${h}.png`, Buffer.from(shot.result.data, "base64"));

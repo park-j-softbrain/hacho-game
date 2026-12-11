@@ -15,8 +15,6 @@ const SHOW_MS = PAUSE_MS + SWEEP_MS;
 const BARS_MS = 1800;
 const SETTLED_MS = 3400;
 const CLOSE = 5; // a miss this small counts as a hit for the "correct" sound
-// あそびかた 3 shows its example points a moment after the slide turns
-const POINTS_MS = 350;
 
 export type Stage = "pause" | "sweep" | "done";
 
@@ -71,10 +69,7 @@ export function useScreenSounds(view: View | null, stage: Stage, live: boolean, 
       if (view.phase === "howto" && view.howto !== undefined) {
         if (p.phase !== "howto") play(view.howto === 1 ? "howto_start" : "slide");
         else if (view.howto !== p.howto) play("slide");
-        if (view.howto === 3 && (p.phase !== "howto" || p.howto !== 3)) {
-          // skipped if the slide has moved on by then
-          setTimeout(() => last.current.phase === "howto" && last.current.howto === 3 && play("howto_points"), POINTS_MS);
-        }
+        // slides 2–4 play their own sounds as their example acts out (Screen.tsx HowtoDemo)
       }
       if (view.phase === "kickoff" && p.phase !== "kickoff") play("kickoff");
       if (view.phase === "open" && (p.phase !== "open" || p.qid !== view.qid)) play("question_start");

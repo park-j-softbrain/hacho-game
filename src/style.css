@@ -3884,6 +3884,7 @@ label.check {
 /* each rule's name on its own line, the rule under it */
 .howto-rules {
   display: grid;
+  align-self: stretch;
   gap: calc(0.2 * var(--sh, 1vh));
   margin: calc(0.6 * var(--sh, 1vh)) 0 0;
   font-size: calc(2.8 * var(--sh, 1vh));
@@ -3896,12 +3897,19 @@ label.check {
 }
 
 .howto-rules dd {
-  margin: 0 0 calc(1.2 * var(--sh, 1vh));
+  margin: 0;
   font-weight: 700;
 }
 
-.howto-rules dd:last-child {
-  margin-bottom: 0;
+/* each rule is a row that lights in turn on slide 4 */
+.howto-rules > div {
+  padding: calc(0.6 * var(--sh, 1vh)) calc(1 * var(--sw, 1vw));
+  border-radius: calc(1.4 * var(--sh, 1vh));
+  transition: background-color 0.3s;
+}
+
+.howto-rules > div.lit {
+  background: color-mix(in srgb, var(--pink) 18%, transparent);
 }
 
 .howto-dots {
@@ -4205,5 +4213,408 @@ label.check {
   .screen-round.pittari.live .extremes,
   .screen-round.pittari.live .marker-hit .marker-dot {
     animation: none;
+  }
+}
+
+/* ---- Motion on the projector's quieter screens (Screen.tsx) ---- */
+
+/* A dial drawing itself: the outline from the left end, then the track and ticks fade in.
+   --draw-delay lets a page start it later. */
+.dial-draw .dial-outline {
+  stroke-dasharray: 1;
+  animation: dial-draw 0.9s var(--draw-delay, 0s) ease-out both;
+}
+
+.dial-draw :is(.dial-track, .dial-tick) {
+  animation: fade-in 0.4s calc(var(--draw-delay, 0s) + 0.6s) both;
+}
+
+@keyframes dial-draw {
+  from {
+    stroke-dashoffset: 1;
+  }
+  to {
+    stroke-dashoffset: 0;
+  }
+}
+
+@keyframes fade-in {
+  from {
+    opacity: 0;
+  }
+}
+
+@keyframes slam-in {
+  0% { opacity: 0; transform: scale(2.6) rotate(-6deg); }
+  60% { opacity: 1; transform: scale(0.94); }
+  100% { opacity: 1; transform: none; }
+}
+
+@keyframes pop-in {
+  0% { opacity: 0; transform: scale(0.3); }
+  70% { opacity: 1; transform: scale(1.15); }
+  100% { opacity: 1; transform: none; }
+}
+
+@keyframes drop-in {
+  from {
+    opacity: 0;
+    transform: translateY(calc(-6 * var(--sh, 1vh)));
+  }
+}
+
+@keyframes rise-in {
+  from {
+    opacity: 0;
+    transform: translateY(calc(8 * var(--sh, 1vh)));
+  }
+}
+
+@keyframes card-in {
+  from {
+    opacity: 0;
+    transform: translateX(calc(30 * var(--sw, 1vw))) rotate(4deg);
+  }
+}
+
+@keyframes card-out {
+  to {
+    opacity: 0;
+    transform: translateX(calc(-30 * var(--sw, 1vw))) rotate(-4deg);
+  }
+}
+
+@keyframes screen-shake {
+  20% { transform: translate(calc(-1 * var(--sw, 1vw)), calc(0.6 * var(--sh, 1vh))); }
+  40% { transform: translate(var(--sw, 1vw), calc(-0.6 * var(--sh, 1vh))); }
+  60% { transform: translate(calc(-0.6 * var(--sw, 1vw)), calc(0.4 * var(--sh, 1vh))); }
+  80% { transform: translate(calc(0.6 * var(--sw, 1vw)), 0); }
+}
+
+/* あそびかた: the question drops in when the slides open; cards leave left and come in from the right */
+.howto-enter .screen-prompt {
+  animation: drop-in 0.5s 0.2s cubic-bezier(0.2, 0.9, 0.3, 1.3) both;
+}
+
+.howto-card.howto-in {
+  animation: card-in 0.45s cubic-bezier(0.2, 0.8, 0.3, 1.1) both;
+}
+
+.howto-card.howto-out {
+  animation: card-out 0.3s ease-in both;
+}
+
+.howto .dial-box {
+  position: relative;
+}
+
+/* slide 2: the needle's value, the phone's button beside the dial, and 回答済み */
+.howto-readout {
+  position: absolute;
+  left: 50%;
+  bottom: 18%;
+  translate: -50% 0;
+  font-size: calc(6 * var(--sh, 1vh));
+  color: var(--mix);
+  text-shadow: 0.06em 0.05em 0 var(--pink);
+  white-space: nowrap;
+}
+
+.howto-phone {
+  position: absolute;
+  right: 0;
+  bottom: 26%;
+  width: 24%;
+  padding: calc(1.4 * var(--sh, 1vh)) calc(0.8 * var(--sw, 1vw));
+  border-radius: calc(2 * var(--sh, 1vh));
+  background: var(--mix);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: calc(1 * var(--sh, 1vh));
+  box-shadow: calc(0.8 * var(--sh, 1vh)) calc(0.8 * var(--sh, 1vh)) 0 color-mix(in srgb, var(--pink) 45%, transparent);
+  animation: rise-in 0.4s 0.3s both;
+}
+
+.howto-phone span {
+  font-size: calc(2.2 * var(--sh, 1vh));
+  color: var(--card);
+}
+
+.howto-phone b {
+  width: 100%;
+  text-align: center;
+  padding: calc(1 * var(--sh, 1vh)) 0;
+  border-radius: 999px;
+  background: var(--blue);
+  color: #fff;
+  font-size: calc(1.8 * var(--sh, 1vh));
+  font-weight: 900;
+  white-space: nowrap;
+  box-shadow: 0 calc(0.5 * var(--sh, 1vh)) 0 var(--pink);
+}
+
+.howto-phone b.press {
+  transform: translateY(calc(0.5 * var(--sh, 1vh)));
+  box-shadow: none;
+}
+
+.howto-sent {
+  position: absolute;
+  right: 2%;
+  bottom: 50%;
+  rotate: -6deg;
+  padding: calc(0.6 * var(--sh, 1vh)) calc(1.6 * var(--sw, 1vw));
+  border-radius: 999px;
+  background: var(--pink);
+  color: var(--card);
+  font-size: calc(3.6 * var(--sh, 1vh));
+  box-shadow: calc(0.5 * var(--sh, 1vh)) calc(0.5 * var(--sh, 1vh)) 0 var(--mix);
+  animation: slam-in 0.45s cubic-bezier(0.2, 0.9, 0.3, 1.2) both;
+}
+
+/* slide 3: the gap between the answer and the 正解, its labels, and the points counting up */
+.dial-gap {
+  fill: var(--pink);
+  opacity: 0.85;
+  animation: fade-in 0.4s both;
+}
+
+.howto-label {
+  font-family: var(--display);
+  font-size: 8px;
+  text-anchor: middle;
+  dominant-baseline: middle;
+  paint-order: stroke fill;
+  stroke: var(--card);
+  stroke-width: 2.6px;
+  stroke-linejoin: round;
+  animation: pop-in 0.4s cubic-bezier(0.2, 0.9, 0.3, 1.3) both;
+  transform-box: fill-box;
+  transform-origin: center;
+}
+
+.howto-label-target {
+  fill: var(--pink);
+}
+
+.howto-label-gap {
+  fill: var(--mix);
+}
+
+.howto-points.counted {
+  animation: pop-in 0.35s both;
+}
+
+.howto-small.waiting {
+  opacity: 0;
+}
+
+.howto-small.shown {
+  animation: fade-in 0.4s both;
+}
+
+/* slide 4: a quick clock above the dial, then 時間切れ stamped on it */
+.howto-clock {
+  position: absolute;
+  left: 0;
+  top: 0;
+  width: 42%;
+  display: flex;
+  flex-direction: column;
+  gap: calc(0.8 * var(--sh, 1vh));
+  font-size: calc(2.8 * var(--sh, 1vh));
+  font-weight: 900;
+}
+
+.howto-clock b {
+  font-size: 1.5em;
+}
+
+.howto-clock i {
+  display: block;
+  height: calc(2.6 * var(--sh, 1vh));
+  border: 3px solid var(--blue);
+  border-radius: 999px;
+  overflow: hidden;
+  background: var(--card);
+}
+
+.howto-clock i b {
+  display: block;
+  height: 100%;
+  background: var(--blue);
+}
+
+.howto-clock.low i b {
+  background: var(--pink);
+}
+
+.howto-timeup {
+  position: absolute;
+  left: 50%;
+  top: 48%;
+  translate: -50% -50%;
+  rotate: -8deg;
+  margin: 0;
+  text-align: center;
+  white-space: nowrap;
+  font-size: calc(12 * var(--sh, 1vh));
+  line-height: 1;
+  color: var(--pink);
+  -webkit-text-stroke: calc(0.9 * var(--sh, 1vh)) var(--card);
+  paint-order: stroke fill;
+  text-shadow: calc(1 * var(--sh, 1vh)) calc(1 * var(--sh, 1vh)) 0 var(--blue);
+  animation: slam-in 0.5s cubic-bezier(0.2, 0.9, 0.3, 1.2) both;
+}
+
+.howto-timeup small {
+  display: block;
+  width: fit-content;
+  margin: calc(1.4 * var(--sh, 1vh)) auto 0;
+  padding: calc(0.6 * var(--sh, 1vh)) calc(2 * var(--sw, 1vw));
+  border-radius: 999px;
+  background: var(--blue);
+  color: var(--card);
+  font-size: calc(3.2 * var(--sh, 1vh));
+  -webkit-text-stroke: 0;
+  text-shadow: none;
+}
+
+/* ここから本番！: a letter at a time, then the shake and the rays */
+.kickoff {
+  position: relative;
+  overflow: hidden;
+  --stamped: calc(0.2s + var(--letters) * 0.14s);
+}
+
+.kickoff > :not(.kickoff-rays) {
+  position: relative;
+}
+
+.kickoff-title span {
+  display: inline-block;
+  animation: slam-in 0.35s calc(0.2s + var(--i) * 0.14s) cubic-bezier(0.2, 0.9, 0.3, 1.2) both;
+}
+
+.kickoff-title {
+  animation: screen-shake 0.35s var(--stamped) linear;
+}
+
+.kickoff-rays {
+  position: absolute;
+  left: 50%;
+  top: 45%;
+  width: calc(160 * var(--sh, 1vh));
+  aspect-ratio: 1;
+  translate: -50% -50%;
+  border-radius: 50%;
+  background: repeating-conic-gradient(color-mix(in srgb, var(--pink) 40%, transparent) 0 7deg, transparent 7deg 18deg);
+  -webkit-mask: radial-gradient(closest-side, #000 30%, transparent);
+  mask: radial-gradient(closest-side, #000 30%, transparent);
+  pointer-events: none;
+  animation: kickoff-rays 3s var(--stamped) linear both;
+}
+
+@keyframes kickoff-rays {
+  0% { opacity: 0; transform: scale(0.2) rotate(0deg); }
+  20% { opacity: 1; transform: scale(1) rotate(20deg); }
+  100% { opacity: 0.6; transform: scale(1.05) rotate(90deg); }
+}
+
+.kickoff .screen-sub {
+  animation: fade-in 0.5s calc(var(--stamped) + 0.2s) both;
+}
+
+.kickoff .kickoff-count {
+  animation: pop-in 0.45s calc(var(--stamped) + 0.4s) cubic-bezier(0.2, 0.9, 0.3, 1.3) both;
+}
+
+/* A question going up: its number big in the middle, then the question, the dial and the side panel */
+.q-intro {
+  position: fixed;
+  inset: 0;
+  z-index: 5;
+  display: grid;
+  place-items: center;
+  margin: 0;
+  font-size: calc(34 * var(--sh, 1vh));
+  color: var(--mix);
+  text-shadow: 0.06em 0.05em 0 var(--pink);
+  pointer-events: none;
+  animation: q-intro 1.3s cubic-bezier(0.5, 0, 0.3, 1) both;
+}
+
+@keyframes q-intro {
+  0% { opacity: 0; transform: scale(3); }
+  30% { opacity: 1; transform: scale(1); }
+  75% { opacity: 1; transform: scale(1); }
+  100% { opacity: 0; transform: scale(0.4) translate(-60%, -60%); }
+}
+
+.q-enter {
+  --draw-delay: 1.4s;
+}
+
+.q-enter .screen-main > .chip {
+  animation: pop-in 0.4s 1.1s cubic-bezier(0.2, 0.9, 0.3, 1.3) both;
+}
+
+.q-enter .screen-prompt {
+  animation: slam-in 0.5s 1.3s cubic-bezier(0.2, 0.9, 0.3, 1.2) both;
+}
+
+.q-enter .screen-main .ends,
+.q-enter .free-box {
+  animation: fade-in 0.4s 2s both;
+}
+
+.q-enter .screen-side {
+  animation: card-in 0.5s 1.7s cubic-bezier(0.2, 0.8, 0.3, 1.1) both;
+}
+
+/* The waiting screen: 「テーブルn 参加！」 for a moment as each table joins */
+.join-toast {
+  position: absolute;
+  left: 50%;
+  bottom: calc(5 * var(--sh, 1vh));
+  translate: -50% 0;
+  z-index: 2;
+  margin: 0;
+  padding: calc(1 * var(--sh, 1vh)) calc(3 * var(--sw, 1vw));
+  border-radius: 999px;
+  background: var(--pink);
+  color: #fff;
+  font-size: calc(4 * var(--sh, 1vh));
+  white-space: nowrap;
+  box-shadow: calc(0.6 * var(--sh, 1vh)) calc(0.6 * var(--sh, 1vh)) 0 var(--mix);
+  animation: rise-in 0.3s cubic-bezier(0.2, 0.9, 0.3, 1.3) both;
+}
+
+.table-grid .table-chip.on {
+  animation: fade-in 0.3s both;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .dial-draw .dial-outline,
+  .dial-draw :is(.dial-track, .dial-tick),
+  .howto-enter .screen-prompt,
+  .howto-card,
+  .howto-phone,
+  .howto-sent,
+  .howto-label,
+  .howto-timeup,
+  .kickoff-title,
+  .kickoff-title span,
+  .kickoff-rays,
+  .kickoff .screen-sub,
+  .kickoff .kickoff-count,
+  .q-intro,
+  .q-enter *,
+  .join-toast {
+    animation: none !important;
+  }
+  .q-intro {
+    display: none;
   }
 }

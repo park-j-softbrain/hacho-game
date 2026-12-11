@@ -33,10 +33,11 @@ export type Sfx =
   | "fanfare"
   | "fanfare_first"; // 1位: the fanfare twice, higher, longer and louder
 
-// Everything the projector plays (the phone only plays "submit"). The admin
+// Everything the projector plays (the phone only plays "submit"; the projector plays it too, on
+// あそびかた's slide 2). The admin
 // page preloads these too, since it plays them while the projector can't.
 export const SCREEN_SOUNDS: readonly Sfx[] = [
-  "question_start", "tick", "time_up", "join", "needle_sweep",
+  "question_start", "tick", "time_up", "join", "needle_sweep", "submit",
   "correct", "miss", "hp_down", "hp_low",
   "howto_start", "slide", "howto_points", "kickoff", "pittari_a", "pittari_b", "group_in", "group_top",
   "drumroll", "fanfare", "fanfare_first",
