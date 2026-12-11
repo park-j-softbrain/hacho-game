@@ -16,6 +16,7 @@ import {
   closeIfExpired,
   formatValue,
   GRACE_MS,
+  groupOrder,
   groupsOf,
   initialState,
   migrate,
@@ -567,6 +568,11 @@ describe("hidden totals", () => {
     expect(Object.values(groupsOf(rows([1, 2, 3, 4, 4, 4])))).toEqual([0, 0, 0, 1, 1, 1]);
   });
 
+  it("orders the groups lowest first, skipping empty ones", () => {
+    expect(groupOrder([0, 2, 1, 0])).toEqual([2, 1, 0]);
+    expect(groupOrder([0, 1, 1, undefined])).toEqual([1, 0]);
+  });
+
   it("keeps the leader apart when everyone else is tied, and everyone at the top when all are tied", () => {
     expect(Object.values(groupsOf(rows([0.6, ...Array(22).fill(132.7)])))).toEqual([0, ...Array(22).fill(1)]);
     expect(Object.values(groupsOf(rows([5, 5, 5, 5])))).toEqual([0, 0, 0, 0]);
@@ -597,6 +603,29 @@ describe("hidden totals", () => {
     applyAdmin(s, { t: "scores" }, 3000);
     expect(buildView(s, { role: "screen" }, new Set(), 3000).board).toBeUndefined();
     expect(buildView(s, { role: "admin", tokens: {} }, new Set(), 3000).board).toBeDefined();
+  });
+
+  it("brings 途中経過's groups out one at a time, lowest first", () => {
+    const s = started();
+    s.tableCount = 4;
+    applyTable(s, 1, { t: "submit", v: 75 }, 1000);
+    applyTable(s, 2, { t: "submit", v: 70 }, 1000);
+    applyTable(s, 3, { t: "submit", v: 50 }, 1000);
+    applyAdmin(s, { t: "reveal" }, 2000);
+    expect(buildView(s, { role: "screen" }, new Set(), 2000).groupsShown).toBeUndefined();
+    expect(applyAdmin(s, { t: "groupNext" }, 2500)).toBe("途中経過の画面ではありません");
+
+    // groups 0 and 2 only: 巻き返し first, then 首位争い
+    applyAdmin(s, { t: "scores" }, 3000);
+    expect(buildView(s, { role: "screen" }, new Set(), 3000).groupsShown).toBe(1);
+    applyAdmin(s, { t: "groupNext" }, 3100);
+    expect(buildView(s, { role: "screen" }, new Set(), 3100).groupsShown).toBe(2);
+    applyAdmin(s, { t: "groupNext" }, 3200);
+    expect(buildView(s, { role: "screen" }, new Set(), 3200).groupsShown).toBe(2);
+
+    // showing 途中経過 again starts over
+    applyAdmin(s, { t: "scores" }, 4000);
+    expect(buildView(s, { role: "table", n: 1 }, new Set(), 4000).groupsShown).toBe(1);
   });
 
   it("tells a phone which group it was in before the latest question", () => {
@@ -1029,36 +1058,42 @@ describe("send order", () => {
 });
 
 describe("ぴったり", () => {
-  // Q[0]: 0〜100%, target 75.5; a miss of 1 point is 1% of the width
+  // 0〜100%, target 75.5 in steps of 0.5; a miss of 1 point is 1% of the width
   const reveal = (s: GameState, i: number, v: number) => {
     applyAdmin(s, { t: "start", qid: s.questions[i].id }, 0);
     applyTable(s, 1, { t: "submit", v }, 100);
     applyAdmin(s, { t: "reveal" }, 200);
     return buildView(s, { role: "screen" }, new Set(), 300).result?.pittari;
   };
-  const game = () => {
-    const s = initialState([Q[0], { ...Q[0], prompt: "二問目" }, { ...Q[0], prompt: "三問目" }, { ...Q[0], prompt: "四問目" }]);
+  const game = (step = 0.5) => {
+    const q = { ...Q[0], step };
+    const s = initialState([q, { ...q, prompt: "二問目" }, { ...q, prompt: "三問目" }, { ...q, prompt: "四問目" }]);
     s.tableCount = 2;
     return s;
   };
 
-  it("takes turns: the first is 0, the next 1, then 0 again, skipping questions nobody nailed", () => {
+  it("is ぴったり (1) on the 正解, EXCELLENT (0) within 1 point, nothing past it", () => {
     const s = game();
-    expect(reveal(s, 0, 75)).toBe(0);
+    expect(reveal(s, 0, 75.5)).toBe(1);
     expect(reveal(s, 1, 40)).toBeUndefined();
-    expect(reveal(s, 2, 76)).toBe(1);
-    expect(reveal(s, 3, 75.5)).toBe(0);
+    expect(reveal(s, 2, 75)).toBe(0);
+    expect(reveal(s, 3, 74.5)).toBe(0);
+    expect(reveal(game(), 0, 74)).toBeUndefined();
   });
 
-  it("counts a miss of exactly 1 point, not more", () => {
-    expect(reveal(game(), 0, 74.5)).toBe(0);
-    expect(reveal(game(), 0, 74.4)).toBeUndefined();
+  it("is EXCELLENT, not ぴったり, for a near miss that rounds to ズレ0点", () => {
+    expect(reveal(game(0.01), 0, 75.52)).toBe(0);
   });
 
-  it("keeps its turn when the projector reconnects", () => {
+  it("counts the steps either side as ぴったり when the 正解 falls between two", () => {
+    expect(reveal(game(1), 0, 75)).toBe(1);
+    expect(reveal(game(1), 0, 76)).toBe(1);
+    expect(reveal(game(1), 0, 74)).toBeUndefined();
+  });
+
+  it("stays the same when the projector reconnects", () => {
     const s = game();
-    reveal(s, 0, 75);
-    reveal(s, 1, 75);
+    reveal(s, 0, 75.5);
     expect(buildView(s, { role: "screen" }, new Set(), 900).result?.pittari).toBe(1);
   });
 

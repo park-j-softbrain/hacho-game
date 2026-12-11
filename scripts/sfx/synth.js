@@ -147,6 +147,28 @@
       sparkle(1.15);
       applause(1.1, 2.6);
     }],
+    // 途中経過, 巻き返し or 追い上げ: a swish into 「ドン！」 as the name fills the screen, then a
+    // marimba patter while the tables fly in (Screen.tsx: name 1.5 s, first table 0.3 s after, 0.11 s apart)
+    group_in: [3, () => {
+      noise({ f: 500, f2: 5000, dur: 0.22, vol: 0.2, q: 1.4, a: 0.18 });
+      tone({ f: 120, f2: 45, t: 0.2, dur: 0.6, glide: 0.35, vol: 0.85 });
+      noise({ t: 0.2, dur: 0.1, vol: 0.35, ft: "lowpass", f: 1000 });
+      [67, 72, 76].forEach((m) => marimba(m, 0.2, 0.2));
+      [72, 74, 76, 77, 79, 81, 83, 84].forEach((m, i) => marimba(m, 1.8 + i * 0.11, 0.18));
+    }],
+    // 途中経過, 首位争い: a timpani roll swelling, then a gong and a low choir-like pad under the name
+    // at 1 s, then the patter as the tables fly in (2.8 s on). Nothing like ぴったり's snare and 「ジャーン」.
+    group_top: [4.6, () => {
+      for (let i = 0; i < 34; i++) {
+        const t = i * 0.029;
+        tone({ f: i % 2 ? 98 : 92, f2: 70, t, dur: 0.25, glide: 0.2, vol: 0.08 + (0.32 * i) / 34 });
+      }
+      [55, 62, 67].forEach((m) => tone({ f: N(m), t: 1, dur: 3.2, vol: 0.18 }));
+      [1, 2.4, 3.9, 5.2, 6.8].forEach((r, i) => tone({ f: N(43) * r, t: 1, dur: 3 - i * 0.4, vol: 0.22 / (i + 1) }));
+      noise({ t: 1, dur: 2.2, vol: 0.12, ft: "bandpass", f: 900, q: 0.6 });
+      for (const m of [55, 59, 62, 67]) for (const d of [1, 1.006, 0.994]) tone({ f: N(m) * d, t: 1.05, dur: 2.6, vol: 0.022, type: "sawtooth", lp: 1400, lp2: 600, a: 0.35, hold: 1.2 });
+      [79, 81, 83, 84, 86, 88, 89, 91].forEach((m, i) => marimba(m, 2.8 + i * 0.11, 0.17));
+    }],
     // nobody came close: a slide whistle down and a soft landing, a joke rather than a failure
     miss: [1.5, () => {
       tone({ f: 1050, f2: 330, dur: 0.95, glide: 0.85, vol: 0.22, vib: 7, vibDepth: 25 });

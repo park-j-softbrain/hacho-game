@@ -32,6 +32,8 @@ sound there and run the script again rather than editing the MP3.
 | slide.mp3 | an あそびかた slide turns |
 | howto_points.mp3 | あそびかた 3 shows its example points |
 | kickoff.mp3 | 「ここから本番！」 appears |
-| pittari_a.mp3 | ぴったり (a table within 1 point), first, third… time: 「ジャ、ジャーン！」, sparkles, applause |
-| pittari_b.mp3 | ぴったり, second, fourth… time: a snare roll into 「ジャーン！」, sparkles, applause |
+| pittari_a.mp3 | EXCELLENT (the closest table within 1 point, not on the 正解): 「ジャ、ジャーン！」, sparkles, applause |
+| pittari_b.mp3 | ぴったり (a needle on the 正解): a snare roll into 「ジャーン！」, sparkles, applause |
+| group_in.mp3 | 途中経過: 巻き返し or 追い上げ comes out: a swish into 「ドン！」, then a marimba patter |
+| group_top.mp3 | 途中経過: 首位争い comes out: a timpani roll into a gong and a low chord, then a patter |
 | miss.mp3 | a reveal where no table came within 5 points (replaced incorrect.mp3) |

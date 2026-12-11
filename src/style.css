@@ -3555,6 +3555,87 @@ button.round-fill {
   padding: calc(0.8 * var(--sh, 1vh)) calc(0.9 * var(--sw, 1vw));
 }
 
+/* 途中経過, one group at a time (Screen.tsx GroupBoard): a row not out yet keeps its place */
+.group-hidden {
+  visibility: hidden;
+}
+
+.group-entering .group-name {
+  animation: group-slam 0.5s cubic-bezier(0.2, 0.9, 0.3, 1.2) both;
+}
+
+.group-entering .table-chip {
+  animation: group-fly 0.5s cubic-bezier(0.2, 0.8, 0.3, 1.1) both;
+}
+
+.group-entering.group-0 .table-chip {
+  animation: group-fly 0.5s cubic-bezier(0.2, 0.8, 0.3, 1.1) both, group-glow 1.6s 1.2s ease-in-out 2;
+}
+
+@keyframes group-slam {
+  0% { opacity: 0; transform: scale(2.6) rotate(-6deg); }
+  60% { opacity: 1; transform: scale(0.94); }
+  100% { opacity: 1; transform: none; }
+}
+
+@keyframes group-fly {
+  0% { opacity: 0; transform: translateX(calc(40 * var(--sw, 1vw))); }
+  100% { opacity: 1; transform: none; }
+}
+
+@keyframes group-glow {
+  50% { filter: drop-shadow(0 0 calc(2.4 * var(--sh, 1vh)) var(--gold)); }
+}
+
+/* the group's name filling the screen before it settles into its row */
+.group-big {
+  position: fixed;
+  inset: 0;
+  z-index: 5;
+  display: grid;
+  place-items: center;
+  background: color-mix(in srgb, var(--mix) 55%, transparent);
+  animation: group-dim 0.25s ease-out both;
+  pointer-events: none;
+}
+
+.group-big b {
+  display: block;
+  font-size: calc(22 * var(--sh, 1vh));
+  line-height: 1;
+  color: var(--card);
+  -webkit-text-stroke: calc(1.3 * var(--sh, 1vh)) var(--mix);
+  paint-order: stroke fill;
+  text-shadow: calc(1.6 * var(--sh, 1vh)) calc(1.6 * var(--sh, 1vh)) 0 var(--pink);
+  animation: group-slam 0.5s cubic-bezier(0.2, 0.9, 0.3, 1.2) both;
+}
+
+.group-big-top b {
+  color: var(--gold);
+}
+
+.group-big small {
+  display: block;
+  margin-top: calc(2.4 * var(--sh, 1vh));
+  text-align: center;
+  font-size: calc(4.4 * var(--sh, 1vh));
+  font-weight: 900;
+  color: var(--card);
+}
+
+@keyframes group-dim {
+  from { opacity: 0; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .group-entering .group-name,
+  .group-entering .table-chip,
+  .group-big,
+  .group-big b {
+    animation: none;
+  }
+}
+
 .group-burst {
   font-size: 2.6rem;
 }
@@ -3937,6 +4018,11 @@ label.check {
   -webkit-text-stroke: calc(0.9 * var(--sh, 1vh)) var(--card);
   paint-order: stroke fill;
   text-shadow: calc(1.1 * var(--sh, 1vh)) calc(1.1 * var(--sh, 1vh)) 0 var(--blue);
+}
+
+/* EXCELLENT! is twice as many letters as ぴったり！, so a little smaller */
+.pittari-stamp.excellent b {
+  font-size: calc(9.5 * var(--sh, 1vh));
 }
 
 .pittari-stamp span {

@@ -113,7 +113,7 @@ export function useScreenSounds(view: View | null, stage: Stage, live: boolean, 
     const misses = Object.keys(result.ranks).map((n) => result.points[Number(n)] ?? Infinity);
     // a free-input question: someone got it right; a dial question: someone came close
     const hit = view.question?.free ? misses.some((p) => p < 0) : misses.length && Math.min(...misses) <= CLOSE;
-    // ぴったり (the closest within 1 point) gets its own big sound; the two versions take turns
+    // the closest within 1 point gets its own big sound: pittari_b for ぴったり (on the 正解), pittari_a for EXCELLENT
     if (result.pittari !== undefined) play(result.pittari === 0 ? "pittari_a" : "pittari_b");
     else play(hit ? "correct" : "miss");
     if (!hp || view.question?.practice) return; // practice takes no HP

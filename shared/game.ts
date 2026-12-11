@@ -292,6 +292,9 @@ export type GameState = {
   answers: Record<number, Answer>; // current round, by table
   shown: number; // finale: how many podium places are out (0 = the "全問終了" screen)
   howto?: number; // the あそびかた slide on show, 1〜HOWTO_STEPS
+  // 途中経過 while the totals are hidden: how many groups are out, lowest group first. The admin's
+  // 途中経過を表示 shows the first and each 次のグループ one more. Missing (older saved state): all of them.
+  groupStep?: number;
   // Keep the totals and the ranking off the projector and the phones until the
   // finale has named 1位. Missing (older saved state) counts as on.
   hideTotals?: boolean;
@@ -469,24 +472,28 @@ export function extremes(r: RoundResult): { best: Extreme; worst: Extreme } | nu
   return { best: pick(lo), worst: pick(hi) };
 }
 
-// A dial question where the closest table came within this many points gets the ぴったり celebration.
+// A dial question where the closest table came within this many points gets a celebration.
 export const PITTARI = 1;
 
-function isPittari(s: GameState, id: string): boolean {
+// Which celebration a revealed dial question gets: 1, ぴったり, when a table's needle is on the 正解; 0,
+// EXCELLENT, when the closest came within PITTARI points without being on it. Undefined when nobody came
+// that close. "On the 正解" is judged on the needle, not the points (those are rounded to 0.1, so a near
+// miss can show ズレ0点): within half a 針の刻み of it, so when the 正解 falls between two steps the
+// nearest step on either side is as close as the dial can get and counts too.
+export function pittariTurn(s: GameState, id: string): 0 | 1 | undefined {
   const q = s.questions.find((x) => x.id === id);
   const r = s.results[id];
-  if (!q || !r || isFree(q)) return false;
+  if (!q || !r || isFree(q)) return undefined;
   const ex = extremes(r);
-  return !!ex && ex.best.miss <= PITTARI;
+  if (!ex || ex.best.miss > PITTARI) return undefined;
+  const half = scaleOf(q).step / 2;
+  const exact = Object.values(r.answers).some((v) => Math.abs(v - q.target) <= half * (1 + 1e-9));
+  return exact ? 1 : 0;
 }
 
-// Which ぴったり celebration a revealed question gets: they take turns (0, 1, 0, …) in the order the
-// questions were revealed. Undefined when nobody came that close.
-export function pittariTurn(s: GameState, id: string): 0 | 1 | undefined {
-  if (!isPittari(s, id)) return undefined;
-  const order = playedOrder(s);
-  const before = order.slice(0, order.indexOf(id)).filter((x) => isPittari(s, x)).length;
-  return (before % 2) as 0 | 1;
+// 途中経過's groups in the order they come out: the lowest first, only those with a table in them.
+export function groupOrder(groups: (number | undefined)[]): number[] {
+  return [...new Set(groups.filter((g): g is number => g !== undefined))].sort((a, b) => b - a);
 }
 
 export function currentQuestion(s: GameState): Question | null {
@@ -518,6 +525,7 @@ export type AdminMsg =
   | { t: "kickoff" } // 「ここから本番！」
   | { t: "finale" } // the "全問終了" screen; phones wait for the results
   | { t: "finaleNext" } // the next podium place
+  | { t: "groupNext" } // 途中経過: the next group up
   | { t: "addTime"; seconds: number }
   | { t: "settings"; title?: string; tableCount?: number; hideTotals?: boolean }
   | { t: "rename"; n: number; name: string }
@@ -617,6 +625,11 @@ export function applyAdmin(s: GameState, m: AdminMsg, now: number): string | und
     }
     case "scores":
       s.phase = "scores";
+      s.groupStep = 1;
+      return;
+    case "groupNext":
+      if (s.phase !== "scores") return "途中経過の画面ではありません";
+      s.groupStep = Math.min(GROUP_NAMES.length, (s.groupStep ?? GROUP_NAMES.length) + 1);
       return;
     case "lobby":
       s.phase = "lobby";
@@ -947,7 +960,7 @@ export type View = {
     ranks: Record<number, number>;
     best: Extreme | null; // closest
     worst: Extreme | null; // farthest (おしかった賞)
-    pittari?: 0 | 1; // the closest table was within PITTARI points: which celebration (they take turns)
+    pittari?: 0 | 1; // the closest table was within PITTARI points: 1 ぴったり (exact), 0 EXCELLENT
   };
   me?: {
     n: number;
@@ -961,6 +974,8 @@ export type View = {
   };
   // the score graph, sent while the ranking is shown
   board?: Board;
+  // 途中経過 while the totals are hidden: how many groups are out, counted in groupOrder
+  groupsShown?: number;
   // the finale: places revealed so far (3位 first); the admin gets every place
   finale?: { total: number; shown: number; places: Place[] };
   admin?: {
@@ -1090,6 +1105,9 @@ export function buildView(s: GameState, viewer: Viewer, online: Set<number>, now
     view.practiceNext = s.questions.some((x) => x.practice && !s.results[x.id]);
   }
   if (s.phase === "scores" && !hide) view.board = buildBoard(s);
+  if (s.phase === "scores" && groups) {
+    view.groupsShown = Math.min(s.groupStep ?? GROUP_NAMES.length, groupOrder(Object.values(groups)).length);
+  }
   if (s.phase === "finale") {
     const places = podium(s);
     const shown = Math.min(s.shown ?? 0, places.length);

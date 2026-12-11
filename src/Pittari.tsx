@@ -1,9 +1,10 @@
 import { useEffect, useRef } from "preact/hooks";
 
-// The ぴったり celebration, when the closest table came within PITTARI points. Two versions take
-// turns (the server says which): A drops a stamp on the dial with rays and confetti from the sides;
-// B sweeps a banner across the whole screen, then confetti falls. Each has its own sound
-// (pittari_a / pittari_b), started by useScreenSounds at the same moment.
+// The celebration when the closest table came within PITTARI points; the server says which (turn).
+// A (0), EXCELLENT, the closest was near but not on the 正解: a stamp drops on the dial with rays and
+// confetti from the sides. B (1), ぴったり, a needle was on the 正解: a banner sweeps across the whole
+// screen, then confetti falls. Each has its own sound (pittari_a / pittari_b), started by
+// useScreenSounds at the same moment.
 // When the reveal happens live it all plays; a page opened later shows only A's stamp, at rest.
 
 // pittari_b opens with a snare roll; the banner comes in on the hit
@@ -19,8 +20,8 @@ export function PittariStamp({ turn, live, who, miss }: Props) {
   return (
     <div class={`pittari-a${live ? " live" : ""}`} aria-hidden="true">
       <div class="pittari-rays" />
-      <div class="pittari-stamp">
-        <b class="display">ぴったり！</b>
+      <div class="pittari-stamp excellent">
+        <b class="display">EXCELLENT!</b>
         <span class="display">
           {who}・ズレ{miss}点
         </span>

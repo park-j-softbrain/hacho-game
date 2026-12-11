@@ -24,8 +24,10 @@ export type Sfx =
   | "slide"
   | "howto_points"
   | "kickoff"
-  | "pittari_a" // the closest table within 1 point; the two take turns
-  | "pittari_b"
+  | "pittari_a" // EXCELLENT: the closest table within 1 point but not on the 正解
+  | "pittari_b" // ぴったり: a needle on the 正解
+  | "group_in" // 途中経過: 巻き返し or 追い上げ comes out
+  | "group_top" // 途中経過: 首位争い comes out, a timpani roll first
   | "hp_down"
   | "hp_low"
   | "fanfare"
@@ -36,7 +38,7 @@ export type Sfx =
 export const SCREEN_SOUNDS: readonly Sfx[] = [
   "question_start", "tick", "time_up", "join", "needle_sweep",
   "correct", "miss", "hp_down", "hp_low",
-  "howto_start", "slide", "howto_points", "kickoff", "pittari_a", "pittari_b",
+  "howto_start", "slide", "howto_points", "kickoff", "pittari_a", "pittari_b", "group_in", "group_top",
   "drumroll", "fanfare", "fanfare_first",
 ];
 

@@ -2,6 +2,7 @@ import { useRef, useState } from "preact/hooks";
 import {
   DEFAULT_SECONDS,
   DEFAULT_WORTH,
+  GROUP_NAMES,
   HOWTO_STEPS,
   MAX_SECONDS,
   MAX_TABLES,
@@ -12,6 +13,7 @@ import {
   arrivalOrder,
   formatStep,
   formatValue,
+  groupOrder,
   isCorrectText,
   isDateUnit,
   isFree,
@@ -258,6 +260,9 @@ function Controls({ view, send }: { view: View; send: Send }) {
   // Before anything has been played, the game opens with あそびかた.
   const fresh = view.phase === "lobby" && !questions.some((x) => x.done);
   const practiceShown = view.phase === "reveal" && !!q?.practice;
+  // 途中経過 while the totals are hidden: the group to bring out next, lowest first
+  const order = groupOrder(view.tables.map((t) => t.group));
+  const nextGroup = view.phase === "scores" && view.groupsShown !== undefined ? order[view.groupsShown] : undefined;
 
   return (
     <section class="panel controls">
@@ -326,13 +331,18 @@ function Controls({ view, send }: { view: View; send: Send }) {
             {view.secret ? "途中経過を表示" : "スコアを表示"}
           </button>
         )}
+        {nextGroup !== undefined && (
+          <button class="primary" onClick={() => send({ t: "groupNext" })}>
+            次のグループを発表（{GROUP_NAMES[nextGroup]}）
+          </button>
+        )}
         {!open && !howto && view.phase !== "closed" && view.phase !== "finale" && next && (
-          <button class={fresh || practiceShown ? "secondary" : "primary"} onClick={() => start(next.id)}>
+          <button class={fresh || practiceShown || nextGroup !== undefined ? "secondary" : "primary"} onClick={() => start(next.id)}>
             {next.practice ? "▶ 練習問題を出題" : `▶ ${qLabel(questions, next.id)} を出題`}（{next.seconds}秒）
           </button>
         )}
         {!open && !howto && view.phase !== "closed" && view.phase !== "finale" && !next && (
-          <button class="primary" onClick={() => send({ t: "finale" })}>
+          <button class={nextGroup !== undefined ? "secondary" : "primary"} onClick={() => send({ t: "finale" })}>
             全問終了画面へ
           </button>
         )}

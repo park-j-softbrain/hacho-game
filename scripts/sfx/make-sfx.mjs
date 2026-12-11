@@ -21,6 +21,8 @@ const LEVEL = {
   miss: ["lufs", -19],
   pittari_a: ["lufs", -16],
   pittari_b: ["lufs", -16],
+  group_in: ["lufs", -18],
+  group_top: ["lufs", -16],
 };
 
 const wait = (ms) => new Promise((r) => setTimeout(r, ms));
