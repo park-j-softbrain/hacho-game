@@ -17,7 +17,7 @@ import {
   scaleOf,
   snap,
 } from "../../shared/game";
-import { Dial, Ends, Shown, type Zoom, fmt, fmtOn, zoomable } from "../Dial";
+import { Dial, Ends, Shown, type Zoom, fmt, fmtOn, zoomable, zoomsTwice } from "../Dial";
 import { serverNow, useGame, useTick } from "../net";
 import { click, play, useSound } from "../sound";
 import { useFitText } from "../fit";
@@ -361,7 +361,11 @@ function Answering({ view, send }: { view: View; send: Send }) {
       )}
       {!answer?.submitted && !timeUp && (
         <p class="hint">
-          {zoomable(sc) ? "ダイヤルを長押しすると拡大します。" : ""}
+          {zoomsTwice(sc)
+            ? "ダイヤルを長押しすると拡大します。拡大中に指を止めると、さらに拡大します。"
+            : zoomable(sc)
+              ? "ダイヤルを長押しすると拡大します。"
+              : ""}
           {isDateUnit(sc.unit) ? "日付をタップすると、カレンダーから選べます。" : sc.band ? "" : "数字をタップすると、直接入力できます。"}
           時間切れのときは、針の位置がそのまま回答になります
         </p>

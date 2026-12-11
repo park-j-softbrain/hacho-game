@@ -60,9 +60,11 @@ export type QuestionInput = Omit<Question, "id" | "seconds" | "worth"> & { secon
 
 export const DEFAULT_WORTH = 100;
 export const MAX_WORTH = 100000;
-// The finest step: 1/40000 of the range, so a dial may go one by one across 40,000
-// (a date dial day by day across about a century, "0日〜20,000日" one day at a time).
-export const MAX_STEPS = 40000;
+// The finest step: 1/1,000,000 of the range. Only a guard against a typo like 0.01 on a huge range;
+// the phone types an exact number or zooms in when held, so a fine dial is still usable.
+export const MAX_STEPS = 1_000_000;
+// A date dial goes day by day by default when it spans at most this many days (about a century).
+export const DATE_DAY_STEPS = 40000;
 
 // ---- the dial's range ----
 // When both end labels start with a number ("0m" and "5,000m"), the dial runs
@@ -170,7 +172,7 @@ export function formatStep(v: number, unit: string): string {
 // About 1% of the range, rounded down to 1, 2 or 5 × a power of ten (5000 -> 50, 125 -> 1).
 // A date dial goes day by day (or month by month) unless that would be too fine.
 export function defaultStep(width: number, unit = ""): number {
-  if (isDateUnit(unit) && Math.abs(width) <= MAX_STEPS) return 1;
+  if (isDateUnit(unit) && Math.abs(width) <= DATE_DAY_STEPS) return 1;
   const x = Math.abs(width) / 100;
   const p = 10 ** Math.floor(Math.log10(x));
   const f = x / p;
