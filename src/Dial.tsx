@@ -345,6 +345,17 @@ export function fmtOn(sc: Scale, v: number): string {
   return sc.band ? bandColor(sc.band, 100 * fractionOf(sc, v)) : formatValue(v, sc.unit);
 }
 
+// The longest label this dial can show, so the number under it can keep one size for the whole question
+// instead of growing and shrinking as the needle turns (12,345 → 12,345.5). Digits are all one width
+// (tabular-nums), so the most characters is the widest; the ends and one step in from each cover the
+// sign, the most digits and the decimals.
+export function widestLabel(sc: Scale): string {
+  const toward = Math.sign(sc.max - sc.min) * sc.step;
+  return [sc.min, sc.max, snap(sc, sc.min + toward), snap(sc, sc.max - toward)]
+    .map((v) => fmtOn(sc, v))
+    .reduce((a, b) => (b.length > a.length ? b : a));
+}
+
 // The same, with a colour chip in front on a colour dial.
 export function Shown({ scale, v }: { scale: Scale; v: number }) {
   const text = fmtOn(scale, v);

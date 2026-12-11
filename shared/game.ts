@@ -429,8 +429,11 @@ export function podium(s: GameState): Place[] {
 // instead of by rank, so everyone knows roughly where they stand but not who is 1st.
 export const GROUP_NAMES = ["首位争い", "追い上げ", "巻き返し"] as const;
 
-// About a third of the tables in each group, lowest total first, and at least three
-// at the top so the leader can't be read off it. Tied tables go to the higher group.
+// About a third of the tables in each group, lowest total first, and three or more at the top.
+// Tied tables always stay together. When a tie runs past the top group's share, the tied tables go down
+// to 追い上げ, even if that leaves only one table at the top (the user chose this on 2026-12-11: with
+// 0.6 and twenty-two at 132.7, one group of all 23 said nothing); only when everyone is tied do they all
+// stay at the top. At the bottom, a tie goes up to 追い上げ.
 export function groupsOf(rows: { n: number; score: number }[]): Record<number, number> {
   const sorted = [...rows].sort((a, b) => a.score - b.score || a.n - b.n);
   const count = sorted.length;
@@ -438,7 +441,9 @@ export function groupsOf(rows: { n: number; score: number }[]): Record<number, n
   if (count === 0) return groups;
   const top = Math.max(Math.min(3, count), Math.ceil(count / 3));
   const bottom = Math.min(Math.floor(count / 3), count - top);
-  const topScore = sorted[top - 1].score;
+  let topScore = sorted[top - 1].score;
+  const tieStart = sorted.findIndex((r) => r.score === topScore);
+  if (top < count && sorted[top].score === topScore && tieStart > 0) topScore = sorted[tieStart - 1].score;
   const lastMiddle = sorted[count - bottom - 1].score;
   for (const r of sorted) groups[r.n] = r.score <= topScore ? 0 : bottom > 0 && r.score > lastMiddle ? 2 : 1;
   return groups;

@@ -17,7 +17,7 @@ import {
   scaleOf,
   snap,
 } from "../../shared/game";
-import { Dial, Ends, Shown, type Zoom, fmt, fmtOn, zoomable, zoomsTwice } from "../Dial";
+import { Dial, Ends, Shown, type Zoom, fmt, fmtOn, widestLabel, zoomable, zoomsTwice } from "../Dial";
 import { serverNow, useGame, useTick } from "../net";
 import { click, play, useSound } from "../sound";
 import { useFitText } from "../fit";
@@ -266,7 +266,7 @@ function Answering({ view, send }: { view: View; send: Send }) {
     clearTimeout(moveTimer.current);
     moveTimer.current = setTimeout(() => send({ t: "move", v }), 250);
   };
-  const shown = fmtOn(sc, pos);
+  const widest = widestLabel(sc);
   // ◀ ▶ move one step toward that end of the dial.
   const nudge = (d: number) => {
     const v = snap(sc, posRef.current + d * sc.step * Math.sign(sc.max - sc.min));
@@ -298,9 +298,19 @@ function Answering({ view, send }: { view: View; send: Send }) {
         <button onClick={() => nudge(-1)} disabled={locked} aria-label="左へ">
           <Chevron d="M15 5 L8 12 L15 19" />
         </button>
-        <Fit class={`nudge-value${sc.band ? " nudge-color" : shown.length > 7 ? " longer" : shown.length > 4 ? " long" : ""}`}>
-          <Shown scale={sc} v={pos} />
-        </Fit>
+        {sc.band ? (
+          <Fit class="nudge-value nudge-color">
+            <Shown scale={sc} v={pos} />
+          </Fit>
+        ) : (
+          // Sized for the longest label this dial can show, so the number keeps one size as it turns.
+          <Fit class={`nudge-value nudge-stack${widest.length > 7 ? " longer" : widest.length > 4 ? " long" : ""}`}>
+            <span class="nudge-sizer" aria-hidden="true">
+              {widest}
+            </span>
+            <span>{fmtOn(sc, pos)}</span>
+          </Fit>
+        )}
         {isDateUnit(sc.unit) && (
           // Over the date: a tap opens the phone's own date picker, for an exact day.
           <input

@@ -558,11 +558,18 @@ describe("colour questions", () => {
 describe("hidden totals", () => {
   const rows = (scores: number[]) => scores.map((score, i) => ({ n: i + 1, score }));
 
-  it("splits the tables into thirds, at least three at the top, ties going to the higher group", () => {
+  it("splits the tables into thirds, at least three at the top, ties kept together in the middle group", () => {
     expect(Object.values(groupsOf(rows([1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12])))).toEqual([0, 0, 0, 0, 1, 1, 1, 1, 2, 2, 2, 2]);
     expect(Object.values(groupsOf(rows([1, 2, 3, 4])))).toEqual([0, 0, 0, 2]);
     expect(Object.values(groupsOf(rows([1, 2])))).toEqual([0, 0]);
-    expect(Object.values(groupsOf(rows([1, 2, 3, 3, 5, 6])))).toEqual([0, 0, 0, 0, 2, 2]);
+    // a tie past the top's share goes down; a tie at the bottom's edge goes up
+    expect(Object.values(groupsOf(rows([1, 2, 3, 3, 5, 6])))).toEqual([0, 0, 1, 1, 2, 2]);
+    expect(Object.values(groupsOf(rows([1, 2, 3, 4, 4, 4])))).toEqual([0, 0, 0, 1, 1, 1]);
+  });
+
+  it("keeps the leader apart when everyone else is tied, and everyone at the top when all are tied", () => {
+    expect(Object.values(groupsOf(rows([0.6, ...Array(22).fill(132.7)])))).toEqual([0, ...Array(22).fill(1)]);
+    expect(Object.values(groupsOf(rows([5, 5, 5, 5])))).toEqual([0, 0, 0, 0]);
   });
 
   it("shows players the closest and farthest tables and the groups, but no totals or ranks", () => {

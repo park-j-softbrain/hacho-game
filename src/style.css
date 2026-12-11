@@ -849,6 +849,19 @@ circle.needle-ink {
   font-size: 2.3rem;
 }
 
+/* The value over an invisible copy of the dial's longest label: the box, and so the size, stays put. */
+.nudge-stack {
+  display: grid;
+}
+
+.nudge-stack > * {
+  grid-area: 1 / 1;
+}
+
+.nudge-sizer {
+  visibility: hidden;
+}
+
 /* Date questions: an invisible date input over the value, so a tap opens the phone's calendar. */
 .nudge-picker {
   position: absolute;
