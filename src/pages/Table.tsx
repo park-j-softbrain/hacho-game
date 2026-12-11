@@ -6,16 +6,18 @@ import {
   HOWTO_EXAMPLE,
   HOWTO_STEPS,
   MONTH,
+  type Scale,
   type View,
   answerShown,
   dateValue,
   fractionOf,
   isDateUnit,
   isoDate,
+  parseLabel,
   scaleOf,
   snap,
 } from "../../shared/game";
-import { Dial, Ends, Shown, fmt, fmtOn } from "../Dial";
+import { Dial, Ends, Shown, type Zoom, fmt, fmtOn, zoomable } from "../Dial";
 import { serverNow, useGame, useTick } from "../net";
 import { click, play, useSound } from "../sound";
 import { useFitText } from "../fit";
@@ -243,10 +245,15 @@ function Answering({ view, send }: { view: View; send: Send }) {
     setPos(v);
   };
   const moveTimer = useRef<ReturnType<typeof setTimeout>>(undefined);
+  // The dial held and zoomed in: its ends show the part of the range on the arc.
+  const [zoom, setZoom] = useState<Zoom | null>(null);
   useTick(250);
 
   // New question: start from the middle (or wherever this table already answered).
-  useEffect(() => setPos(answer?.v ?? middle), [view.qid]);
+  useEffect(() => {
+    setPos(answer?.v ?? middle);
+    setZoom(null);
+  }, [view.qid]);
   // Another phone at the same table submitted: follow it.
   useEffect(() => {
     if (answer?.submitted) setPos(answer.v);
@@ -271,15 +278,21 @@ function Answering({ view, send }: { view: View; send: Send }) {
     <div class="phone-round answering">
       <QuestionHead view={view} />
       <Countdown startedAt={view.startedAt} deadline={view.deadline} />
-      <DialCard>
+      <DialCard zoomed={!!zoom}>
+        {zoom && <span class="zoom-badge">拡大中</span>}
         <Dial
           scale={sc}
           value={pos}
           onChange={move}
           onCommit={commit}
+          onZoom={setZoom}
           disabled={locked}
         />
-        <Ends left={view.question!.left} right={view.question!.right} />
+        {zoom ? (
+          <Ends left={fmtOn(sc, zoom.min)} right={fmtOn(sc, zoom.max)} />
+        ) : (
+          <Ends left={view.question!.left} right={view.question!.right} />
+        )}
       </DialCard>
       <div class="nudge">
         <button onClick={() => nudge(-1)} disabled={locked} aria-label="左へ">
@@ -301,6 +314,17 @@ function Answering({ view, send }: { view: View; send: Send }) {
             onChange={(e) => {
               const v = dateValue(e.currentTarget.value, sc.unit);
               if (v === null) return;
+              const at = snap(sc, v);
+              move(at);
+              commit(at);
+            }}
+          />
+        )}
+        {!isDateUnit(sc.unit) && !sc.band && (
+          <NumberEntry
+            scale={sc}
+            disabled={locked}
+            onEnter={(v) => {
               const at = snap(sc, v);
               move(at);
               commit(at);
@@ -337,7 +361,8 @@ function Answering({ view, send }: { view: View; send: Send }) {
       )}
       {!answer?.submitted && !timeUp && (
         <p class="hint">
-          {isDateUnit(sc.unit) ? "日付をタップすると、カレンダーから選べます。" : ""}
+          {zoomable(sc) ? "ダイヤルを長押しすると拡大します。" : ""}
+          {isDateUnit(sc.unit) ? "日付をタップすると、カレンダーから選べます。" : sc.band ? "" : "数字をタップすると、直接入力できます。"}
           時間切れのときは、針の位置がそのまま回答になります
         </p>
       )}
@@ -467,6 +492,49 @@ function PracticeNote() {
       <br />
       本番ならこの点数でした
     </p>
+  );
+}
+
+// Number questions: an invisible box over the value, so a tap brings up the keypad to type an exact
+// number. It shows only while typing; 完了 or a tap elsewhere moves the needle there (to the nearest step).
+function NumberEntry({ scale, disabled, onEnter }: { scale: Scale; disabled: boolean; onEnter: (v: number) => void }) {
+  const [text, setText] = useState("");
+  const typing = useRef(false);
+  const lo = Math.min(scale.min, scale.max);
+  const enter = () => {
+    if (!typing.current) return;
+    typing.current = false;
+    const n = parseLabel(text)?.n;
+    setText("");
+    if (n !== undefined) onEnter(n);
+  };
+  return (
+    <input
+      class="nudge-number"
+      type="text"
+      // iPhone's number pad has no minus key, so a dial that goes below zero gets the full keyboard.
+      inputMode={lo < 0 ? "text" : "decimal"}
+      enterKeyHint="done"
+      autoComplete="off"
+      aria-label="数字を入力"
+      placeholder={scale.unit ? `数字（${scale.unit}）` : "数字"}
+      disabled={disabled}
+      value={text}
+      onFocus={() => {
+        typing.current = true;
+        setText("");
+      }}
+      onInput={(e) => setText(e.currentTarget.value)}
+      onKeyDown={(e) => {
+        if (e.key === "Enter") e.currentTarget.blur();
+        if (e.key === "Escape") {
+          typing.current = false;
+          setText("");
+          e.currentTarget.blur();
+        }
+      }}
+      onBlur={enter}
+    />
   );
 }
 
@@ -644,8 +712,8 @@ function QuestionHead({ view }: { view: View }) {
   );
 }
 
-function DialCard({ children }: { children: ComponentChildren }) {
-  return <div class="dial-card">{children}</div>;
+function DialCard({ children, zoomed }: { children: ComponentChildren; zoomed?: boolean }) {
+  return <div class={`dial-card${zoomed ? " zoomed" : ""}`}>{children}</div>;
 }
 
 function Chevron({ d }: { d: string }) {

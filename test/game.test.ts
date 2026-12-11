@@ -71,7 +71,8 @@ describe("scoring", () => {
     expect(scaleOf({ left: "1900年", right: "2025年" })).toEqual({ min: 1900, max: 2025, unit: "年", step: 1 });
     expect(scaleOf({ left: "−30℃", right: "４０℃" })).toEqual({ min: -30, max: 40, unit: "℃", step: 0.5 });
     expect(scaleOf({ left: "ナシ", right: "アリ" })).toEqual({ min: 0, max: 100, unit: "", step: 1 });
-    expect(scaleOf({ left: "0m", right: "5000m", step: 1 }).step).toBe(50); // finer than 1/1000 of the range: the default
+    expect(scaleOf({ left: "0m", right: "5000m", step: 0.1 }).step).toBe(50); // finer than 1/40000 of the range: the default
+    expect(scaleOf({ left: "0日", right: "20,000日", step: 1 }).step).toBe(1); // one by one across 20,000
     const fuji = scaleOf({ left: "0m", right: "5000m", step: 10 });
     expect(snap(fuji, 2746)).toBe(2750);
     expect(snap(fuji, 6000)).toBe(5000);
@@ -281,8 +282,8 @@ describe("question import", () => {
     expect(initialState(parsed(text)).questions.map((q) => [q.worth, q.step])).toEqual([[200, 10], [100, undefined]]);
     expect(parseQuestions("a\t0m\t5000m\t100\t\t\t1.5")).toEqual({ error: "1行目: 配点は1以上の整数にしてください" });
     expect(parseQuestions("a\t0m\t5000m\t100\t\t\t0")).toEqual({ error: "1行目: 配点は1以上の整数にしてください" });
-    expect(parseQuestions("a\t0m\t5000m\t100\t\t\t\t1")).toEqual({
-      error: "1行目: 針の刻みは5m〜5,000mの数字にしてください（空欄なら50m）",
+    expect(parseQuestions("a\t0m\t5000m\t100\t\t\t\t0.1")).toEqual({
+      error: "1行目: 針の刻みは0.13m〜5,000mの数字にしてください（空欄なら50m）",
     });
   });
 
@@ -426,7 +427,7 @@ describe("editing questions", () => {
     expect(applyAdmin(s, { t: "addQuestion", question: { ...NEW, target: NaN } }, 0)).toMatch(/正解/);
     expect(applyAdmin(s, { t: "addQuestion", question: { ...NEW, seconds: 2 } }, 0)).toMatch(/回答時間/);
     expect(applyAdmin(s, { t: "addQuestion", question: { ...NEW, worth: 0 } }, 0)).toMatch(/配点/);
-    expect(applyAdmin(s, { t: "addQuestion", question: { ...NEW, step: 0.01 } }, 0)).toMatch(/針の刻み/);
+    expect(applyAdmin(s, { t: "addQuestion", question: { ...NEW, step: 0.001 } }, 0)).toMatch(/針の刻み/);
     expect(applyAdmin(s, { t: "updateQuestion", id: "nope", question: NEW }, 0)).toBeTruthy();
     expect(applyAdmin(s, { t: "deleteQuestion", id: "nope" }, 0)).toBeTruthy();
     expect(s.questions).toHaveLength(2);

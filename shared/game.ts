@@ -60,8 +60,9 @@ export type QuestionInput = Omit<Question, "id" | "seconds" | "worth"> & { secon
 
 export const DEFAULT_WORTH = 100;
 export const MAX_WORTH = 100000;
-export const MAX_STEPS = 1000; // the finest step: 1/1000 of the range
-export const MAX_DATE_STEPS = 40000; // a date dial may go day by day across about a century
+// The finest step: 1/40000 of the range, so a dial may go one by one across 40,000
+// (a date dial day by day across about a century, "0日〜20,000日" one day at a time).
+export const MAX_STEPS = 40000;
 
 // ---- the dial's range ----
 // When both end labels start with a number ("0m" and "5,000m"), the dial runs
@@ -169,21 +170,17 @@ export function formatStep(v: number, unit: string): string {
 // About 1% of the range, rounded down to 1, 2 or 5 × a power of ten (5000 -> 50, 125 -> 1).
 // A date dial goes day by day (or month by month) unless that would be too fine.
 export function defaultStep(width: number, unit = ""): number {
-  if (isDateUnit(unit) && Math.abs(width) <= MAX_DATE_STEPS) return 1;
+  if (isDateUnit(unit) && Math.abs(width) <= MAX_STEPS) return 1;
   const x = Math.abs(width) / 100;
   const p = 10 ** Math.floor(Math.log10(x));
   const f = x / p;
   return round6((f >= 5 ? 5 : f >= 2 ? 2 : 1) * p);
 }
 
-function maxSteps(unit: string): number {
-  return isDateUnit(unit) ? MAX_DATE_STEPS : MAX_STEPS;
-}
-
 function stepOk(step: unknown, width: number, unit = ""): step is number {
   if (typeof step !== "number" || !Number.isFinite(step) || step <= 0 || step > Math.abs(width)) return false;
   if (isDateUnit(unit) && !Number.isInteger(step)) return false;
-  return Math.abs(width) / step <= maxSteps(unit);
+  return Math.abs(width) / step <= MAX_STEPS;
 }
 
 export function scaleOf(q: { left: string; right: string; step?: number; color?: string }): Scale {
@@ -844,7 +841,7 @@ export function questionProblem(q: QuestionInput): string | null {
   }
   if (q.worth !== undefined && !worthOk(q.worth)) return "配点は1以上の整数にしてください";
   if (q.step !== undefined && !stepOk(q.step, width, r.unit)) {
-    const finest = isDateUnit(r.unit) ? Math.max(1, Math.ceil(width / MAX_DATE_STEPS)) : round6(width / MAX_STEPS);
+    const finest = isDateUnit(r.unit) ? Math.max(1, Math.ceil(width / MAX_STEPS)) : round6(width / MAX_STEPS);
     return `針の刻みは${formatStep(finest, r.unit)}〜${formatStep(width, r.unit)}の${isDateUnit(r.unit) ? "整数" : "数字"}にしてください（空欄なら${formatStep(defaultStep(width, r.unit), r.unit)}）`;
   }
   if (q.seconds !== undefined && !(Number.isInteger(q.seconds) && q.seconds >= MIN_SECONDS && q.seconds <= MAX_SECONDS)) {

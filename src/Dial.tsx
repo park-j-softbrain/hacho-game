@@ -1,4 +1,4 @@
-import { useId, useRef } from "preact/hooks";
+import { useId, useRef, useState } from "preact/hooks";
 import { bandColor, endLabel } from "../shared/color";
 import { type Scale, formatValue, fractionOf, snap } from "../shared/game";
 
@@ -54,6 +54,29 @@ const TICKS = (() => {
   return { major, minor };
 })();
 
+// A dial with many steps zooms in while it is held still: then ZOOM_STEPS steps either side
+// of the needle fill the whole arc, so a finger can set it one step at a time.
+export const ZOOM_STEPS = 300;
+const HOLD_MS = 400;
+const HOLD_SLOP = 8; // px a finger may wander and still be holding still
+const NEAR = 0.3; // radians (about 17°): grabbing this close to the needle turns it from where it is
+
+// The part of the range on the arc while zoomed, left end first like a Scale.
+export type Zoom = { min: number; max: number };
+
+export function zoomable(sc: Scale): boolean {
+  return !sc.band && Math.abs(sc.max - sc.min) / sc.step > 4 * ZOOM_STEPS;
+}
+
+function zoomAround(sc: Scale, v: number): Zoom {
+  const span = 2 * ZOOM_STEPS * sc.step;
+  const lo = Math.min(sc.min, sc.max);
+  const hi = Math.max(sc.min, sc.max);
+  // centred on the needle's step, so the ends read as whole steps
+  const a = Math.min(hi - span, Math.max(lo, snap(sc, v) - span / 2));
+  return sc.max >= sc.min ? { min: a, max: a + span } : { min: a + span, max: a };
+}
+
 // hollow: a needle the table hasn't sent yet (admin view); best: the closest answer
 export type Marker = { n: number; v: number; best?: boolean; hollow?: boolean };
 
@@ -66,53 +89,91 @@ type Props = {
   markers?: Marker[]; // every table's needle (projector / admin)
   onChange?: (v: number) => void; // while dragging
   onCommit?: (v: number) => void; // on release
+  onZoom?: (z: Zoom | null) => void; // a held dial zoomed in, or let go
   disabled?: boolean;
   label?: string;
   sweep?: boolean; // the answer line swings in from the left end (projector reveal)
 };
 
-export function Dial({ scale = PLAIN, value, target, markers, onChange, onCommit, disabled, label, sweep }: Props) {
+export function Dial({ scale = PLAIN, value, target, markers, onChange, onCommit, onZoom, disabled, label, sweep }: Props) {
   const svg = useRef<SVGSVGElement>(null);
-  const dragging = useRef(false);
-  const last = useRef<number | null>(null);
-  const pos = (v: number) => 100 * fractionOf(scale, v);
+  const [zoom, setZoom] = useState<Zoom | null>(null);
+  // While dragging: the finger's last angle, where it went down, the needle unsnapped (so slow turns add
+  // up), the last value sent, and the hold timer.
+  const drag = useRef<{ a: number; x: number; y: number; exact: number; last: number; timer: number } | null>(null);
+  const shown: Scale = zoom ? { ...scale, ...zoom } : scale;
+  const pos = (v: number) => 100 * fractionOf(shown, v);
   // Pattern ids must be unique when two dials share a page.
   const id = useId().replace(/[^\w-]/g, "");
   const interactive = !!onChange && !disabled;
 
-  const valueAt = (e: PointerEvent): number => {
+  // The finger's angle around the hub: π at the left end, 0 at the right; below the dial, the nearer end.
+  const angleAt = (e: PointerEvent): number => {
     const p = new DOMPoint(e.clientX, e.clientY).matrixTransform(svg.current!.getScreenCTM()!.inverse());
-    let a = Math.atan2(CY - p.y, p.x - CX);
-    if (a < 0) a = p.x < CX ? Math.PI : 0; // below the dial: snap to the nearer end
-    return snap(scale, scale.min + (1 - a / Math.PI) * (scale.max - scale.min));
+    const a = Math.atan2(CY - p.y, p.x - CX);
+    return a < 0 ? (p.x < CX ? Math.PI : 0) : a;
+  };
+  const valueAt = (a: number, on: Scale) => on.min + (1 - a / Math.PI) * (on.max - on.min);
+  const send = (exact: number) => {
+    const d = drag.current!;
+    const lo = Math.min(shown.min, shown.max);
+    const hi = Math.max(shown.min, shown.max);
+    d.exact = Math.min(hi, Math.max(lo, exact));
+    const v = snap(scale, d.exact);
+    if (v !== d.last) onChange!(v);
+    d.last = v;
+  };
+  const zoomTo = (z: Zoom | null) => {
+    setZoom(z);
+    onZoom?.(z);
   };
 
   const down = (e: PointerEvent) => {
     if (!interactive) return;
-    dragging.current = true;
     try {
       (e.currentTarget as Element).setPointerCapture(e.pointerId);
     } catch {
       // keep dragging without capture; the pointer just has to stay over the dial
     }
-    last.current = valueAt(e);
-    onChange!(last.current);
+    const a = angleAt(e);
+    const now = value ?? snap(scale, (scale.min + scale.max) / 2);
+    drag.current = { a, x: e.clientX, y: e.clientY, exact: now, last: now, timer: 0 };
+    // Far from the needle: it jumps under the finger. Near it: it turns on from where it is.
+    if (Math.abs(a - Math.PI * (1 - fractionOf(scale, now))) > NEAR) send(valueAt(a, scale));
+    if (zoomable(scale)) {
+      drag.current.timer = window.setTimeout(() => {
+        const d = drag.current;
+        if (!d) return;
+        zoomTo(zoomAround(scale, d.exact));
+        try {
+          navigator.vibrate?.(15);
+        } catch {
+          // no vibration on this phone
+        }
+      }, HOLD_MS);
+    }
   };
   const move = (e: PointerEvent) => {
-    if (!dragging.current) return;
-    last.current = valueAt(e);
-    onChange!(last.current);
+    const d = drag.current;
+    if (!d) return;
+    if (!zoom && Math.hypot(e.clientX - d.x, e.clientY - d.y) > HOLD_SLOP) clearTimeout(d.timer);
+    const a = angleAt(e);
+    send(d.exact - ((a - d.a) / Math.PI) * (shown.max - shown.min));
+    d.a = a;
   };
   const up = () => {
-    if (!dragging.current) return;
-    dragging.current = false;
-    if (last.current !== null) onCommit?.(last.current);
+    const d = drag.current;
+    if (!d) return;
+    clearTimeout(d.timer);
+    drag.current = null;
+    if (zoom) zoomTo(null);
+    onCommit?.(d.last);
   };
 
   return (
     <svg
       ref={svg}
-      class={`dial${interactive ? " dial-live" : ""}`}
+      class={`dial${interactive ? " dial-live" : ""}${zoom ? " dial-zoomed" : ""}`}
       viewBox="-10 -10 220 120"
       role="img"
       aria-label={label ?? (value != null ? `ダイヤル。針は${fmtOn(scale, value)}の位置` : "ダイヤル")}
@@ -120,6 +181,7 @@ export function Dial({ scale = PLAIN, value, target, markers, onChange, onCommit
       onPointerMove={move}
       onPointerUp={up}
       onPointerCancel={up}
+      onLostPointerCapture={up}
     >
       <defs>
         <pattern id={`${id}-track`} width="3.4" height="3.4" patternUnits="userSpaceOnUse" patternTransform="rotate(15)">

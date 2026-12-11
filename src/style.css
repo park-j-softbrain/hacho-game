@@ -769,6 +769,39 @@ circle.needle-ink {
   padding: 14px 10px 10px;
 }
 
+/* Held and zoomed in: the card, the arc and its ends turn pink, with a 拡大中 tag on the top edge. */
+.dial-card.zoomed {
+  border-color: var(--pink);
+}
+
+.dial-card.zoomed .ends {
+  color: var(--pink);
+}
+
+.dial-zoomed .dial-outline,
+.dial-zoomed .dial-tick {
+  stroke: var(--pink);
+}
+
+.dial-zoomed .ink-blue {
+  fill: var(--pink);
+}
+
+.zoom-badge {
+  position: absolute;
+  top: -14px;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 1;
+  padding: 2px 14px;
+  border-radius: 999px;
+  background: var(--pink);
+  color: #fff;
+  font-weight: 900;
+  font-size: 0.95rem;
+  white-space: nowrap;
+}
+
 .dial-card::before {
   content: "";
   position: absolute;
@@ -831,6 +864,44 @@ circle.needle-ink {
 }
 
 .nudge-picker:disabled {
+  display: none;
+}
+
+/* Number questions: the same kind of invisible box, a text field over the value. A tap brings up the
+   keypad, and while it has focus it shows, so the player sees what they type. */
+.nudge-number {
+  position: absolute;
+  inset: 0 72px;
+  width: auto;
+  height: 100%;
+  min-width: 0;
+  margin: 0;
+  padding: 0 8px;
+  border: 3px solid var(--blue);
+  border-radius: 16px;
+  background: var(--card);
+  color: var(--mix);
+  font-family: var(--display);
+  font-size: 2rem;
+  text-align: center;
+  font-variant-numeric: tabular-nums;
+  opacity: 0;
+  cursor: text;
+}
+
+.nudge-number::placeholder {
+  font-family: inherit;
+  font-size: 1.1rem;
+  color: var(--mix);
+  opacity: 0.45;
+}
+
+.nudge-number:focus {
+  opacity: 1;
+  outline: none;
+}
+
+.nudge-number:disabled {
   display: none;
 }
 
