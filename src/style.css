@@ -4304,6 +4304,19 @@ label.check {
   animation: card-out 0.3s ease-in both;
 }
 
+/* The slide animation makes the card a stacking context, which would draw its
+   halftone shadow (::before, z-index -1) over the card's own background. The
+   card's face and border are drawn again on top of the dots. */
+.howto-card::after {
+  content: "";
+  position: absolute;
+  inset: -3px;
+  z-index: -1;
+  border: 3px solid var(--blue);
+  border-radius: inherit;
+  background: var(--card);
+}
+
 .howto .dial-box {
   position: relative;
 }
