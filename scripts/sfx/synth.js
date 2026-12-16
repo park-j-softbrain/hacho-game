@@ -8,9 +8,17 @@
   let seed = 1; // noise and scattered notes come from this, so every render is the same
   const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
   const N = (m) => 440 * Math.pow(2, (m - 69) / 12); // MIDI note → Hz
+  let T0 = 0; // added to every start time: at(t, f) plays f's notes t seconds in
+  let dest; // where the notes go: the output, or a compressor in front of it
+  const at = (t, f) => {
+    const keep = T0;
+    T0 = keep + t;
+    f();
+    T0 = keep;
+  };
 
   function tone(o) {
-    const t = o.t || 0;
+    const t = T0 + (o.t || 0);
     const osc = ctx.createOscillator();
     const g = ctx.createGain();
     osc.type = o.type || "sine";
@@ -41,13 +49,13 @@
       last = f;
     }
     last.connect(g);
-    g.connect(ctx.destination);
+    g.connect(dest);
     osc.start(t);
     osc.stop(t + o.dur + 0.05);
   }
 
   function noise(o) {
-    const t = o.t || 0;
+    const t = T0 + (o.t || 0);
     const n = ctx.createBuffer(1, Math.ceil(RATE * (o.dur + 0.05)), RATE);
     const d = n.getChannelData(0);
     for (let i = 0; i < d.length; i++) d[i] = rnd() * 2 - 1;
@@ -65,7 +73,7 @@
     g.gain.exponentialRampToValueAtTime(0.0001, t + o.dur);
     src.connect(f);
     f.connect(g);
-    g.connect(ctx.destination);
+    g.connect(dest);
     src.start(t);
     src.stop(t + o.dur + 0.05);
   }
@@ -108,8 +116,88 @@
     for (let i = 0; i < 14; i++) tone({ f: 2400 + rnd() * 3600, t: t + 0.3 + rnd() * 1.4, dur: 0.16, vol: 0.05 });
   }
 
+  // ---- 特別賞 (the 星降る夜 set): celesta, harp, music-box bells, a soft string pad ----
+  const celesta = (m, t, vol = 0.14, dur = 1.1) => {
+    tone({ f: N(m), t, dur, vol });
+    tone({ f: N(m) * 2, t, dur: dur * 0.5, vol: vol * 0.45 });
+    tone({ f: N(m) * 4, t, dur: 0.12, vol: vol * 0.25 });
+  };
+  const harp = (m, t, vol = 0.16, dur = 1.6) => {
+    tone({ f: N(m), t, dur, vol, type: "triangle", a: 0.003 });
+    tone({ f: N(m) * 2, t, dur: dur * 0.4, vol: vol * 0.3, a: 0.003 });
+  };
+  const pad = (t, dur, vol, notes, lp = 2200) => {
+    for (const m of notes) for (const d of [1, 1.005, 0.995]) tone({ f: N(m) * d, t, dur, vol, type: "sawtooth", lp, lp2: lp * 0.6, a: dur * 0.3, hold: dur * 0.4 });
+  };
+  const timp = (t, vol = 0.7) => tone({ f: 98, f2: 60, t, dur: 0.8, glide: 0.4, vol });
+  const cym = (t, vol = 0.25, dur = 1.8) => noise({ t, dur, vol, ft: "highpass", f: 4500 });
+  // high glints scattered over len seconds
+  const glitter = (t, n = 16, len = 1.4, vol = 0.05) => {
+    for (let i = 0; i < n; i++) tone({ f: 2400 + rnd() * 4200, t: t + rnd() * len, dur: 0.18, vol });
+  };
+  // up a major pentatonic from `from`
+  const gliss = (t, from, steps, dt, inst = harp, vol) => {
+    const sc = [0, 2, 4, 7, 9];
+    for (let i = 0; i < steps; i++) inst(from + 12 * Math.floor(i / 5) + sc[i % 5], t + i * dt, vol);
+  };
+
   // name → [length in seconds, what to play]
   const SOUNDS = {
+    // 特別賞 1, on the timeline of Finale.tsx's CUES.title: a harp glissando under the shooting star, a
+    // celesta note as each letter of 特別賞 lands (0.85 / 0.97 / 1.09 s), a bell under the line below
+    // (1.6 s) and a harp pair with the prize (2.1 s)
+    sp_title: [4.2, () => {
+      gliss(0, 60, 15, 0.055, harp, 0.15);
+      pad(0.4, 2.8, 0.012, [60, 64, 67, 71], 1800);
+      at(0.85, () => celesta(84, 0, 0.16));
+      at(0.97, () => celesta(88, 0, 0.16));
+      at(1.09, () => celesta(91, 0, 0.18));
+      at(1.21, () => {
+        celesta(95, 0, 0.12);
+        celesta(96, 0.12, 0.12);
+        glitter(0.1, 16, 1.6, 0.04);
+      });
+      at(1.6, () => bell(84, 0, 0.08, 1.8));
+      at(2.1, () => {
+        harp(79, 0, 0.14);
+        harp(84, 0.07, 0.14);
+      });
+    }],
+    // 特別賞 2: a swish and a harp chord as the card comes in, bells as the 正解 pops at 1.3 s
+    sp_question: [3, () => {
+      noise({ f: 900, f2: 5000, dur: 0.4, vol: 0.12, q: 1.2, a: 0.2 });
+      [72, 76, 79].forEach((m, i) => harp(m, i * 0.06, 0.12));
+      at(1.3, () => {
+        [72, 76, 79, 84].forEach((m, i) => bell(m, i * 0.05, 0.1, 1.5));
+        glitter(0.1, 10, 1, 0.04);
+      });
+    }],
+    // 特別賞 3: a swelling timpani roll and a celesta climbing for 3.8 s while stardust gathers; sp_win
+    // starts as it ends
+    sp_drum: [3.9, () => {
+      for (let i = 0; i < 46; i++) tone({ f: i % 2 ? 98 : 92, f2: 70, t: i * 0.082, dur: 0.2, glide: 0.15, vol: 0.05 + (0.18 * i) / 46 });
+      const sc = [72, 74, 76, 79, 81, 84, 86, 88, 91, 93, 96];
+      for (let i = 0; i < 44; i++) celesta(sc[Math.floor(i / 4)] + (i % 2 ? 7 : 0), i * 0.085, 0.04 + (0.05 * i) / 44, 0.4);
+      pad(0, 3.8, 0.008, [60, 67, 72, 76], 1200);
+    }],
+    // 特別賞, the winner: the orb bursts (timpani, cymbal, brass), two pickups (0.36 / 0.6 s), then the big
+    // chord, bells and a celesta run as the name comes up at 0.86 s
+    sp_win: [4.8, () => {
+      timp(0, 0.8);
+      cym(0, 0.25, 2.5);
+      brass(0, 0.3, 0.03, [67, 72, 76]);
+      at(0.36, () => brass(0, 0.22, 0.03, [72, 76, 79]));
+      at(0.6, () => brass(0, 0.22, 0.03, [72, 76, 79]));
+      at(0.86, () => {
+        brass(0, 2.2, 0.036, [72, 76, 79, 84]);
+        timp(0, 0.8);
+        cym(0, 0.3, 3);
+        gliss(0, 72, 15, 0.04, celesta, 0.1);
+        [84, 88, 91, 96].forEach((m, i) => bell(m, 0.14 + i * 0.1, 0.09, 2.2));
+        glitter(0.2, 30, 3);
+        pad(0, 3.6, 0.01, [60, 64, 67, 72], 2400);
+      });
+    }],
     // あそびかた 1 appears: a rising marimba run
     howto_start: [1, () => {
       [72, 76, 79].forEach((m, i) => marimba(m, i * 0.11));
@@ -147,27 +235,24 @@
       sparkle(1.15);
       applause(1.1, 2.6);
     }],
-    // 途中経過, 巻き返し or 追い上げ: a swish into 「ドン！」 as the name fills the screen, then a
-    // marimba patter while the tables fly in (Screen.tsx: name 1.5 s, first table 0.3 s after, 0.11 s apart)
-    group_in: [3, () => {
-      noise({ f: 500, f2: 5000, dur: 0.22, vol: 0.2, q: 1.4, a: 0.18 });
-      tone({ f: 120, f2: 45, t: 0.2, dur: 0.6, glide: 0.35, vol: 0.85 });
-      noise({ t: 0.2, dur: 0.1, vol: 0.35, ft: "lowpass", f: 1000 });
-      [67, 72, 76].forEach((m) => marimba(m, 0.2, 0.2));
-      [72, 74, 76, 77, 79, 81, 83, 84].forEach((m, i) => marimba(m, 1.8 + i * 0.11, 0.18));
-    }],
-    // 途中経過, 首位争い: a timpani roll swelling, then a gong and a low choir-like pad under the name
-    // at 1 s, then the patter as the tables fly in (2.8 s on). Nothing like ぴったり's snare and 「ジャーン」.
-    group_top: [4.6, () => {
+    // 途中経過, on GapChart.tsx's timeline: a soft swish as the axis grows (0.4 s), a marimba patter
+    // climbing as the dots land (about 1.5–2.9 s), a timpani roll swelling into a gong, a low chord and bells
+    // as the top band comes up at GAP_BAND_AT (3.3 s)
+    gap_show: [5.6, () => {
+      noise({ t: 0.4, f: 400, f2: 3000, dur: 0.6, vol: 0.12, q: 1.2, a: 0.3 });
+      const sc = [0, 2, 4, 7, 9];
+      for (let i = 0; i < 20; i++) {
+        const k = Math.floor(i / 2) + (i % 2) * 2; // two notes per step, climbing a pentatonic
+        marimba(67 + 12 * Math.floor(k / 5) + sc[k % 5], 1.5 + i * 0.074, 0.12 + (0.06 * i) / 20);
+      }
       for (let i = 0; i < 34; i++) {
-        const t = i * 0.029;
+        const t = 2.3 + i * 0.029;
         tone({ f: i % 2 ? 98 : 92, f2: 70, t, dur: 0.25, glide: 0.2, vol: 0.08 + (0.32 * i) / 34 });
       }
-      [55, 62, 67].forEach((m) => tone({ f: N(m), t: 1, dur: 3.2, vol: 0.18 }));
-      [1, 2.4, 3.9, 5.2, 6.8].forEach((r, i) => tone({ f: N(43) * r, t: 1, dur: 3 - i * 0.4, vol: 0.22 / (i + 1) }));
-      noise({ t: 1, dur: 2.2, vol: 0.12, ft: "bandpass", f: 900, q: 0.6 });
-      for (const m of [55, 59, 62, 67]) for (const d of [1, 1.006, 0.994]) tone({ f: N(m) * d, t: 1.05, dur: 2.6, vol: 0.022, type: "sawtooth", lp: 1400, lp2: 600, a: 0.35, hold: 1.2 });
-      [79, 81, 83, 84, 86, 88, 89, 91].forEach((m, i) => marimba(m, 2.8 + i * 0.11, 0.17));
+      [55, 62, 67].forEach((m) => tone({ f: N(m), t: 3.3, dur: 2.2, vol: 0.18 }));
+      [1, 2.4, 3.9, 5.2, 6.8].forEach((r, i) => tone({ f: N(43) * r, t: 3.3, dur: 2.2 - i * 0.3, vol: 0.22 / (i + 1) }));
+      noise({ t: 3.3, dur: 1.6, vol: 0.12, ft: "bandpass", f: 900, q: 0.6 });
+      [79, 84, 88, 91].forEach((m, i) => bell(m, 3.35 + i * 0.07, 0.08, 1.6));
     }],
     // nobody came close: a slide whistle down and a soft landing, a joke rather than a failure
     miss: [1.5, () => {
@@ -204,6 +289,19 @@
     const [len, play] = SOUNDS[name];
     ctx = new OfflineAudioContext(1, Math.ceil(RATE * len), RATE);
     seed = 1;
+    T0 = 0;
+    dest = ctx.destination;
+    // the 特別賞 sounds stack many voices: a compressor keeps their peaks in
+    if (name.startsWith("sp_")) {
+      const comp = ctx.createDynamicsCompressor();
+      comp.threshold.value = -10;
+      comp.ratio.value = 8;
+      const g = ctx.createGain();
+      g.gain.value = 0.85;
+      comp.connect(g);
+      g.connect(ctx.destination);
+      dest = comp;
+    }
     play();
     return wav(await ctx.startRendering());
   };

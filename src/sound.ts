@@ -26,8 +26,11 @@ export type Sfx =
   | "kickoff"
   | "pittari_a" // EXCELLENT: the closest table within 1 point but not on the 正解
   | "pittari_b" // ぴったり: a needle on the 正解
-  | "group_in" // 途中経過: 巻き返し or 追い上げ comes out
-  | "group_top" // 途中経過: 首位争い comes out, a timpani roll first
+  | "gap_show" // 途中経過: the axis, a patter as the dots land, a timpani roll into the top band at 3.3 s
+  | "sp_title" // 特別賞 1: a harp glissando and a celesta note per letter of 特別賞
+  | "sp_question" // 特別賞 2: the question card, then bells on the 正解
+  | "sp_drum" // 特別賞 3: a timpani roll and rising celesta while stardust gathers (3.8 s)
+  | "sp_win" // 特別賞: the orb bursts into the winner with brass, bells and a celesta run
   | "hp_down"
   | "hp_low"
   | "fanfare"
@@ -39,7 +42,8 @@ export type Sfx =
 export const SCREEN_SOUNDS: readonly Sfx[] = [
   "question_start", "tick", "time_up", "join", "needle_sweep", "submit",
   "correct", "miss", "hp_down", "hp_low",
-  "howto_start", "slide", "howto_points", "kickoff", "pittari_a", "pittari_b", "group_in", "group_top",
+  "howto_start", "slide", "howto_points", "kickoff", "pittari_a", "pittari_b", "gap_show",
+  "sp_title", "sp_question", "sp_drum", "sp_win",
   "drumroll", "fanfare", "fanfare_first",
 ];
 

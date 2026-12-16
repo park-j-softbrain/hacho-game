@@ -295,9 +295,6 @@ export type GameState = {
   answers: Record<number, Answer>; // current round, by table
   shown: number; // finale: how many podium places are out (0 = the "全問終了" screen)
   howto?: number; // the あそびかた slide on show, 1〜HOWTO_STEPS
-  // 途中経過 while the totals are hidden: how many groups are out, lowest group first. The admin's
-  // 途中経過を表示 shows the first and each 次のグループ one more. Missing (older saved state): all of them.
-  groupStep?: number;
   // Keep the totals and the ranking off the projector and the phones until the
   // finale has named 1位. Missing (older saved state) counts as on.
   hideTotals?: boolean;
@@ -440,28 +437,62 @@ export function podium(s: GameState): Place[] {
     .filter((p) => p.tables.length > 0);
 }
 
-// While the totals are hidden, the tables are shown in three groups by total
-// instead of by rank, so everyone knows roughly where they stand but not who is 1st.
-export const GROUP_NAMES = ["首位争い", "追い上げ", "巻き返し"] as const;
+// While the totals are hidden, 途中経過 shows how far each table is behind the top (the lowest total), without
+// saying which table is where: dots on a line, and ranges ("bands") of that gap. The projector names the top
+// band, each phone its own. A band never holds fewer than MIN_BAND tables, so a phone can't tell its rank.
+export const MIN_BAND = 3;
+const BAND_WIDTHS = [1, 2, 5, 10, 20, 50, 100];
 
-// About a third of the tables in each group, lowest total first, and three or more at the top.
-// Tied tables always stay together. When a tie runs past the top group's share, the tied tables go down
-// to 追い上げ, even if that leaves only one table at the top (the user chose this on 2026-12-11: with
-// 0.6 and twenty-two at 132.7, one group of all 23 said nothing); only when everyone is tied do they all
-// stay at the top. At the bottom, a tie goes up to 追い上げ.
-export function groupsOf(rows: { n: number; score: number }[]): Record<number, number> {
-  const sorted = [...rows].sort((a, b) => a.score - b.score || a.n - b.n);
-  const count = sorted.length;
-  const groups: Record<number, number> = {};
-  if (count === 0) return groups;
-  const top = Math.max(Math.min(3, count), Math.ceil(count / 3));
-  const bottom = Math.min(Math.floor(count / 3), count - top);
-  let topScore = sorted[top - 1].score;
-  const tieStart = sorted.findIndex((r) => r.score === topScore);
-  if (top < count && sorted[top].score === topScore && tieStart > 0) topScore = sorted[tieStart - 1].score;
-  const lastMiddle = sorted[count - bottom - 1].score;
-  for (const r of sorted) groups[r.n] = r.score <= topScore ? 0 : bottom > 0 && r.score > lastMiddle ? 2 : 1;
-  return groups;
+export type Band = { lo: number; hi: number; n: number };
+export type Spread = { gaps: number[]; span: number; width: number; bands: Band[] };
+
+// A band is about a fifth of the top-to-last gap, rounded to a tidy width (the user chose this on
+// 2026-12-16: a fixed width left a close game with 19 of 23 tables in the top band).
+export function bandWidth(span: number): number {
+  if (!(span > 0)) return 1;
+  const want = span / 5;
+  return BAND_WIDTHS.reduce((a, b) => (Math.abs(Math.log(b / want)) < Math.abs(Math.log(a / want)) ? b : a));
+}
+
+// The gaps sorted, the bands from the top, and each table's band. Bands are cut every `width` points from
+// the top; empty ones are dropped, and a band with fewer than MIN_BAND tables joins the one above it (the
+// last joins the one before). A gap on a boundary goes to the upper band; the last band includes its end.
+export function spreadOf(rows: { n: number; score: number }[]): Spread & { bandOf: Record<number, number> } {
+  const bandOf: Record<number, number> = {};
+  if (rows.length === 0) return { gaps: [], span: 0, width: 1, bands: [], bandOf };
+  const min = Math.min(...rows.map((r) => r.score));
+  const gapOf = (r: { score: number }) => round6(r.score - min);
+  const gaps = rows.map(gapOf).sort((a, b) => a - b);
+  const span = gaps[gaps.length - 1];
+  const width = bandWidth(span);
+  const raw: Band[] = [];
+  for (let lo = 0; lo <= span; lo += width) {
+    const hi = lo + width;
+    const n = gaps.filter((g) => g >= lo && g < hi).length;
+    if (n > 0 || lo === 0) raw.push({ lo, hi, n });
+  }
+  const need = Math.min(MIN_BAND, rows.length);
+  const bands: Band[] = [];
+  let cur: Band | null = null;
+  for (const b of raw) {
+    cur = cur ? { lo: cur.lo, hi: b.hi, n: cur.n + b.n } : { ...b };
+    if (cur.n >= need) {
+      bands.push(cur);
+      cur = null;
+    }
+  }
+  if (cur) {
+    const last = bands.pop();
+    bands.push(last ? { lo: last.lo, hi: cur.hi, n: last.n + cur.n } : cur);
+  }
+  const end = bands[bands.length - 1];
+  end.hi = Math.max(end.hi, span);
+  for (const r of rows) {
+    const g = gapOf(r);
+    const i = bands.findIndex((b, k) => g >= b.lo && (g < b.hi || k === bands.length - 1));
+    bandOf[r.n] = Math.max(0, i);
+  }
+  return { gaps, span, width, bands, bandOf };
 }
 
 // The totals stay hidden until every question is revealed and the finale has shown every place.
@@ -531,11 +562,6 @@ export function pittariTurn(s: GameState, id: string): 0 | 1 | undefined {
   return exact ? 1 : 0;
 }
 
-// 途中経過's groups in the order they come out: the lowest first, only those with a table in them.
-export function groupOrder(groups: (number | undefined)[]): number[] {
-  return [...new Set(groups.filter((g): g is number => g !== undefined))].sort((a, b) => b - a);
-}
-
 export function currentQuestion(s: GameState): Question | null {
   return s.questions.find((q) => q.id === s.qid) ?? null;
 }
@@ -565,7 +591,6 @@ export type AdminMsg =
   | { t: "kickoff" } // 「ここから本番！」
   | { t: "finale" } // the "全問終了" screen; phones wait for the results
   | { t: "finaleNext" } // the next podium place
-  | { t: "groupNext" } // 途中経過: the next group up
   | { t: "special"; id: string | null } // make this question the 特別賞 question (null: none)
   | { t: "specialNext" } // 特別賞: the next step, after the podium
   | { t: "specialAdjust"; n: number; delta: number } // tie-break: change a table's 特別賞 miss
@@ -668,11 +693,6 @@ export function applyAdmin(s: GameState, m: AdminMsg, now: number): string | und
     }
     case "scores":
       s.phase = "scores";
-      s.groupStep = 1;
-      return;
-    case "groupNext":
-      if (s.phase !== "scores") return "途中経過の画面ではありません";
-      s.groupStep = Math.min(GROUP_NAMES.length, (s.groupStep ?? GROUP_NAMES.length) + 1);
       return;
     case "lobby":
       s.phase = "lobby";
@@ -1006,7 +1026,6 @@ export type TableRow = {
   order?: number; // with answered: 1 for the first table to send this round
   score: number; // 0 while the totals are hidden (admin excepted)
   rank: number; // 0 while the totals are hidden (admin excepted)
-  group?: number; // index into GROUP_NAMES; sent while the totals are hidden, after the first reveal
 };
 
 export type View = {
@@ -1050,13 +1069,13 @@ export type View = {
     answer: Answer | null;
     score: number;
     rank: number;
-    group?: number;
-    prevGroup?: number | null; // the group before the latest question; null after only one
+    band?: number; // 途中経過 while the totals are hidden: index into spread.bands
   };
   // the score graph, sent while the ranking is shown
   board?: Board;
-  // 途中経過 while the totals are hidden: how many groups are out, counted in groupOrder
-  groupsShown?: number;
+  // 途中経過 while the totals are hidden: how far the tables are behind the top, without who is where;
+  // left: main questions still to play, per: the most points one of them can make up
+  spread?: Spread & { left: number; per: number };
   // the finale: places revealed so far (3位 first); the admin gets every place
   finale?: { total: number; shown: number; places: Place[] };
   // 特別賞 on the projector, once the admin has started it after the podium
@@ -1125,7 +1144,7 @@ export function buildView(s: GameState, viewer: Viewer, online: Set<number>, now
   const secret = totalsHidden(s);
   const hide = secret && viewer.role !== "admin";
   const played = scoredOrder(s);
-  const groups = secret && played.length > 0 ? groupsOf([...ranks.values()]) : null;
+  const spread = secret && played.length > 0 ? spreadOf([...ranks.values()]) : null;
   const sentAts: Record<number, number> = {};
   for (const [key, a] of Object.entries(s.answers)) if (a.submitted && a.at !== undefined) sentAts[Number(key)] = a.at;
   const arrival = new Map(arrivalOrder(sentAts).map((n, i) => [n, i + 1]));
@@ -1156,7 +1175,6 @@ export function buildView(s: GameState, viewer: Viewer, online: Set<number>, now
       ...(arrival.has(n) ? { order: arrival.get(n) } : {}),
       score: hide ? 0 : (ranks.get(n)?.score ?? 0),
       rank: hide ? 0 : (ranks.get(n)?.rank ?? 0),
-      ...(groups ? { group: groups[n] } : {}),
     })),
   };
   if (viewer.role === "admin" || (viewer.role === "screen" && roundOver)) {
@@ -1198,8 +1216,17 @@ export function buildView(s: GameState, viewer: Viewer, online: Set<number>, now
     view.practiceNext = s.questions.some((x) => x.practice && !s.results[x.id]);
   }
   if (s.phase === "scores" && !hide) view.board = buildBoard(s);
-  if (s.phase === "scores" && groups) {
-    view.groupsShown = Math.min(s.groupStep ?? GROUP_NAMES.length, groupOrder(Object.values(groups)).length);
+  if (spread) {
+    const rest = mainQuestions(s).filter((x) => !s.results[x.id]);
+    const dials = rest.filter((x) => !isFree(x));
+    view.spread = {
+      gaps: spread.gaps,
+      span: spread.span,
+      width: spread.width,
+      bands: spread.bands,
+      left: rest.length,
+      per: dials.length ? Math.max(...dials.map((x) => x.worth ?? DEFAULT_WORTH)) : 0,
+    };
   }
   if (s.phase === "finale") {
     const places = podium(s);
@@ -1229,15 +1256,7 @@ export function buildView(s: GameState, viewer: Viewer, online: Set<number>, now
       score: hide ? 0 : scoreOf(s, n),
       rank: hide ? 0 : (ranks.get(n)?.rank ?? 0),
     };
-    if (groups) {
-      view.me.group = groups[n];
-      // the groups as they stood before the latest question
-      const last = s.results[played[played.length - 1]];
-      view.me.prevGroup =
-        played.length > 1
-          ? groupsOf([...ranks.values()].map((x) => ({ n: x.n, score: x.score - (last.points[x.n] ?? 0) })))[n]
-          : null;
-    }
+    if (spread) view.me.band = spread.bandOf[n];
   }
   if (viewer.role === "admin") {
     view.admin = {
@@ -1260,4 +1279,10 @@ function adminSpecial(s: GameState): NonNullable<View["admin"]>["special"] {
   const unit = scaleOf(q).unit;
   const rows = specialRows(s).map((r) => ({ ...r, missText: formatStep(r.miss, unit) }));
   return { qid: q.id, step: Math.min(s.specialStep ?? 0, SPECIAL_STEPS), step1: scaleOf(q).step, rows, tie: specialTie(rows) };
+}
+
+// A band of 途中経過 as text: 「トップ〜+20点」 or 「+20〜+40点」.
+export function bandLabel(b: Band): string {
+  const f = (x: number) => String(Math.round(x * 10) / 10);
+  return b.lo === 0 ? `トップ〜+${f(b.hi)}点` : `+${f(b.lo)}〜+${f(b.hi)}点`;
 }

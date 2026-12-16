@@ -1,8 +1,9 @@
 import type { ComponentChildren } from "preact";
 import { useEffect, useRef, useState } from "preact/hooks";
 import {
+  type Band,
   type Extreme,
-  GROUP_NAMES,
+  bandLabel,
   HOWTO_EXAMPLE,
   HOWTO_STEPS,
   MONTH,
@@ -22,6 +23,7 @@ import { serverNow, useGame, useTick } from "../net";
 import { click, play, useSound } from "../sound";
 import { useFitText } from "../fit";
 import { Banner, Burst, Center, Countdown, Fit } from "../ui";
+import { GapChart } from "../GapChart";
 
 export function TablePage({ n, k }: { n: number; k: string }) {
   const { view, status, fatal, error, send } = useGame(
@@ -49,7 +51,7 @@ export function TablePage({ n, k }: { n: number; k: string }) {
           )}
         </div>
         {view.secret ? (
-          me.group != null && <span class="score-pill">{GROUP_NAMES[me.group]}</span>
+          bandOfMe(view) && <span class="score-pill">{bandLabel(bandOfMe(view)!)}</span>
         ) : (
           <span class="score-pill">
             <b>{fmt(me.score)}</b>点
@@ -184,9 +186,9 @@ function Body({
           {view.question!.practice ? (
             <PracticeNote />
           ) : view.secret ? (
-            me.group != null && (
+            bandOfMe(view) && (
               <Fit tag="p" class="total-pill">
-                いまのグループ <b>{GROUP_NAMES[me.group]}</b>
+                トップとの差 <b>{bandGap(bandOfMe(view)!)}</b>
               </Fit>
             )
           ) : (
@@ -200,7 +202,7 @@ function Body({
     case "finale":
       return <PhoneFinale view={view} />;
     case "scores":
-      if (view.secret) return <GroupNow view={view} onRename={onRename} />;
+      if (view.secret) return <GapNow view={view} onRename={onRename} />;
       return (
         <Center>
           <Burst label={view.final ? "最終結果" : "現在の順位"}>
@@ -485,9 +487,9 @@ function FreeResult({ view }: { view: View }) {
       {view.question!.practice ? (
         <PracticeNote />
       ) : view.secret ? (
-        me.group != null && (
+        bandOfMe(view) && (
           <Fit tag="p" class="total-pill">
-            いまのグループ <b>{GROUP_NAMES[me.group]}</b>
+            トップとの差 <b>{bandGap(bandOfMe(view)!)}</b>
           </Fit>
         )
       ) : (
@@ -625,28 +627,44 @@ function Spread({ best, worst, mine }: { best: Extreme | null; worst: Extreme | 
   );
 }
 
-// The 途中経過 screen while the totals are hidden: this table's group and whether it moved.
-function GroupNow({ view, onRename }: { view: View; onRename: () => void }) {
-  const me = view.me!;
-  const g = me.group;
-  const prev = me.prevGroup;
-  const moved =
-    g == null || prev == null
-      ? null
-      : g < prev
-        ? `${GROUP_NAMES[prev]} → ${GROUP_NAMES[g]} に上がりました！`
-        : g > prev
-          ? `${GROUP_NAMES[prev]} → ${GROUP_NAMES[g]} に下がりました`
-          : "前の問題と同じグループです";
-  const same = g == null ? 0 : view.tables.filter((t) => t.group === g).length;
+// A band as a gap from the top: 「10点以内」 or 「20〜40点」.
+function bandGap(b: Band): string {
+  return b.lo === 0 ? `${fmt(b.hi)}点以内` : `${fmt(b.lo)}〜${fmt(b.hi)}点`;
+}
+
+// This table's 途中経過 band while the totals are hidden.
+function bandOfMe(view: View): Band | null {
+  const i = view.me?.band;
+  return (i !== undefined && view.spread?.bands[i]) || null;
+}
+
+// The 途中経過 screen while the totals are hidden: the projector's chart, with this table's band marked
+// instead of the top one. The band has three or more tables, so it doesn't give away the rank.
+function GapNow({ view, onRename }: { view: View; onRename: () => void }) {
+  const sp = view.spread;
+  const b = bandOfMe(view);
   return (
     <Center>
-      <Burst label="いまのグループ">
-        <span class="display group-burst">{g == null ? "―" : GROUP_NAMES[g]}</span>
-      </Burst>
-      {same > 1 && <Fit tag="p" class="total-pill">{same}チームがこのグループ</Fit>}
-      {moved && <p class="big">{moved}</p>}
-      <p class="small">合計のズレが近いチームどうしで分けています。順位は最後の結果発表で分かります</p>
+      <h2 class="display">途中経過</h2>
+      {sp && b ? (
+        <div class="gap-phone">
+          <GapChart
+            spread={sp}
+            band={view.me!.band!}
+            bin={6}
+            label={
+              <>
+                あなたのテーブルはこの中
+                <br />
+                <b>{bandLabel(b)}</b>・{b.n}チーム
+              </>
+            }
+          />
+        </div>
+      ) : (
+        <p>―</p>
+      )}
+      <p class="small">点はトップからの差です。だれがどれかは分かりません。この中の順位も分かりません</p>
       <p>スクリーンをご覧ください</p>
       <button class="link" onClick={onRename}>
         チーム名を変更

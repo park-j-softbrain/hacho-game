@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "preact/hooks";
 import { endLabel } from "../../shared/color";
-import { type Board, type Extreme, GROUP_NAMES, HOWTO_EXAMPLE, groupOrder, HOWTO_STEPS, type View, pointsFor, scaleOf, snap } from "../../shared/game";
+import { type Board, type Extreme, HOWTO_EXAMPLE, HOWTO_STEPS, type View, pointsFor, scaleOf, snap } from "../../shared/game";
+import { GapChart } from "../GapChart";
 import { Dial, Ends, Shown, dialAt, fmt, fmtOn } from "../Dial";
 import { Finale } from "../Finale";
 import { PITTARI_GLOW_MS, PittariScreen, PittariStamp } from "../Pittari";
@@ -21,6 +22,7 @@ export function ScreenPage() {
   const sound = useScreenSound(SCREEN_SOUNDS);
   const { stage, before, live } = useReveal(view);
   useScreenSounds(view, stage, live, mode === "tables" && !view?.secret);
+  useGapSounds(view);
   if (!view) return <Center>接続中…</Center>;
 
   const round =
@@ -79,7 +81,7 @@ export function ScreenPage() {
       {view.phase === "kickoff" && <Kickoff view={view} />}
       {round && <Round view={view} stage={stage} pittari={pittari} />}
       {view.phase === "finale" && view.finale && <Finale view={view} />}
-      {view.phase === "scores" && view.secret && <GroupBoard view={view} />}
+      {view.phase === "scores" && view.secret && view.spread && <GapBoard view={view} />}
       {view.phase === "scores" && view.board && (
         <ScoreChart view={view} board={view.board} />
       )}
@@ -707,97 +709,60 @@ function Extremity({ label, ex, names, best }: { label: string; ex: Extreme; nam
   );
 }
 
-// While the totals are hidden: the tables in three groups by total, by table
-// number inside each group, so nobody can read off who is 1st.
-// The groups come out one at a time, lowest first, as the admin presses on (view.groupsShown). Each one
-// that comes out while this page is open fills the screen with its name, then the name settles into its
-// row and the tables fly in from the right. 首位争い gets a timpani roll before its name and a gold glow.
-// Rows not out yet keep their place, hidden, so the board doesn't move as they come.
-const GROUP_LEAD_MS = 1000; // 首位争い: the timpani roll before the name (group_top opens with it)
-const GROUP_BIG_MS = 1500; // the name filling the screen
-const GROUP_CHIP_MS = 110; // between one table flying in and the next
-
-type GroupAnim = { g: number; stage: "lead" | "big" | "in" };
-
-function GroupBoard({ view }: { view: View }) {
-  const many = view.tables.length > 30;
-  const fit = useFitChildren<HTMLDivElement>(view.tables.map((t) => `${t.group}${t.name}`).join("|"));
-  const order = groupOrder(view.tables.map((t) => t.group));
-  const shown = Math.min(view.groupsShown ?? order.length, order.length);
-  const anim = useGroupAnim(order, shown);
+// While the totals are hidden: how far the tables are behind the top, without who is where. Anonymous dots
+// on a line and only the top band named, so nobody can read off who is 1st. Each phone marks its own band.
+// Sounds play only when the screen comes up while this page is open (the admin's 途中経過を表示).
+function GapBoard({ view }: { view: View }) {
+  const sp = view.spread!;
+  const top = sp.bands[0];
   return (
-    <>
-      <div class="scoreboard groupboard" ref={fit}>
-        <div class="scoreboard-head">
-          <h2 class="display print">いまのグループ</h2>
-          <div class="legend">
-            <span>合計のズレが近いチームどうしで分けています（グループの中はテーブル番号順）。順位は最後の結果発表で</span>
-          </div>
+    <div class="scoreboard gapboard">
+      <div class="scoreboard-head">
+        <h2 class="display print">途中経過</h2>
+        <div class="legend">
+          <span>だれがどこかは、ないしょ。トップからどれだけ離れているかだけ見せます</span>
         </div>
-        {GROUP_NAMES.map((name, g) => {
-          const tables = view.tables.filter((t) => t.group === g);
-          if (tables.length === 0) return null;
-          const out = order.indexOf(g) < shown && !(anim?.g === g && anim.stage !== "in");
-          const entering = anim?.g === g && anim.stage === "in";
-          return (
-            <div
-              class={`group-row group-${g}${many ? " many" : ""}${out ? "" : " group-hidden"}${entering ? " group-entering" : ""}`}
-            >
-              <span class="group-name display">{name}</span>
-              <div class="group-chips">
-                {tables.map((t, i) => (
-                  <span class="table-chip on" style={entering ? { animationDelay: `${300 + i * GROUP_CHIP_MS}ms` } : undefined}>
-                    <span class="table-chip-no">{t.n}</span>
-                    <span class="table-chip-name">{t.name}</span>
-                  </span>
-                ))}
-              </div>
-            </div>
-          );
-        })}
       </div>
-      {/* outside the board, so its fit doesn't measure the overlay */}
-      {anim && anim.stage !== "in" && (
-        <div class={`group-big${anim.g === 0 ? " group-big-top" : ""}`} aria-hidden="true">
-          {anim.stage === "big" && (
-            <div>
-              <b class="display">{GROUP_NAMES[anim.g]}</b>
-              <small>{view.tables.filter((t) => t.group === anim.g).length}チーム</small>
-            </div>
+      <GapChart
+        spread={sp}
+        band={0}
+        bin={3.2}
+        label={
+          top && (
+            <>
+              トップから<b>{fmt(top.hi)}</b>点以内に<b>{top.n}</b>チーム
+            </>
+          )
+        }
+      />
+      <div class="gapboard-foot">
+        <span class="left">
+          {sp.left > 0 && sp.per > 0 && (
+            <>
+              残り<b>{sp.left}</b>問。1問で最大<b>{sp.per}</b>点の差がつきます
+            </>
           )}
-        </div>
-      )}
-    </>
+        </span>
+        <span>
+          トップといちばん後ろの差<b>{fmt(sp.span)}</b>点
+        </span>
+      </div>
+    </div>
   );
 }
 
-// Which group is coming out right now and how far along it is. A group that was already out when the page
-// opened shows at rest; so does every group but the last when several come out at once.
-function useGroupAnim(order: number[], shown: number): GroupAnim | null {
-  const [anim, setAnim] = useState<GroupAnim | null>(null);
-  const was = useRef<number | null>(null);
+// gap_show, made on GapChart's timeline (axis, dots, roll into the band), starts with the chart: when the
+// projector turns to 途中経過 while this page is open (the admin's 途中経過を表示), not when it opens on it.
+function useGapSounds(view: View | null) {
+  const was = useRef<string | null>(null);
+  const on = !!view && view.phase === "scores" && view.secret && !!view.spread;
+  const now = view ? (on ? "gap" : view.phase) : null;
   useEffect(() => {
     const before = was.current;
-    was.current = shown;
-    // opened on the first group: that is the admin's 途中経過を表示, so it plays too
-    const fresh = before === null ? shown === 1 : shown > before;
-    if (!fresh || shown === 0) {
-      if (before !== null && shown < before) setAnim(null);
-      return;
-    }
-    const g = order[shown - 1];
-    const lead = g === 0 ? GROUP_LEAD_MS : 0;
-    play(g === 0 ? "group_top" : "group_in");
-    const timers: number[] = [];
-    const at = (ms: number, f: () => void) => timers.push(window.setTimeout(f, ms));
-    setAnim({ g, stage: lead ? "lead" : "big" });
-    if (lead) at(lead, () => setAnim({ g, stage: "big" }));
-    at(lead + GROUP_BIG_MS, () => setAnim({ g, stage: "in" }));
-    // long enough for a row of 40 tables to land
-    at(lead + GROUP_BIG_MS + 300 + 40 * GROUP_CHIP_MS + 600, () => setAnim(null));
-    return () => timers.forEach(clearTimeout);
-  }, [shown]);
-  return anim;
+    was.current = now;
+    if (!on || before === null || before === "gap") return;
+    play("gap_show");
+  }, [now]);
 }
 
 // The ranking as a table of numbers: each question's miss (the latest in pink),

@@ -16,8 +16,9 @@ import {
   closeIfExpired,
   formatValue,
   GRACE_MS,
-  groupOrder,
-  groupsOf,
+  bandLabel,
+  bandWidth,
+  spreadOf,
   initialState,
   migrate,
   missPenalty,
@@ -559,26 +560,59 @@ describe("colour questions", () => {
 describe("hidden totals", () => {
   const rows = (scores: number[]) => scores.map((score, i) => ({ n: i + 1, score }));
 
-  it("splits the tables into thirds, at least three at the top, ties kept together in the middle group", () => {
-    expect(Object.values(groupsOf(rows([1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12])))).toEqual([0, 0, 0, 0, 1, 1, 1, 1, 2, 2, 2, 2]);
-    expect(Object.values(groupsOf(rows([1, 2, 3, 4])))).toEqual([0, 0, 0, 2]);
-    expect(Object.values(groupsOf(rows([1, 2])))).toEqual([0, 0]);
-    // a tie past the top's share goes down; a tie at the bottom's edge goes up
-    expect(Object.values(groupsOf(rows([1, 2, 3, 3, 5, 6])))).toEqual([0, 0, 1, 1, 2, 2]);
-    expect(Object.values(groupsOf(rows([1, 2, 3, 4, 4, 4])))).toEqual([0, 0, 0, 1, 1, 1]);
+  it("makes a band about a fifth of the top-to-last gap, rounded to a tidy width", () => {
+    expect(bandWidth(0)).toBe(1);
+    expect(bandWidth(29.4)).toBe(5);
+    expect(bandWidth(75)).toBe(20);
+    expect(bandWidth(150.5)).toBe(20);
+    expect(bandWidth(127.5)).toBe(20);
+    expect(bandWidth(300)).toBe(50);
+    expect(bandWidth(5000)).toBe(100);
   });
 
-  it("orders the groups lowest first, skipping empty ones", () => {
-    expect(groupOrder([0, 2, 1, 0])).toEqual([2, 1, 0]);
-    expect(groupOrder([0, 1, 1, undefined])).toEqual([1, 0]);
+  it("never leaves fewer than three tables in a band", () => {
+    for (const scores of [
+      [12.5, 30.2, 34, 61.7, 88, 140],
+      [44.2, 45.1, 46.8, 47.5, 48.9, 49.3, 50.6, 51.2, 52, 53.4, 54.1, 55.8, 56.3, 57.9, 58.5, 59.2, 61, 62.7, 64.1, 65.5, 67.8, 70.2, 73.6],
+      [31.5, 38.2, 40.1, 52.7, 55, 58.3, 61.2, 63.8, 66, 70.4, 72.9, 75.1, 80.6, 84.2, 88, 93.5, 101.2, 110.4, 118, 126.9, 140.3, 158.7, 182],
+      [0.6, ...Array(22).fill(132.7)],
+    ]) {
+      const sp = spreadOf(rows(scores));
+      expect(sp.bands.every((b) => b.n >= 3)).toBe(true);
+      expect(sp.bands.reduce((a, b) => a + b.n, 0)).toBe(scores.length);
+      // every table is in the band its gap falls in, and the counts agree
+      const counts = sp.bands.map((_, i) => Object.values(sp.bandOf).filter((x) => x === i).length);
+      expect(counts).toEqual(sp.bands.map((b) => b.n));
+    }
   });
 
-  it("keeps the leader apart when everyone else is tied, and everyone at the top when all are tied", () => {
-    expect(Object.values(groupsOf(rows([0.6, ...Array(22).fill(132.7)])))).toEqual([0, ...Array(22).fill(1)]);
-    expect(Object.values(groupsOf(rows([5, 5, 5, 5])))).toEqual([0, 0, 0, 0]);
+  it("cuts the bands from the top and puts a gap on a boundary in the upper band", () => {
+    // gaps 0..9, width 2: [0,2) [2,4) [4,6) [6,8) [8,10) with 2 each; merged to 4, 4, then the last 2 join
+    const sp = spreadOf(rows([0, 1, 2, 3, 4, 5, 6, 7, 8, 9]));
+    expect(sp.width).toBe(2);
+    expect(sp.bands).toEqual([
+      { lo: 0, hi: 4, n: 4 },
+      { lo: 4, hi: 10, n: 6 },
+    ]);
+    expect(sp.bandOf[5]).toBe(1); // gap 4
+    expect(sp.bandOf[4]).toBe(0); // gap 3
+    expect(bandLabel(sp.bands[0])).toBe("トップ〜+4点");
+    expect(bandLabel(sp.bands[1])).toBe("+4〜+10点");
   });
 
-  it("shows players the closest and farthest tables and the groups, but no totals or ranks", () => {
+  it("keeps a close game's top band small", () => {
+    const close = [44.2, 45.1, 46.8, 47.5, 48.9, 49.3, 50.6, 51.2, 52, 53.4, 54.1, 55.8, 56.3, 57.9, 58.5, 59.2, 61, 62.7, 64.1, 65.5, 67.8, 70.2, 73.6];
+    const sp = spreadOf(rows(close));
+    expect(sp.width).toBe(5);
+    expect(sp.bands[0]).toEqual({ lo: 0, hi: 5, n: 5 });
+  });
+
+  it("puts everyone in one band with fewer than three tables or when all are tied", () => {
+    expect(spreadOf(rows([1, 9])).bands).toEqual([{ lo: 0, hi: 10, n: 2 }]);
+    expect(spreadOf(rows([5, 5, 5])).bands).toEqual([{ lo: 0, hi: 1, n: 3 }]);
+  });
+
+  it("shows players the closest and farthest tables and the spread, but no totals, ranks or who is where", () => {
     const s = started();
     s.tableCount = 4;
     applyTable(s, 1, { t: "submit", v: 75 }, 1000); // misses by 0.5
@@ -588,14 +622,16 @@ describe("hidden totals", () => {
 
     const screen = buildView(s, { role: "screen" }, new Set(), 2000);
     expect(screen.secret).toBe(true);
-    expect(screen.tables.map((t) => [t.score, t.rank, t.group])).toEqual([[0, 0, 0], [0, 0, 0], [0, 0, 0], [0, 0, 2]]);
+    expect(screen.tables.map((t) => [t.score, t.rank])).toEqual([[0, 0], [0, 0], [0, 0], [0, 0]]);
+    // gaps 0, 5, 25, 75 behind table 1: one band, since no band may hold fewer than three
+    expect(screen.spread).toMatchObject({ gaps: [0, 5, 25, 75], span: 75, width: 20, bands: [{ lo: 0, hi: 80, n: 4 }], left: 1, per: 100 });
     expect(screen.result!.best).toEqual({ miss: 0.5, ns: [1] });
     expect(screen.result!.worst).toEqual({ miss: 25.5, ns: [3] }); // only tables that answered
 
     const phone = buildView(s, { role: "table", n: 2 }, new Set(), 2000);
     expect(phone.result!.points).toEqual({ 2: 5.5 });
     expect(phone.result!.ranks).toEqual({ 2: 2 });
-    expect(phone.me).toMatchObject({ score: 0, rank: 0, group: 0, prevGroup: null });
+    expect(phone.me).toMatchObject({ score: 0, rank: 0, band: 0 });
 
     const admin = buildView(s, { role: "admin", tokens: {} }, new Set(), 2000);
     expect(admin.tables.map((t) => t.score)).toEqual([0.5, 5.5, 25.5, 75.5]);
@@ -603,41 +639,6 @@ describe("hidden totals", () => {
     applyAdmin(s, { t: "scores" }, 3000);
     expect(buildView(s, { role: "screen" }, new Set(), 3000).board).toBeUndefined();
     expect(buildView(s, { role: "admin", tokens: {} }, new Set(), 3000).board).toBeDefined();
-  });
-
-  it("brings 途中経過's groups out one at a time, lowest first", () => {
-    const s = started();
-    s.tableCount = 4;
-    applyTable(s, 1, { t: "submit", v: 75 }, 1000);
-    applyTable(s, 2, { t: "submit", v: 70 }, 1000);
-    applyTable(s, 3, { t: "submit", v: 50 }, 1000);
-    applyAdmin(s, { t: "reveal" }, 2000);
-    expect(buildView(s, { role: "screen" }, new Set(), 2000).groupsShown).toBeUndefined();
-    expect(applyAdmin(s, { t: "groupNext" }, 2500)).toBe("途中経過の画面ではありません");
-
-    // groups 0 and 2 only: 巻き返し first, then 首位争い
-    applyAdmin(s, { t: "scores" }, 3000);
-    expect(buildView(s, { role: "screen" }, new Set(), 3000).groupsShown).toBe(1);
-    applyAdmin(s, { t: "groupNext" }, 3100);
-    expect(buildView(s, { role: "screen" }, new Set(), 3100).groupsShown).toBe(2);
-    applyAdmin(s, { t: "groupNext" }, 3200);
-    expect(buildView(s, { role: "screen" }, new Set(), 3200).groupsShown).toBe(2);
-
-    // showing 途中経過 again starts over
-    applyAdmin(s, { t: "scores" }, 4000);
-    expect(buildView(s, { role: "table", n: 1 }, new Set(), 4000).groupsShown).toBe(1);
-  });
-
-  it("tells a phone which group it was in before the latest question", () => {
-    const s = started();
-    s.tableCount = 4;
-    for (const [n, v] of [[1, 75], [2, 74], [3, 73], [4, 60]]) applyTable(s, n, { t: "submit", v }, 1000);
-    applyAdmin(s, { t: "reveal" }, 2000); // table 4 is last, 15.5 behind
-    applyAdmin(s, { t: "start", qid: s.questions[1].id }, 3000);
-    for (const [n, v] of [[1, 100], [2, 40], [3, 40], [4, 40]]) applyTable(s, n, { t: "submit", v }, 4000);
-    applyAdmin(s, { t: "reveal" }, 5000); // table 1 misses by 60 and drops to the bottom
-    expect(buildView(s, { role: "table", n: 1 }, new Set(), 5000).me).toMatchObject({ group: 2, prevGroup: 0 });
-    expect(buildView(s, { role: "table", n: 4 }, new Set(), 5000).me).toMatchObject({ group: 0, prevGroup: 2 });
   });
 
   it("shows the totals once the finale has named every place, or when the setting is off", () => {

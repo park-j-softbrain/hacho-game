@@ -207,7 +207,7 @@ if (PAGE === "screen") {
   await send({ t: "reveal" });
   await shoot("reveal-free", 4500);
   await send({ t: "scores" });
-  await shoot("scores-groups");
+  await shoot("scores-gap");
   await send({ t: "settings", tableCount: 12, hideTotals: false });
   await shoot("scores-board");
   await send({ t: "start", qid: admin.last.admin.questions[4].id }); await reveal();
@@ -249,7 +249,7 @@ if (PAGE === "screen") {
   await send({ t: "reveal" });
   await shoot("reveal-free", 2500);
   await send({ t: "scores" });
-  await shoot("scores-groups");
+  await shoot("scores-gap");
   await send({ t: "settings", tableCount: 12, hideTotals: false });
   await round(0, SPREAD); await reveal();
   await shoot("reveal-totals", 2500);

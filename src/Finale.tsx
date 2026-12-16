@@ -2,7 +2,8 @@ import { useEffect, useMemo, useRef, useState } from "preact/hooks";
 import type { Place, View } from "../shared/game";
 import { fmt } from "./Dial";
 import { useFitText } from "./fit";
-import { play } from "./sound";
+import { GOLD, MAGIC, Magic } from "./Magic";
+import { type Sfx, play } from "./sound";
 
 // The projector's final results. The admin reveals one podium place per press:
 // 3位, 2位, then 1位. Each place gets a drumroll first (1位 a longer one), then
@@ -13,7 +14,9 @@ const DRUM_FIRST_MS = 3800;
 
 
 export function Finale({ view }: { view: View }) {
-  if (view.special) return <Special sp={view.special} />;
+  // the 特別賞 step on show when this page opened: only the steps after it play their show
+  const from = useRef(view.special?.step ?? 0);
+  if (view.special) return <Special sp={view.special} from={from.current} />;
   return <Podium view={view} />;
 }
 
@@ -129,14 +132,12 @@ function Crown() {
 }
 
 const COLORS = ["#ff48b0", "#3255a4", "#ffc21a", "#321871", "#5ad1e6"];
-const GOLD = ["#ffc21a", "#ff48b0", "#ffc21a", "#3255a4", "#fff3b0"];
-
-function Confetti({ gold = false }: { gold?: boolean }) {
+function Confetti() {
   const pieces = useMemo(
     () =>
       Array.from({ length: 140 }, (_, i) => ({
         left: `${Math.random() * 100}%`,
-        background: (gold ? GOLD : COLORS)[i % COLORS.length],
+        background: COLORS[i % COLORS.length],
         animationDuration: `${2.5 + Math.random() * 2.5}s`,
         animationDelay: `${Math.random() * 1.5}s`,
       })),
@@ -151,94 +152,153 @@ function Confetti({ gold = false }: { gold?: boolean }) {
   );
 }
 
-// 特別賞, after 1位: the title, then the question with its 正解, then a drumroll over a wobbling
-// ticket that flips over to the winning table. A projector opened partway through skips the show.
+// 特別賞, after 1位, on a night sky full of sparkles: the title written in by a shooting star, the question
+// with its 正解, a drumroll while stardust gathers into a glowing orb, then the orb bursts into the winner.
+// Each step's sound (sp_title, sp_question, sp_drum, sp_win from scripts/sfx/synth.js) was made on the same
+// timeline as the pictures below: [seconds, parts to show, sparkles]. A projector opened partway through
+// shows the step at rest.
 type SpecialView = NonNullable<View["special"]>;
+type Scene = "title" | "question" | "drum" | "win";
+type Cue = [number, string[], ((m: Magic) => void)?];
+const SP_DRUM_MS = 3800;
 
-function Special({ sp }: { sp: SpecialView }) {
-  const seen = useRef(sp.step);
-  const [drum, setDrum] = useState(false);
+const bez = (a: number[], b: number[], c: number[], p: number) =>
+  [0, 1].map((i) => (1 - p) ** 2 * a[i] + 2 * (1 - p) * p * b[i] + p * p * c[i]);
+
+const CUES: Record<Scene, Cue[]> = {
+  title: [
+    [0, [], (m) => m.emit(0.85, (p) => {
+      const [x, y] = bez([0.06, 0.78], [0.3, 0.05], [0.5, 0.3], p);
+      m.sp(x, y, { life: 0.9, size: 3, star: true });
+      for (let i = 0; i < 3; i++) m.sp(x, y, { vx: (Math.random() - 0.5) * 1.5, vy: (Math.random() - 0.2) * 1.2, life: 0.9 + Math.random() * 0.6, size: 1.6 + Math.random() * 1.6, c: MAGIC[i % 5], g: 0.03, star: true });
+    })],
+    [0.85, ["l0"], (m) => m.burst(0.42, 0.33, 40, 3.5, GOLD, { life: 1.2 })],
+    [0.97, ["l1"], (m) => m.burst(0.5, 0.33, 40, 3.5, GOLD, { life: 1.2 })],
+    [1.09, ["l2"], (m) => m.burst(0.58, 0.33, 40, 3.5, GOLD, { life: 1.2 })],
+    [1.21, [], (m) => m.emit(1.6, () => { if (Math.random() < 0.5) m.sp(0.36 + Math.random() * 0.28, 0.2 + Math.random() * 0.25, { life: 0.8, size: 2.6, star: true }); })],
+    [1.6, ["sub"]],
+    [2.1, ["prize"], (m) => m.burst(0.5, 0.62, 30, 2.5, GOLD, { life: 1 })],
+    [2.7, ["note"]],
+  ],
+  question: [
+    [0, ["card"], (m) => m.emit(0.8, () => m.sp(0.2 + Math.random() * 0.6, 0.18 + Math.random() * 0.64, { life: 0.7, size: 2, c: "#fff1a8", star: true }))],
+    [1.3, ["ans"], (m) => m.burst(0.5, 0.7, 50, 3.5, GOLD, { life: 1.2 })],
+  ],
+  drum: [
+    [0, ["dtext", "orb"], (m) => m.emit(SP_DRUM_MS / 1000, (p) => {
+      for (let i = 0; i < 1 + Math.floor(p * 4); i++) {
+        const a = Math.random() * 7;
+        const r = 0.25 + Math.random() * 0.2;
+        m.toward(0.5 + Math.cos(a) * r * 0.6, 0.58 + Math.sin(a) * r, 0.5, 0.58, MAGIC[i % 5]);
+      }
+    })],
+  ],
+  win: [
+    [0, ["rib"], (m) => m.burst(0.5, 0.55, 160, 9, GOLD, { life: 1.8, g: 0.06 })],
+    [0.36, [], (m) => m.burst(0.25, 0.35, 50, 5, MAGIC, { life: 1.3 })],
+    [0.6, [], (m) => m.burst(0.75, 0.35, 50, 5, MAGIC, { life: 1.3 })],
+    [0.86, ["no", "name"], (m) => {
+      m.burst(0.5, 0.45, 120, 7, GOLD, { life: 1.6 });
+      m.emit(3.2, () => { for (let i = 0; i < 2; i++) m.sp(Math.random(), -0.02, { vy: (1 + Math.random() * 1.5) * (m.H / 700), vx: (Math.random() - 0.5) * 0.6, life: 3, size: 2 + Math.random() * 2, c: GOLD[i % 4], g: 0.004, star: true }); });
+    }],
+    [1.5, ["miss", "prize"]],
+  ],
+};
+const SOUND: Record<Scene, Sfx> = { title: "sp_title", question: "sp_question", drum: "sp_drum", win: "sp_win" };
+const sceneOf = (step: number): Scene => (step <= 1 ? "title" : step === 2 ? "question" : "win");
+const ALL = new Set(Object.values(CUES).flatMap((c) => c.flatMap(([, keys]) => keys)));
+
+// from: the step on show when the finale page opened; steps after it play their show
+function Special({ sp, from }: { sp: SpecialView; from: number }) {
+  const cv = useRef<HTMLCanvasElement>(null);
+  const magic = useRef<Magic | null>(null);
+  const timers = useRef<number[]>([]);
+  const seen = useRef(from);
+  const [scene, setScene] = useState<Scene>(sceneOf(sp.step));
+  const [shown, setShown] = useState<Set<string>>(ALL);
+
+  useEffect(() => {
+    const m = new Magic(cv.current!);
+    magic.current = m;
+    addEventListener("resize", m.fit);
+    return () => {
+      m.stop();
+      removeEventListener("resize", m.fit);
+      timers.current.forEach(clearTimeout);
+    };
+  }, []);
+
   useEffect(() => {
     const before = seen.current;
     seen.current = sp.step;
+    const run = (s: Scene) => {
+      timers.current.forEach(clearTimeout);
+      timers.current = [];
+      setScene(s);
+      setShown(new Set());
+      play(SOUND[s]);
+      for (const [t, keys, fx] of CUES[s]) {
+        timers.current.push(
+          window.setTimeout(() => {
+            if (keys.length) setShown((x) => new Set([...x, ...keys]));
+            if (fx && magic.current) fx(magic.current);
+          }, t * 1000),
+        );
+      }
+      if (s === "drum") timers.current.push(window.setTimeout(() => run("win"), SP_DRUM_MS));
+    };
     if (sp.step <= before) {
-      setDrum(false);
+      timers.current.forEach(clearTimeout);
+      setScene(sceneOf(sp.step));
+      setShown(ALL);
       return;
     }
-    if (sp.step === 1) play("kickoff");
-    if (sp.step === 2) play("correct");
-    if (sp.step !== 3) return;
-    setDrum(true);
-    play("drumroll", 0.9);
-    const timers = [
-      setTimeout(() => play("drumroll", 0.9), 1900),
-      setTimeout(() => {
-        setDrum(false);
-        play("fanfare_first");
-      }, DRUM_FIRST_MS),
-    ];
-    return () => timers.forEach(clearTimeout);
+    run(sp.step >= 3 ? "drum" : sceneOf(sp.step));
   }, [sp.step]);
 
-  if (sp.step === 1) {
-    return (
-      <div class="finale sp" key="title">
-        <i class="sp-rays" aria-hidden="true" />
-        <p class="sp-but">…ですが、</p>
-        <p class="sp-kicker">まだ終わりません！</p>
-        <p class="sp-stamp display">特別賞</p>
-        <p class="sp-cap">この1問だけでいちばん近かったチームに</p>
-        {sp.prize && <Prize prize={sp.prize} />}
-        <p class="sp-note">合計の順位とは関係ありません</p>
-      </div>
-    );
-  }
-  if (sp.step === 2 || !sp.winner) {
-    return (
-      <div class="finale sp" key="question">
-        <p class="sp-chip">特別賞の問題</p>
-        <SpecialPrompt prompt={sp.prompt} />
-        <div class="sp-answer">
-          <span>正解</span>
-          <b class="display">{sp.target}</b>
-        </div>
-      </div>
-    );
-  }
+  const on = (k: string) => (shown.has(k) ? " on" : "");
   const w = sp.winner;
   return (
-    <div class={`finale sp${drum ? "" : " sp-win"}`} key="winner">
-      {!drum && <i class="sp-rays" aria-hidden="true" />}
-      <p class={`finale-title display print${drum ? " drumming" : ""}`}>{drum ? "特別賞は…" : "特別賞！"}</p>
-      {drum ? (
-        <div class="sp-ticket sp-ticket-back">
-          <div class="sp-ticket-face">
-            <span class="sp-t-big display">PAIR TICKET</span>
+    <div class="mg" aria-live="polite">
+      <canvas class="mg-sky" ref={cv} aria-hidden="true" />
+      {scene === "title" && (
+        <div class="mg-title" key="title">
+          <p class="mg-letters mg-gold" aria-label="特別賞">
+            {[..."特別賞"].map((c, i) => (
+              <span class={on(`l${i}`)}>{c}</span>
+            ))}
+          </p>
+          <p class={`mg-sub mg-fade${on("sub")}`}>この1問だけで、いちばん近かったチームに</p>
+          {sp.prize && <p class={`mg-ribbon mg-fade${on("prize")}`}>{sp.prize}</p>}
+          <p class={`mg-note mg-fade${on("note")}`}>合計の順位とは関係ありません</p>
+        </div>
+      )}
+      {scene === "question" && (
+        <div class={`mg-card mg-fade${on("card")}`} key="question">
+          <span class="mg-chip">特別賞の問題</span>
+          <SpecialPrompt prompt={sp.prompt} />
+          <div class={`mg-ans mg-fade${on("ans")}`}>
+            <span>正解</span>
+            <b>{sp.target}</b>
           </div>
         </div>
-      ) : (
-        <>
-          <div class="sp-ticket sp-ticket-front">
-            <div class="sp-ticket-face">
-              <span class="sp-t-head display">特別賞</span>
-              <span class="sp-t-no display">{w.n}</span>
-              <TicketName name={w.name} />
-              <span class="sp-t-miss">ズレ {w.miss}</span>
-            </div>
-          </div>
-          {sp.prize && <p class="sp-win-prize">{sp.prize}</p>}
-          <Confetti gold />
-        </>
       )}
-    </div>
-  );
-}
-
-function Prize({ prize }: { prize: string }) {
-  return (
-    <div class="sp-prize">
-      <span class="sp-ticket-mini" aria-hidden="true" />
-      {prize}
+      {scene === "drum" && (
+        <div key="drum">
+          <p class={`mg-drum mg-gold${on("dtext")}`}>特別賞は…</p>
+          <i class={`mg-orb${on("orb")}`} aria-hidden="true" />
+        </div>
+      )}
+      {scene === "win" && w && (
+        <div class="mg-win" key="win">
+          <i class="mg-flash" aria-hidden="true" />
+          <p class={`mg-win-rib mg-fade${on("rib")}`}>特別賞</p>
+          <p class={`mg-no mg-fade${on("no")}`}>{w.n}</p>
+          <WinnerName name={w.name} cls={`mg-fade${on("name")}`} />
+          <p class={`mg-miss mg-fade${on("miss")}`}>ズレ {w.miss}</p>
+          {sp.prize && <p class={`mg-ribbon mg-fade${on("prize")}`}>{sp.prize}</p>}
+        </div>
+      )}
     </div>
   );
 }
@@ -246,17 +306,17 @@ function Prize({ prize }: { prize: string }) {
 function SpecialPrompt({ prompt }: { prompt: string }) {
   const fit = useFitText<HTMLParagraphElement>(prompt, "height");
   return (
-    <p class="sp-q display print" ref={fit}>
+    <p class="mg-q" ref={fit}>
       {prompt}
     </p>
   );
 }
 
-function TicketName({ name }: { name: string }) {
-  const fit = useFitText<HTMLSpanElement>(name);
+function WinnerName({ name, cls }: { name: string; cls: string }) {
+  const fit = useFitText<HTMLParagraphElement>(name);
   return (
-    <span class="sp-t-name display" ref={fit}>
+    <p class={`mg-name mg-gold ${cls}`} ref={fit}>
       {name}
-    </span>
+    </p>
   );
 }

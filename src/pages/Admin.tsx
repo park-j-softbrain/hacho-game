@@ -2,7 +2,6 @@ import { useRef, useState } from "preact/hooks";
 import {
   DEFAULT_SECONDS,
   DEFAULT_WORTH,
-  GROUP_NAMES,
   HOWTO_STEPS,
   MAX_SECONDS,
   MAX_TABLES,
@@ -13,7 +12,6 @@ import {
   arrivalOrder,
   formatStep,
   formatValue,
-  groupOrder,
   isCorrectText,
   isDateUnit,
   isFree,
@@ -260,9 +258,6 @@ function Controls({ view, send }: { view: View; send: Send }) {
   // Before anything has been played, the game opens with あそびかた.
   const fresh = view.phase === "lobby" && !questions.some((x) => x.done);
   const practiceShown = view.phase === "reveal" && !!q?.practice;
-  // 途中経過 while the totals are hidden: the group to bring out next, lowest first
-  const order = groupOrder(view.tables.map((t) => t.group));
-  const nextGroup = view.phase === "scores" && view.groupsShown !== undefined ? order[view.groupsShown] : undefined;
 
   return (
     <section class="panel controls">
@@ -331,18 +326,13 @@ function Controls({ view, send }: { view: View; send: Send }) {
             {view.secret ? "途中経過を表示" : "スコアを表示"}
           </button>
         )}
-        {nextGroup !== undefined && (
-          <button class="primary" onClick={() => send({ t: "groupNext" })}>
-            次のグループを発表（{GROUP_NAMES[nextGroup]}）
-          </button>
-        )}
         {!open && !howto && view.phase !== "closed" && view.phase !== "finale" && next && (
-          <button class={fresh || practiceShown || nextGroup !== undefined ? "secondary" : "primary"} onClick={() => start(next.id)}>
+          <button class={fresh || practiceShown ? "secondary" : "primary"} onClick={() => start(next.id)}>
             {next.practice ? "▶ 練習問題を出題" : `▶ ${qLabel(questions, next.id)} を出題`}（{next.seconds}秒）
           </button>
         )}
         {!open && !howto && view.phase !== "closed" && view.phase !== "finale" && !next && (
-          <button class={nextGroup !== undefined ? "secondary" : "primary"} onClick={() => send({ t: "finale" })}>
+          <button class="primary" onClick={() => send({ t: "finale" })}>
             全問終了画面へ
           </button>
         )}
@@ -411,7 +401,13 @@ const SPECIAL_BUTTONS = ["特別賞を発表", "特別賞：問題と正解を�
 
 function SpecialControls({ view, send, podiumDone }: { view: View; send: Send; podiumDone: boolean }) {
   const sp = view.admin!.special;
-  if (!sp) return null;
+  // Nothing marked (or the mark went with a re-import): say so, or the 特別賞 just never comes up.
+  if (!sp)
+    return (
+      <p class="finale-tie">
+        ⚠ 特別賞の問題が選ばれていません。問題一覧のカードの「☆ 特別賞の問題にする」で選ぶと、1位のあとに特別賞を発表できます
+      </p>
+    );
   if (sp.rows.length === 0) return <span class="muted">特別賞の問題がまだ出題されていません</span>;
   const top = sp.rows[0];
   const tied = new Set(sp.tie ?? []);
@@ -1152,7 +1148,7 @@ function Settings({ view, send }: { view: View; send: Send }) {
         合計と順位を最後の結果発表まで隠す
       </label>
       <p class="muted small">
-        オンのあいだ、スクリーンとスマホには毎問の「いちばん近い」「おしかった賞」と、途中経過のグループだけを出します。この画面には合計がそのまま出ます。
+        オンのあいだ、スクリーンとスマホには毎問の「いちばん近い」「おしかった賞」と、途中経過（トップからの差の散らばり。どれがどのテーブルかは出しません）だけを出します。この画面には合計がそのまま出ます。
       </p>
     </section>
   );

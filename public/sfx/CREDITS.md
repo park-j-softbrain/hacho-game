@@ -34,6 +34,9 @@ sound there and run the script again rather than editing the MP3.
 | kickoff.mp3 | 「ここから本番！」 appears |
 | pittari_a.mp3 | EXCELLENT (the closest table within 1 point, not on the 正解): 「ジャ、ジャーン！」, sparkles, applause |
 | pittari_b.mp3 | ぴったり (a needle on the 正解): a snare roll into 「ジャーン！」, sparkles, applause |
-| group_in.mp3 | 途中経過: 巻き返し or 追い上げ comes out: a swish into 「ドン！」, then a marimba patter |
-| group_top.mp3 | 途中経過: 首位争い comes out: a timpani roll into a gong and a low chord, then a patter |
+| gap_show.mp3 | 途中経過: a swish as the axis grows, a marimba patter as the dots land, a timpani roll into a gong and chord as the top band comes up |
+| sp_title.mp3 | 特別賞 1: a harp glissando, a celesta note per letter, a bell, a harp pair with the prize |
+| sp_question.mp3 | 特別賞 2: a swish and harp chord for the card, bells for the 正解 |
+| sp_drum.mp3 | 特別賞 3: a timpani roll and climbing celesta over 3.8 s |
+| sp_win.mp3 | 特別賞, the winner: timpani, cymbal and brass, then bells and a celesta run under the name |
 | miss.mp3 | a reveal where no table came within 5 points (replaced incorrect.mp3) |
