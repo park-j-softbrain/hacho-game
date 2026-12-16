@@ -1106,3 +1106,57 @@ describe("ぴったり", () => {
     expect(buildView(s, { role: "screen" }, new Set(), 300).result?.pittari).toBeUndefined();
   });
 });
+
+describe("特別賞", () => {
+  // Q[0] (0〜100%, 正解 75.5) is the 特別賞 question; three tables answer it, then the podium is shown.
+  function special(answers: Record<number, number>): GameState {
+    const s = initialState(Q);
+    s.tableCount = 3;
+    applyAdmin(s, { t: "special", id: s.questions[0].id }, 0);
+    applyAdmin(s, { t: "start", qid: s.questions[0].id }, 0);
+    for (const [n, v] of Object.entries(answers)) applyTable(s, Number(n), { t: "submit", v }, 100);
+    applyAdmin(s, { t: "reveal" }, 200);
+    applyAdmin(s, { t: "start", qid: s.questions[1].id }, 300);
+    applyAdmin(s, { t: "reveal" }, 400);
+    applyAdmin(s, { t: "finale" }, 500);
+    return s;
+  }
+  const step = (s: GameState) => applyAdmin(s, { t: "specialNext" }, 600);
+
+  it("moves to one question at a time, and not onto a practice or free-input question", () => {
+    const s = initialState([...Q, { prompt: "練習", left: "0", right: "10", target: 5, practice: true }]);
+    applyAdmin(s, { t: "special", id: s.questions[0].id }, 0);
+    applyAdmin(s, { t: "special", id: s.questions[1].id }, 0);
+    expect(s.questions.map((q) => !!q.special)).toEqual([false, true, false]);
+    expect(applyAdmin(s, { t: "special", id: s.questions[2].id }, 0)).toBeTruthy();
+    applyAdmin(s, { t: "special", id: null }, 0);
+    expect(s.questions.some((q) => q.special)).toBe(false);
+  });
+
+  it("comes after 1位, in three steps, and names the closest table", () => {
+    const s = special({ 1: 70, 2: 76, 3: 90 });
+    expect(step(s)).toBeTruthy(); // the podium isn't out yet
+    for (let i = 0; i < podium(s).length; i++) applyAdmin(s, { t: "finaleNext" }, 500);
+    expect(step(s)).toBeUndefined();
+    expect(buildView(s, { role: "screen" }, new Set(), 600).special).toMatchObject({ step: 1, target: "75.5%" });
+    expect(buildView(s, { role: "screen" }, new Set(), 600).special!.winner).toBeUndefined();
+    step(s);
+    step(s);
+    expect(buildView(s, { role: "screen" }, new Set(), 600).special!.winner).toEqual({ n: 2, name: "テーブル2", miss: "0.5%" });
+    expect(step(s)).toBeTruthy(); // done
+  });
+
+  it("won't name a winner while two tables are tied, until the admin adjusts one", () => {
+    const s = special({ 1: 75, 2: 76, 3: 90 }); // both 0.5 off
+    for (let i = 0; i < podium(s).length; i++) applyAdmin(s, { t: "finaleNext" }, 500);
+    step(s);
+    step(s);
+    expect(buildView(s, { role: "admin", tokens: {} }, new Set(), 600).admin!.special!.tie).toEqual([1, 2]);
+    expect(step(s)).toBeTruthy();
+    applyAdmin(s, { t: "specialAdjust", n: 1, delta: 1 }, 600);
+    expect(buildView(s, { role: "admin", tokens: {} }, new Set(), 600).admin!.special!.tie).toBeNull();
+    expect(step(s)).toBeUndefined();
+    expect(buildView(s, { role: "screen" }, new Set(), 600).special!.winner!.n).toBe(2);
+    expect(scoreOf(s, 1)).toBe(scoreOf(special({ 1: 75, 2: 76, 3: 90 }), 1)); // the totals don't move
+  });
+});

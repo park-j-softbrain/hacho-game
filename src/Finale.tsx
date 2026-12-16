@@ -13,6 +13,11 @@ const DRUM_FIRST_MS = 3800;
 
 
 export function Finale({ view }: { view: View }) {
+  if (view.special) return <Special sp={view.special} />;
+  return <Podium view={view} />;
+}
+
+function Podium({ view }: { view: View }) {
   const f = view.finale!;
   const [visible, setVisible] = useState(f.shown); // places fully on the podium
   const [drum, setDrum] = useState<Place | null>(null); // the place being drummed in
@@ -124,13 +129,14 @@ function Crown() {
 }
 
 const COLORS = ["#ff48b0", "#3255a4", "#ffc21a", "#321871", "#5ad1e6"];
+const GOLD = ["#ffc21a", "#ff48b0", "#ffc21a", "#3255a4", "#fff3b0"];
 
-function Confetti() {
+function Confetti({ gold = false }: { gold?: boolean }) {
   const pieces = useMemo(
     () =>
       Array.from({ length: 140 }, (_, i) => ({
         left: `${Math.random() * 100}%`,
-        background: COLORS[i % COLORS.length],
+        background: (gold ? GOLD : COLORS)[i % COLORS.length],
         animationDuration: `${2.5 + Math.random() * 2.5}s`,
         animationDelay: `${Math.random() * 1.5}s`,
       })),
@@ -142,5 +148,115 @@ function Confetti() {
         <i style={style} />
       ))}
     </div>
+  );
+}
+
+// 特別賞, after 1位: the title, then the question with its 正解, then a drumroll over a wobbling
+// ticket that flips over to the winning table. A projector opened partway through skips the show.
+type SpecialView = NonNullable<View["special"]>;
+
+function Special({ sp }: { sp: SpecialView }) {
+  const seen = useRef(sp.step);
+  const [drum, setDrum] = useState(false);
+  useEffect(() => {
+    const before = seen.current;
+    seen.current = sp.step;
+    if (sp.step <= before) {
+      setDrum(false);
+      return;
+    }
+    if (sp.step === 1) play("kickoff");
+    if (sp.step === 2) play("correct");
+    if (sp.step !== 3) return;
+    setDrum(true);
+    play("drumroll", 0.9);
+    const timers = [
+      setTimeout(() => play("drumroll", 0.9), 1900),
+      setTimeout(() => {
+        setDrum(false);
+        play("fanfare_first");
+      }, DRUM_FIRST_MS),
+    ];
+    return () => timers.forEach(clearTimeout);
+  }, [sp.step]);
+
+  if (sp.step === 1) {
+    return (
+      <div class="finale sp" key="title">
+        <i class="sp-rays" aria-hidden="true" />
+        <p class="sp-but">…ですが、</p>
+        <p class="sp-kicker">まだ終わりません！</p>
+        <p class="sp-stamp display">特別賞</p>
+        <p class="sp-cap">この1問だけでいちばん近かったチームに</p>
+        {sp.prize && <Prize prize={sp.prize} />}
+        <p class="sp-note">合計の順位とは関係ありません</p>
+      </div>
+    );
+  }
+  if (sp.step === 2 || !sp.winner) {
+    return (
+      <div class="finale sp" key="question">
+        <p class="sp-chip">特別賞の問題</p>
+        <SpecialPrompt prompt={sp.prompt} />
+        <div class="sp-answer">
+          <span>正解</span>
+          <b class="display">{sp.target}</b>
+        </div>
+      </div>
+    );
+  }
+  const w = sp.winner;
+  return (
+    <div class={`finale sp${drum ? "" : " sp-win"}`} key="winner">
+      {!drum && <i class="sp-rays" aria-hidden="true" />}
+      <p class={`finale-title display print${drum ? " drumming" : ""}`}>{drum ? "特別賞は…" : "特別賞！"}</p>
+      {drum ? (
+        <div class="sp-ticket sp-ticket-back">
+          <div class="sp-ticket-face">
+            <span class="sp-t-big display">PAIR TICKET</span>
+          </div>
+        </div>
+      ) : (
+        <>
+          <div class="sp-ticket sp-ticket-front">
+            <div class="sp-ticket-face">
+              <span class="sp-t-head display">特別賞</span>
+              <span class="sp-t-no display">{w.n}</span>
+              <TicketName name={w.name} />
+              <span class="sp-t-miss">ズレ {w.miss}</span>
+            </div>
+          </div>
+          {sp.prize && <p class="sp-win-prize">{sp.prize}</p>}
+          <Confetti gold />
+        </>
+      )}
+    </div>
+  );
+}
+
+function Prize({ prize }: { prize: string }) {
+  return (
+    <div class="sp-prize">
+      <span class="sp-ticket-mini" aria-hidden="true" />
+      {prize}
+    </div>
+  );
+}
+
+function SpecialPrompt({ prompt }: { prompt: string }) {
+  const fit = useFitText<HTMLParagraphElement>(prompt, "height");
+  return (
+    <p class="sp-q display print" ref={fit}>
+      {prompt}
+    </p>
+  );
+}
+
+function TicketName({ name }: { name: string }) {
+  const fit = useFitText<HTMLSpanElement>(name);
+  return (
+    <span class="sp-t-name display" ref={fit}>
+      {name}
+    </span>
   );
 }

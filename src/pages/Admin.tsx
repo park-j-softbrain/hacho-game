@@ -399,7 +399,67 @@ function FinaleButtons({ view, send }: { view: View; send: Send }) {
       {f.shown === 0 && missing.length > 0 && (
         <span class="muted">同点のため、{missing.join("・")}位はいません</span>
       )}
+      <SpecialControls view={view} send={send} podiumDone={!next} />
     </>
+  );
+}
+
+// 特別賞, after the podium: 特別賞を発表 (the title), 問題と正解, then the winner. The winner can only be
+// one table, so a tie is flagged here and the tied tables get ± buttons that move their miss for the
+// 特別賞 only (the totals stay as they are).
+const SPECIAL_BUTTONS = ["特別賞を発表", "特別賞：問題と正解を表示", "特別賞：受賞チームを発表"];
+
+function SpecialControls({ view, send, podiumDone }: { view: View; send: Send; podiumDone: boolean }) {
+  const sp = view.admin!.special;
+  if (!sp) return null;
+  if (sp.rows.length === 0) return <span class="muted">特別賞の問題がまだ出題されていません</span>;
+  const top = sp.rows[0];
+  const tied = new Set(sp.tie ?? []);
+  const shownRows = sp.rows.filter((r, i) => i < 3 || tied.has(r.n));
+  return (
+    <div class="special-admin">
+      {podiumDone && sp.step < SPECIAL_BUTTONS.length && (
+        <button
+          class="primary"
+          disabled={sp.step === SPECIAL_BUTTONS.length - 1 && !!sp.tie}
+          onClick={() => send({ t: "specialNext" })}
+        >
+          {SPECIAL_BUTTONS[sp.step]}
+        </button>
+      )}
+      {sp.step >= SPECIAL_BUTTONS.length && <span class="muted">特別賞：{top.name} を発表しました</span>}
+      {sp.tie ? (
+        <p class="finale-tie">
+          ⚠ 特別賞が同点です（{sp.tie.map((n) => `テーブル${n}`).join("・")}、ズレ {top.missText}）。特別賞は1チームだけなので、± で1チームのズレを動かしてください（合計の点数は変わりません）
+        </p>
+      ) : (
+        <span class="muted">特別賞は {top.name}（ズレ {top.missText}）</span>
+      )}
+      <table class="admin-table special-table">
+        <tbody>
+          {shownRows.map((r, i) => (
+            <tr key={r.n} class={tied.has(r.n) ? "special-tied" : ""}>
+              <td class="display">{i + 1}</td>
+              <td>{r.name}</td>
+              <td class="display">ズレ {r.missText}</td>
+              <td>
+                {(tied.has(r.n) || r.adjust !== 0) && (
+                  <>
+                    <button class="secondary stepper-btn" aria-label={`${r.name}のズレを減らす`} onClick={() => send({ t: "specialAdjust", n: r.n, delta: -sp.step1 })}>
+                      −
+                    </button>
+                    <button class="secondary stepper-btn" aria-label={`${r.name}のズレを増やす`} onClick={() => send({ t: "specialAdjust", n: r.n, delta: sp.step1 })}>
+                      +
+                    </button>
+                    {r.adjust !== 0 && <span class="muted">（調整 {r.adjust > 0 ? "+" : ""}{r.adjust}）</span>}
+                  </>
+                )}
+              </td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </div>
   );
 }
 
@@ -713,6 +773,7 @@ function Questions({ view, send }: { view: View; send: Send }) {
               </div>
               <p class="question-prompt">{q.prompt}</p>
               {q.practice && <p class="small">練習問題：点数には入りません。番号は次の問題から Q1 です</p>}
+              {q.special && <p class="small special-badge">★ 特別賞の問題：この問題でいちばん近かったチームに、1位のあとで特別賞を発表します</p>}
               {isFree(q) ? (
                 <p class="question-meta">
                   自由回答・正解 <b class="display">{answerShown(q.answer!)}</b>・{q.seconds}秒・正解で−{q.worth}点
@@ -736,6 +797,14 @@ function Questions({ view, send }: { view: View; send: Send }) {
               >
                 {q.done || live ? "もう一度" : "出題"}
               </button>
+              {!isFree(q) && !q.practice && (
+                <button
+                  class="link special-toggle"
+                  onClick={() => send({ t: "special", id: q.special ? null : q.id })}
+                >
+                  {q.special ? "★ 特別賞をやめる" : "☆ 特別賞の問題にする"}
+                </button>
+              )}
               {log.length > 0 && (
                 <details class="send-log">
                   <summary>送信順を見る（{log.length}テーブル）</summary>
@@ -1016,6 +1085,7 @@ function QuestionForm({
 function Settings({ view, send }: { view: View; send: Send }) {
   const admin = view.admin!;
   const [title, setTitle] = useState(view.title);
+  const [prize, setPrize] = useState(admin.prize);
   return (
     <section class="panel">
       <h2>設定</h2>
@@ -1023,7 +1093,7 @@ function Settings({ view, send }: { view: View; send: Send }) {
         class="settings"
         onSubmit={(e) => {
           e.preventDefault();
-          send({ t: "settings", title });
+          send({ t: "settings", title, prize });
         }}
       >
         <label>
@@ -1032,6 +1102,14 @@ function Settings({ view, send }: { view: View; send: Send }) {
             value={title}
             maxLength={40}
             onInput={(e) => setTitle(e.currentTarget.value)}
+          />
+        </label>
+        <label>
+          特別賞の賞品
+          <input
+            value={prize}
+            maxLength={40}
+            onInput={(e) => setPrize(e.currentTarget.value)}
           />
         </label>
         <button class="primary" type="submit">

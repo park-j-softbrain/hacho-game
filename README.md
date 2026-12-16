@@ -42,6 +42,19 @@ Without a practice question, the slides lead straight to that card.
 The answer is never sent to a phone or to the projector before the reveal. The
 server builds a separate view for each kind of page.
 
+## 特別賞 (one question, its own prize)
+
+One question can be the 特別賞 question: ☆ 特別賞の問題にする on its card in 問題一覧 (any dial
+question, not the practice one; it can be moved to another question or dropped at any time, even after
+it was played). It counts like any other question. After 1位 in the finale, the admin page shows
+**特別賞を発表**, pressed three times: the 特別賞 title with the prize, the question and its 正解, then a
+drumroll and the closest table on a ticket. The prize line is 特別賞の賞品 in 設定.
+
+The closest table is decided by its needle's miss in the question's units (not the rounded points). The
+特別賞 goes to one table only: when the closest are tied, the admin page says so and won't announce the
+winner until a ± next to a tied table moves its miss for the 特別賞 (the totals don't change).
+A new spreadsheet import clears the mark, so set it again after importing.
+
 ## Run it locally
 
 ```sh

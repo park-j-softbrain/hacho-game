@@ -4631,3 +4631,285 @@ label.check {
     display: none;
   }
 }
+
+/* ---- projector: 特別賞 after 1位 (title → question and 正解 → drumroll → the ticket) ---- */
+
+.finale.sp {
+  text-align: center;
+}
+
+.sp > p:not(.finale-title),
+.sp > .sp-prize,
+.sp > .sp-answer {
+  position: relative;
+}
+
+.sp .finale-title {
+  z-index: 5;
+}
+
+.sp-rays {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: calc(230 * var(--sh, 1vh));
+  height: calc(230 * var(--sh, 1vh));
+  margin: calc(-115 * var(--sh, 1vh)) 0 0 calc(-115 * var(--sh, 1vh));
+  border-radius: 50%;
+  background: repeating-conic-gradient(#ffc21a33 0 6deg, transparent 6deg 15deg);
+  animation: finale-spin 40s linear infinite;
+}
+
+.sp-but {
+  margin: calc(6 * var(--sh, 1vh)) 0 0;
+  font-size: calc(4 * var(--sh, 1vh));
+  font-weight: 900;
+  animation: fade-in 0.4s both;
+}
+
+.sp-kicker {
+  margin: 0;
+  font-size: calc(5 * var(--sh, 1vh));
+  font-weight: 900;
+  color: var(--mix);
+  animation: fade-in 0.4s 0.7s both;
+}
+
+.sp-stamp {
+  display: inline-block;
+  margin: calc(1 * var(--sh, 1vh)) auto 0;
+  font-size: calc(19 * var(--sh, 1vh));
+  line-height: 1.1;
+  color: var(--gold);
+  -webkit-text-stroke: calc(0.5 * var(--sh, 1vh)) var(--mix);
+  paint-order: stroke;
+  text-shadow: calc(0.8 * var(--sh, 1vh)) calc(0.8 * var(--sh, 1vh)) 0 var(--pink);
+  animation: slam-in 0.5s 1.5s cubic-bezier(0.2, 1.4, 0.4, 1) both;
+}
+
+.sp-cap {
+  margin: calc(1 * var(--sh, 1vh)) 0 0;
+  font-size: calc(4 * var(--sh, 1vh));
+  font-weight: 900;
+  animation: fade-in 0.4s 2.3s both;
+}
+
+.sp-prize {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.5em;
+  margin-top: calc(1.5 * var(--sh, 1vh));
+  padding: 0.35em 1em;
+  border: 4px solid var(--mix);
+  border-radius: 99px;
+  background: var(--card);
+  color: var(--mix);
+  font-size: calc(4.4 * var(--sh, 1vh));
+  font-weight: 900;
+  box-shadow: 6px 6px 0 var(--pink);
+  animation: pop-in 0.45s 2.8s cubic-bezier(0.2, 1.4, 0.4, 1) both;
+}
+
+.sp-note {
+  margin: calc(2 * var(--sh, 1vh)) 0 0;
+  font-size: calc(2.8 * var(--sh, 1vh));
+  font-weight: 700;
+  animation: fade-in 0.4s 3.3s both;
+}
+
+/* a small ticket: a gold stub with a notch on each side */
+.sp-ticket-mini {
+  display: inline-block;
+  width: 1.5em;
+  height: 0.95em;
+  border: 3px solid var(--mix);
+  border-radius: 0.15em;
+  background: var(--gold);
+  -webkit-mask:
+    radial-gradient(circle at 0 50%, transparent 0.2em, #000 0.22em) left / 51% 100% no-repeat,
+    radial-gradient(circle at 100% 50%, transparent 0.2em, #000 0.22em) right / 51% 100% no-repeat;
+  mask:
+    radial-gradient(circle at 0 50%, transparent 0.2em, #000 0.22em) left / 51% 100% no-repeat,
+    radial-gradient(circle at 100% 50%, transparent 0.2em, #000 0.22em) right / 51% 100% no-repeat;
+}
+
+.sp-chip {
+  display: inline-block;
+  margin: calc(7 * var(--sh, 1vh)) 0 0;
+  padding: 0.2em 1em;
+  border: 4px solid var(--blue);
+  border-radius: 99px;
+  background: var(--card);
+  font-size: calc(3.4 * var(--sh, 1vh));
+  font-weight: 900;
+  animation: drop-in 0.4s both;
+}
+
+.sp-q {
+  max-width: calc(86 * var(--sw, 1vw));
+  max-height: calc(26 * var(--sh, 1vh));
+  margin: calc(2 * var(--sh, 1vh)) auto 0;
+  overflow: hidden;
+  font-size: calc(9 * var(--sh, 1vh));
+  line-height: 1.2;
+  animation: drop-in 0.5s 0.3s both;
+}
+
+.sp-answer {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 0.3em;
+  margin-top: calc(3 * var(--sh, 1vh));
+  padding: 0.1em 0.8em;
+  border-radius: calc(3 * var(--sh, 1vh));
+  background: var(--pink);
+  color: #fff;
+  font-size: calc(5 * var(--sh, 1vh));
+  font-weight: 900;
+  animation: pop-in 0.45s 1.3s cubic-bezier(0.2, 1.4, 0.4, 1) both;
+}
+
+.sp-answer b {
+  font-size: 2.2em;
+  color: #fff;
+}
+
+/* the big ticket: wobbles through the drumroll, then flips over to the winner */
+.sp-ticket {
+  position: absolute;
+  left: 50%;
+  top: 52%;
+  width: calc(70 * var(--sh, 1vh));
+  height: calc(38 * var(--sh, 1vh));
+  transform: translate(-50%, -50%);
+}
+
+.sp-ticket-face {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-content: center;
+  justify-items: center;
+  gap: calc(0.6 * var(--sh, 1vh));
+  padding: 0 calc(8 * var(--sh, 1vh));
+  border: 6px solid var(--mix);
+  border-radius: calc(3 * var(--sh, 1vh));
+  background: var(--gold);
+  color: var(--mix);
+  -webkit-mask:
+    radial-gradient(circle at 0 50%, transparent calc(4 * var(--sh, 1vh)), #000 calc(4 * var(--sh, 1vh) + 1px)) left / 51% 100% no-repeat,
+    radial-gradient(circle at 100% 50%, transparent calc(4 * var(--sh, 1vh)), #000 calc(4 * var(--sh, 1vh) + 1px)) right / 51% 100% no-repeat;
+  mask:
+    radial-gradient(circle at 0 50%, transparent calc(4 * var(--sh, 1vh)), #000 calc(4 * var(--sh, 1vh) + 1px)) left / 51% 100% no-repeat,
+    radial-gradient(circle at 100% 50%, transparent calc(4 * var(--sh, 1vh)), #000 calc(4 * var(--sh, 1vh) + 1px)) right / 51% 100% no-repeat;
+}
+
+.sp-ticket-face::before {
+  content: "";
+  position: absolute;
+  inset: calc(2 * var(--sh, 1vh)) calc(6 * var(--sh, 1vh));
+  border: 3px dashed var(--mix);
+  border-radius: calc(1.5 * var(--sh, 1vh));
+  opacity: 0.5;
+}
+
+.sp-ticket-back {
+  animation: sp-wobble 0.6s ease-in-out infinite;
+}
+
+@keyframes sp-wobble {
+  0%, 100% { transform: translate(-50%, -50%) rotate(-3deg); }
+  50% { transform: translate(-50%, -50%) rotate(3deg) scale(1.03); }
+}
+
+.sp-ticket-front {
+  animation: sp-flip 1s cubic-bezier(0.2, 1.2, 0.4, 1) both;
+}
+
+@keyframes sp-flip {
+  from { transform: translate(-50%, -50%) rotateY(180deg) scale(0.6); }
+}
+
+.sp-t-big {
+  max-width: 6em;
+  font-size: calc(8 * var(--sh, 1vh));
+  line-height: 1.1;
+  color: var(--mix);
+}
+
+.sp-t-head {
+  font-size: calc(4 * var(--sh, 1vh));
+  color: var(--mix);
+}
+
+.sp-t-no {
+  display: grid;
+  place-items: center;
+  width: calc(9 * var(--sh, 1vh));
+  height: calc(9 * var(--sh, 1vh));
+  border-radius: 50%;
+  background: var(--mix);
+  color: #fff;
+  font-size: calc(5 * var(--sh, 1vh));
+}
+
+.sp-t-name {
+  max-width: calc(52 * var(--sh, 1vh));
+  overflow: hidden;
+  white-space: nowrap;
+  font-size: calc(7.5 * var(--sh, 1vh));
+  line-height: 1.15;
+  color: var(--mix);
+}
+
+.sp-t-miss {
+  font-size: calc(3.4 * var(--sh, 1vh));
+  font-weight: 900;
+}
+
+.sp-win-prize {
+  position: absolute !important;
+  left: 0;
+  right: 0;
+  bottom: calc(5 * var(--sh, 1vh));
+  margin: 0;
+  font-size: calc(4.4 * var(--sh, 1vh));
+  font-weight: 900;
+  color: var(--mix);
+  animation: fade-in 0.4s 1s both;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .sp-rays,
+  .sp-ticket-back {
+    animation: none;
+  }
+}
+
+/* admin: the 特別賞 controls under the finale buttons */
+.special-admin {
+  flex-basis: 100%;
+  display: grid;
+  gap: 0.4rem;
+  justify-items: start;
+}
+
+.special-table .stepper-btn {
+  width: 2.2rem;
+  height: 2.2rem;
+  margin-right: 0.3rem;
+}
+
+.special-tied td {
+  background: #ffe1ef;
+}
+
+.special-badge {
+  color: #c2185b;
+  font-weight: 900;
+}
+
+.special-toggle {
+  justify-self: start;
+  font-size: 0.85rem;
+}

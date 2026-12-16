@@ -19,6 +19,9 @@ export type Question = {
   // 「/」で区切ると、どれか1つを含めば正解。この問題では left・right は空、target は 0
   answer?: string;
   practice?: boolean; // 練習問題: played like any other, but never added to the totals and not numbered
+  // 特別賞の問題: counts like any other, and its closest table also wins the 特別賞, announced after 1位.
+  // At most one question has it; the admin can move it to another question at any time.
+  special?: boolean;
 };
 
 export function isFree(q: { answer?: string }): boolean {
@@ -299,7 +302,16 @@ export type GameState = {
   // finale has named 1位. Missing (older saved state) counts as on.
   hideTotals?: boolean;
   version?: number; // 2: targets and answers are in each question's own units (before: 0–100)
+  // 特別賞, after the podium: 1 the title, 2 the question and its 正解, 3 the winner. Missing or 0: not started.
+  specialStep?: number;
+  // Added to a table's miss on the 特別賞 question (in its own units) for the 特別賞 only: the admin's way
+  // to break a tie, since the 特別賞 must go to one table.
+  specialAdjust?: Record<number, number>;
+  prize?: string; // 特別賞の賞品, shown on the projector
 };
+
+export const DEFAULT_PRIZE = "東京ディズニーランド ペアチケット";
+export const SPECIAL_STEPS = 3;
 
 export const STATE_VERSION = 2;
 
@@ -472,6 +484,34 @@ export function extremes(r: RoundResult): { best: Extreme; worst: Extreme } | nu
   return { best: pick(lo), worst: pick(hi) };
 }
 
+// ---- 特別賞 ----
+// The tables that answered the 特別賞 question, closest first, by their needle's miss in the question's
+// units (finer than points, which are rounded) plus the admin's tie-break adjustment.
+export type SpecialRow = { n: number; name: string; miss: number; adjust: number };
+
+export function specialQuestion(s: GameState): Question | null {
+  return s.questions.find((q) => q.special) ?? null;
+}
+
+export function specialRows(s: GameState): SpecialRow[] {
+  const q = specialQuestion(s);
+  const r = q && s.results[q.id];
+  if (!q || !r || isFree(q)) return [];
+  return Object.entries(r.answers)
+    .map(([k, v]) => {
+      const n = Number(k);
+      const adjust = s.specialAdjust?.[n] ?? 0;
+      return { n, name: nameOf(s, n), miss: round6(Math.abs(v - q.target) + adjust), adjust };
+    })
+    .sort((a, b) => a.miss - b.miss || a.n - b.n);
+}
+
+// The tables tied for the 特別賞, or null when one table is closest.
+export function specialTie(rows: SpecialRow[]): number[] | null {
+  if (rows.length < 2 || rows[0].miss !== rows[1].miss) return null;
+  return rows.filter((r) => r.miss === rows[0].miss).map((r) => r.n);
+}
+
 // A dial question where the closest table came within this many points gets a celebration.
 export const PITTARI = 1;
 
@@ -526,8 +566,11 @@ export type AdminMsg =
   | { t: "finale" } // the "全問終了" screen; phones wait for the results
   | { t: "finaleNext" } // the next podium place
   | { t: "groupNext" } // 途中経過: the next group up
+  | { t: "special"; id: string | null } // make this question the 特別賞 question (null: none)
+  | { t: "specialNext" } // 特別賞: the next step, after the podium
+  | { t: "specialAdjust"; n: number; delta: number } // tie-break: change a table's 特別賞 miss
   | { t: "addTime"; seconds: number }
-  | { t: "settings"; title?: string; tableCount?: number; hideTotals?: boolean }
+  | { t: "settings"; title?: string; tableCount?: number; hideTotals?: boolean; prize?: string }
   | { t: "rename"; n: number; name: string }
   | { t: "adjust"; n: number; delta: number }
   | { t: "setScore"; n: number; score: number }
@@ -646,7 +689,41 @@ export function applyAdmin(s: GameState, m: AdminMsg, now: number): string | und
     case "finale":
       s.phase = "finale";
       s.shown = 0;
+      s.specialStep = 0;
       return;
+    case "special": {
+      if (m.id === null) {
+        for (const q of s.questions) delete q.special;
+        s.specialStep = 0;
+        return;
+      }
+      const q = s.questions.find((x) => x.id === m.id);
+      if (!q) return "問題が見つかりません";
+      if (isFree(q)) return "特別賞はダイヤルで答える問題にしてください";
+      if (q.practice) return "練習問題は特別賞にできません";
+      for (const x of s.questions) delete x.special;
+      q.special = true;
+      return;
+    }
+    case "specialNext": {
+      if (s.phase !== "finale" || (s.shown ?? 0) < podium(s).length) return "1位を発表したあとに発表できます";
+      const rows = specialRows(s);
+      if (rows.length === 0) return "特別賞の問題がまだ出題されていません";
+      if ((s.specialStep ?? 0) >= SPECIAL_STEPS) return "特別賞は発表しました";
+      if ((s.specialStep ?? 0) === SPECIAL_STEPS - 1 && specialTie(rows)) return "特別賞が同点です。調整してから発表してください";
+      s.specialStep = (s.specialStep ?? 0) + 1;
+      return;
+    }
+    case "specialAdjust": {
+      if (!tableNumbers(s).includes(m.n)) return "そのテーブルはありません";
+      if (typeof m.delta !== "number" || !Number.isFinite(m.delta)) return "数字が読み取れませんでした";
+      const adjust = { ...(s.specialAdjust ?? {}) };
+      const v = round6((adjust[m.n] ?? 0) + m.delta);
+      if (v === 0) delete adjust[m.n];
+      else adjust[m.n] = v;
+      s.specialAdjust = adjust;
+      return;
+    }
     case "finaleNext": {
       if (s.phase !== "finale") return "最終結果発表の画面ではありません";
       const total = podium(s).length;
@@ -664,6 +741,7 @@ export function applyAdmin(s: GameState, m: AdminMsg, now: number): string | und
       if (m.title !== undefined) s.title = clean(m.title, 40) || s.title;
       if (m.tableCount !== undefined) s.tableCount = clampInt(m.tableCount, 1, MAX_TABLES);
       if (m.hideTotals !== undefined) s.hideTotals = !!m.hideTotals;
+      if (m.prize !== undefined) s.prize = clean(m.prize, 40);
       return;
     case "rename":
       setName(s, m.n, m.name);
@@ -707,6 +785,7 @@ export function applyAdmin(s: GameState, m: AdminMsg, now: number): string | und
       if (fresh.color === undefined) delete old.color;
       if (fresh.answer === undefined) delete old.answer;
       if (!fresh.practice) delete old.practice;
+      if (old.special && (isFree(old) || old.practice)) delete old.special;
       // A question that was already revealed is scored again against its new answer.
       const r = s.results[old.id];
       if (r) r.points = scoreRound(s, old, r.answers, r.texts);
@@ -749,6 +828,8 @@ export function applyAdmin(s: GameState, m: AdminMsg, now: number): string | und
         deadline: 0,
         answers: {},
         shown: 0,
+        specialStep: 0,
+        specialAdjust: {},
       } satisfies Partial<GameState>);
       return;
   }
@@ -978,6 +1059,14 @@ export type View = {
   groupsShown?: number;
   // the finale: places revealed so far (3位 first); the admin gets every place
   finale?: { total: number; shown: number; places: Place[] };
+  // 特別賞 on the projector, once the admin has started it after the podium
+  special?: {
+    step: number; // 1 title, 2 question, 3 winner
+    prompt: string;
+    target: string; // the 正解 as text: "15,960日"
+    prize: string;
+    winner?: { n: number; name: string; miss: string }; // step 3
+  };
   admin?: {
     questions: (Question & { done: boolean })[];
     tableCount: number;
@@ -985,6 +1074,10 @@ export type View = {
     hideTotals: boolean;
     tokens: Record<number, string>;
     results: Record<string, RoundResult>; // every revealed question, for looking back at who sent first
+    prize: string;
+    // the 特別賞 question's closest tables (all of them, closest first), whether the first ones are tied,
+    // and how far the announcement has gone
+    special: { qid: string; step: number; step1: number; rows: (SpecialRow & { missText: string })[]; tie: number[] | null } | null;
   };
 };
 
@@ -1112,6 +1205,19 @@ export function buildView(s: GameState, viewer: Viewer, online: Set<number>, now
     const places = podium(s);
     const shown = Math.min(s.shown ?? 0, places.length);
     view.finale = { total: places.length, shown, places: viewer.role === "admin" ? places : places.slice(0, shown) };
+    const sq = specialQuestion(s);
+    const step = Math.min(s.specialStep ?? 0, SPECIAL_STEPS);
+    const rows = specialRows(s);
+    if (sq && step > 0 && rows.length > 0) {
+      const sc = scaleOf(sq);
+      view.special = {
+        step,
+        prompt: sq.prompt,
+        target: formatValue(sq.target, sc.unit),
+        prize: s.prize ?? DEFAULT_PRIZE,
+      };
+      if (step >= 3) view.special.winner = { n: rows[0].n, name: rows[0].name, miss: formatStep(rows[0].miss, sc.unit) };
+    }
   }
   if (viewer.role === "table") {
     const n = viewer.n;
@@ -1141,7 +1247,17 @@ export function buildView(s: GameState, viewer: Viewer, online: Set<number>, now
       hideTotals: s.hideTotals !== false,
       tokens: viewer.tokens,
       results: s.results,
+      prize: s.prize ?? DEFAULT_PRIZE,
+      special: adminSpecial(s),
     };
   }
   return view;
+}
+
+function adminSpecial(s: GameState): NonNullable<View["admin"]>["special"] {
+  const q = specialQuestion(s);
+  if (!q) return null;
+  const unit = scaleOf(q).unit;
+  const rows = specialRows(s).map((r) => ({ ...r, missText: formatStep(r.miss, unit) }));
+  return { qid: q.id, step: Math.min(s.specialStep ?? 0, SPECIAL_STEPS), step1: scaleOf(q).step, rows, tie: specialTie(rows) };
 }
