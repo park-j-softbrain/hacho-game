@@ -141,6 +141,44 @@
     for (let i = 0; i < steps; i++) inst(from + 12 * Math.floor(i / 5) + sc[i % 5], t + i * dt, vol);
   };
 
+  const snare = (t, v = 0.3) => {
+    noise({ t, dur: 0.13, vol: v, f: 1900, q: 0.6 });
+    tone({ f: 200, f2: 150, t, dur: 0.07, vol: v * 0.5, type: "triangle" });
+  };
+  const kick = (t, v = 0.8) => tone({ f: 130, f2: 45, t, dur: 0.32, glide: 0.12, vol: v });
+  // n snare strokes dt apart, swelling to `peak` over `swell` seconds; hands alternate
+  const roll = (dt, n, peak, swell) => {
+    for (let i = 0; i < n; i++) {
+      const v = peak * (0.25 + 0.75 * Math.min(1, (i * dt) / swell)) * (i % 2 ? 0.86 : 1) * (0.92 + rnd() * 0.16);
+      snare(i * dt, v);
+    }
+  };
+  // a held chord of saws for a looping sound: each pitch is nudged to a whole number of cycles per `loop`
+  // seconds, so it joins itself without a click where the loop goes round; the filter opens from lp to lp2
+  // over `open` seconds (keep that before the loop starts)
+  const drone = (t, dur, vol, notes, lp, lp2, loop, open = 0.01) => {
+    for (const m of notes)
+      for (const d of [1, 1.005]) {
+        const f = Math.round(N(m) * d * loop) / loop;
+        const at0 = T0 + t;
+        const osc = ctx.createOscillator();
+        const flt = ctx.createBiquadFilter();
+        const g = ctx.createGain();
+        osc.type = "sawtooth";
+        osc.frequency.value = f;
+        flt.type = "lowpass";
+        flt.frequency.setValueAtTime(lp, at0);
+        flt.frequency.linearRampToValueAtTime(lp2, at0 + open);
+        g.gain.setValueAtTime(0, at0);
+        g.gain.linearRampToValueAtTime(vol, at0 + Math.min(2.5, open));
+        osc.connect(flt);
+        flt.connect(g);
+        g.connect(dest);
+        osc.start(at0);
+        osc.stop(at0 + dur + 0.05);
+      }
+  };
+
   // name → [length in seconds, what to play]
   const SOUNDS = {
     // 特別賞 1, on the timeline of Finale.tsx's CUES.title: a harp glissando under the shooting star, a
@@ -172,13 +210,15 @@
         glitter(0.1, 10, 1, 0.04);
       });
     }],
-    // 特別賞 3: a swelling timpani roll and a celesta climbing for 3.8 s while stardust gathers; sp_win
-    // starts as it ends
-    sp_drum: [3.9, () => {
-      for (let i = 0; i < 46; i++) tone({ f: i % 2 ? 98 : 92, f2: 70, t: i * 0.082, dur: 0.2, glide: 0.15, vol: 0.05 + (0.18 * i) / 46 });
+    // 特別賞 3: a swelling timpani roll and a celesta climbing for 3.9 s while stardust gathers, then a
+    // steady roll with a shimmer on top that loops (SFX_LOOPS) until the admin stops it; sp_win follows
+    sp_roll: [8.856, () => {
+      const dt = 0.082;
+      for (let i = 0; i < 108; i++) tone({ f: i % 2 ? 98 : 92, f2: 70, t: i * dt, dur: 0.2, glide: 0.15, vol: 0.05 + 0.18 * Math.min(1, i / 46) });
       const sc = [72, 74, 76, 79, 81, 84, 86, 88, 91, 93, 96];
-      for (let i = 0; i < 44; i++) celesta(sc[Math.floor(i / 4)] + (i % 2 ? 7 : 0), i * 0.085, 0.04 + (0.05 * i) / 44, 0.4);
-      pad(0, 3.8, 0.008, [60, 67, 72, 76], 1200);
+      for (let i = 0; i < 46; i++) celesta(sc[Math.min(10, Math.floor(i / 4))] + (i % 2 ? 7 : 0), i * 0.085, 0.04 + (0.05 * i) / 44, 0.4);
+      for (let i = 48; i < 108; i++) celesta([91, 93, 96, 98][i % 4], i * dt, 0.07, 0.4);
+      drone(0, 8.856, 0.008, [60, 67, 72, 76], 1200, 1200, 4.92, 2);
     }],
     // 特別賞, the winner: the orb bursts (timpani, cymbal, brass), two pickups (0.36 / 0.6 s), then the big
     // chord, bells and a celesta run as the name comes up at 0.86 s
@@ -199,6 +239,71 @@
       });
     }],
     // あそびかた 1 appears: a rising marimba run
+    // 表彰式 (the spotlight): the room's lights going down / coming back up between places
+    podium_down: [1.6, () => noise({ dur: 1.4, vol: 0.06, ft: "lowpass", f: 3000, f2: 300, a: 0.3 })],
+    podium_up: [1.6, () => noise({ dur: 1.4, vol: 0.05, ft: "lowpass", f: 400, f2: 3000, a: 0.6 })],
+    // 3位 and 2位's snare roll: two hands, the second a little softer, each stroke a little different; it
+    // swells over 2.5 s, then 4–10 s loops (SFX_LOOPS) until the admin stops it
+    podium_roll: [10, () => roll(0.05, 200, 0.28, 2.5)],
+    // 1位's: closer strokes, louder, a low chord opening up under it and a timpani thump every 2.25 s;
+    // 4.5–13.5 s loops
+    podium_roll1: [13.5, () => {
+      roll(0.045, 300, 0.36, 4);
+      for (let i = 0; i < 300; i += 50) timp(i * 0.045, 0.18 + 0.2 * Math.min(1, i / 100));
+      drone(0, 13.5, 0.02, [48, 55, 60, 67], 400, 2600, 9, 4.5);
+    }],
+    // the roll stopped on 3位: the light lands (a hit and a chord), the name comes up at 0.55 s to a celesta
+    podium_hit3: [4, () => {
+      snare(0, 0.4);
+      timp(0, 0.75);
+      brass(0, 1.6, 0.042, [60, 64, 67]);
+      cym(0, 0.2, 2.6);
+      glitter(0.15, 16, 2.4);
+      [72, 76, 79, 84].forEach((m, i) => celesta(m, 0.55 + i * 0.12, 0.09, 1.6));
+    }],
+    // 2位: 「タ・ターン」 — the two lights land on the first stroke, the second (0.5 s) names the table
+    podium_hit2: [5, () => {
+      snare(0, 0.42);
+      brass(0, 0.3, 0.042, [67, 71, 74]);
+      at(0.5, () => {
+        brass(0, 2.4, 0.046, [72, 76, 79]);
+        timp(0, 0.85);
+        cym(0, 0.26, 3);
+        glitter(0.15, 24, 2.6);
+        [84, 88, 91].forEach((m, i) => bell(m, 0.3 + i * 0.16, 0.08, 2));
+      });
+    }],
+    // 1位: the roll stops dead into the dark, two heartbeats (0.8 / 1.5 s), a triplet as the lights come
+    // back (2.3 s), the chord and applause with the name (3.0 s), the crown (3.7 s), and the fanfare's
+    // last notes (4.1 / 4.6 / 5.1 s)
+    podium_hit1: [12.5, () => {
+      snare(0, 0.45);
+      cym(0, 0.12, 0.4);
+      kick(0.8, 0.7);
+      kick(1.5, 0.78);
+      at(2.3, () => {
+        [0, 0.2, 0.4].forEach((d) => brass(d, 0.16, 0.045, [67, 74]));
+        timp(0, 0.6);
+      });
+      at(3.0, () => {
+        brass(0, 0.9, 0.05, [72, 76, 79, 84]);
+        timp(0, 0.9);
+        cym(0, 0.3, 3);
+        applause(0.3, 9);
+      });
+      bell(84, 3.7, 0.2, 1.8);
+      brass(4.1, 0.4, 0.045, [71, 74, 79]);
+      brass(4.6, 0.4, 0.045, [72, 76, 79]);
+      at(5.1, () => {
+        brass(0, 4, 0.05, [76, 79, 84, 88]);
+        timp(0, 0.9);
+        cym(0, 0.3, 4);
+        gliss(0, 72, 15, 0.06, celesta, 0.1);
+        [84, 88, 91, 96].forEach((m, i) => bell(m, 0.2 + i * 0.16, 0.09, 2.8));
+        glitter(0.2, 40, 4.5);
+        pad(0.3, 5, 0.01, [60, 64, 67, 72], 2400);
+      });
+    }],
     howto_start: [1, () => {
       [72, 76, 79].forEach((m, i) => marimba(m, i * 0.11));
       marimba(84, 0.33, 0.36);
@@ -285,6 +390,8 @@
   }
 
   window.SFX_NAMES = Object.keys(SOUNDS);
+  // the looping sounds' loop points, in seconds; src/sound.ts keeps the same numbers
+  window.SFX_LOOPS = { podium_roll: [4, 10], podium_roll1: [4.5, 13.5], sp_roll: [3.936, 8.856] };
   window.renderSfx = async (name) => {
     const [len, play] = SOUNDS[name];
     ctx = new OfflineAudioContext(1, Math.ceil(RATE * len), RATE);
@@ -292,7 +399,7 @@
     T0 = 0;
     dest = ctx.destination;
     // the 特別賞 sounds stack many voices: a compressor keeps their peaks in
-    if (name.startsWith("sp_")) {
+    if (name.startsWith("sp_") || name.startsWith("podium_")) {
       const comp = ctx.createDynamicsCompressor();
       comp.threshold.value = -10;
       comp.ratio.value = 8;

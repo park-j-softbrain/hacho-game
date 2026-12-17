@@ -363,16 +363,23 @@ function Controls({ view, send }: { view: View; send: Send }) {
 
 // The finale: 最終結果発表 (3位), then 2位を発表, then 1位を発表. Ties share a
 // place; fix them first with ±1 in スコア if you want one table per place.
+// Each press starts that place's drumroll on the projector; the button then becomes
+// ドラムロールを止める, and the place is named when it is pressed.
 function FinaleButtons({ view, send }: { view: View; send: Send }) {
   const f = view.finale!;
   const next = f.places[f.shown];
   const ties = f.places.filter((p) => p.tables.length > 1);
   const missing = f.places.length > 0 ? [3, 2].filter((r) => !f.places.some((p) => p.rank === r)) : [];
+  const podiumDrum = f.drumming && !(view.admin!.special?.step ?? 0);
   return (
     <>
-      {next ? (
+      {podiumDrum ? (
+        <button class="primary drum-stop" onClick={() => send({ t: "drumStop" })}>
+          ドラムロールを止める（{f.places[f.shown - 1].rank}位を発表）
+        </button>
+      ) : next ? (
         <button class="primary" onClick={() => send({ t: "finaleNext" })}>
-          {f.shown === 0 ? `最終結果発表（${next.rank}位）` : `${next.rank}位を発表`}
+          {f.shown === 0 ? `最終結果発表（${next.rank}位のドラムロールを始める）` : `${next.rank}位のドラムロールを始める`}
         </button>
       ) : (
         <button class="primary" onClick={() => send({ t: "scores" })}>
@@ -389,7 +396,7 @@ function FinaleButtons({ view, send }: { view: View; send: Send }) {
       {f.shown === 0 && missing.length > 0 && (
         <span class="muted">同点のため、{missing.join("・")}位はいません</span>
       )}
-      <SpecialControls view={view} send={send} podiumDone={!next} />
+      <SpecialControls view={view} send={send} podiumDone={!next && !podiumDrum} />
     </>
   );
 }
@@ -397,7 +404,7 @@ function FinaleButtons({ view, send }: { view: View; send: Send }) {
 // 特別賞, after the podium: 特別賞を発表 (the title), 問題と正解, then the winner. The winner can only be
 // one table, so a tie is flagged here and the tied tables get ± buttons that move their miss for the
 // 特別賞 only (the totals stay as they are).
-const SPECIAL_BUTTONS = ["特別賞を発表", "特別賞：問題と正解を表示", "特別賞：受賞チームを発表"];
+const SPECIAL_BUTTONS = ["特別賞を発表", "特別賞：問題と正解を表示", "特別賞：ドラムロールを始める"];
 
 function SpecialControls({ view, send, podiumDone }: { view: View; send: Send; podiumDone: boolean }) {
   const sp = view.admin!.special;
@@ -414,6 +421,11 @@ function SpecialControls({ view, send, podiumDone }: { view: View; send: Send; p
   const shownRows = sp.rows.filter((r, i) => i < 3 || tied.has(r.n));
   return (
     <div class="special-admin">
+      {sp.step === SPECIAL_BUTTONS.length && view.finale!.drumming && (
+        <button class="primary drum-stop" onClick={() => send({ t: "drumStop" })}>
+          特別賞：ドラムロールを止める（受賞チームを発表）
+        </button>
+      )}
       {podiumDone && sp.step < SPECIAL_BUTTONS.length && (
         <button
           class="primary"
@@ -423,7 +435,7 @@ function SpecialControls({ view, send, podiumDone }: { view: View; send: Send; p
           {SPECIAL_BUTTONS[sp.step]}
         </button>
       )}
-      {sp.step >= SPECIAL_BUTTONS.length && <span class="muted">特別賞：{top.name} を発表しました</span>}
+      {sp.step >= SPECIAL_BUTTONS.length && !view.finale!.drumming && <span class="muted">特別賞：{top.name} を発表しました</span>}
       {sp.tie ? (
         <p class="finale-tie">
           ⚠ 特別賞が同点です（{sp.tie.map((n) => `テーブル${n}`).join("・")}、ズレ {top.missText}）。特別賞は1チームだけなので、± で1チームのズレを動かしてください（合計の点数は変わりません）

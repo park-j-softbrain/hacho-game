@@ -305,10 +305,21 @@ export type GameState = {
   // to break a tie, since the 特別賞 must go to one table.
   specialAdjust?: Record<number, number>;
   prize?: string; // 特別賞の賞品, shown on the projector
+  // When the drumroll for the podium place now out (or the 特別賞 winner, at specialStep 3) began; missing
+  // when no drumroll is going. The roll runs until the admin stops it, and only then is the place named.
+  drum?: number;
 };
 
 export const DEFAULT_PRIZE = "東京ディズニーランド ペアチケット";
 export const SPECIAL_STEPS = 3;
+// A drumroll can't be stopped sooner than this after it was started, so a double click on the admin's
+// button doesn't start and stop it at once. The projector's lights take about 3.5 s to go down first.
+export const DRUM_MIN_MS = 4000;
+
+// Podium places whose tables are named: the one being drummed in doesn't count yet.
+export function placesNamed(s: GameState): number {
+  return (s.shown ?? 0) - (s.drum != null && !(s.specialStep ?? 0) ? 1 : 0);
+}
 
 export const STATE_VERSION = 2;
 
@@ -500,7 +511,7 @@ export function totalsHidden(s: GameState): boolean {
   if (s.hideTotals === false) return false;
   const final = allPlayed(s);
   const places = podium(s).length;
-  return !(final && places > 0 && (s.shown ?? 0) >= places);
+  return !(final && places > 0 && placesNamed(s) >= places);
 }
 
 // This question's closest and farthest tables among those that answered (ties share).
@@ -594,6 +605,7 @@ export type AdminMsg =
   | { t: "special"; id: string | null } // make this question the 特別賞 question (null: none)
   | { t: "specialNext" } // 特別賞: the next step, after the podium
   | { t: "specialAdjust"; n: number; delta: number } // tie-break: change a table's 特別賞 miss
+  | { t: "drumStop" } // stop the drumroll and name the place (or the 特別賞 winner)
   | { t: "addTime"; seconds: number }
   | { t: "settings"; title?: string; tableCount?: number; hideTotals?: boolean; prize?: string }
   | { t: "rename"; n: number; name: string }
@@ -710,6 +722,7 @@ export function applyAdmin(s: GameState, m: AdminMsg, now: number): string | und
       s.phase = "finale";
       s.shown = 0;
       s.specialStep = 0;
+      delete s.drum;
       return;
     case "special": {
       if (m.id === null) {
@@ -726,12 +739,20 @@ export function applyAdmin(s: GameState, m: AdminMsg, now: number): string | und
       return;
     }
     case "specialNext": {
-      if (s.phase !== "finale" || (s.shown ?? 0) < podium(s).length) return "1位を発表したあとに発表できます";
+      if (s.drum != null) return "ドラムロール中です。先に「ドラムロールを止める」を押してください";
+      if (s.phase !== "finale" || placesNamed(s) < podium(s).length) return "1位を発表したあとに発表できます";
       const rows = specialRows(s);
       if (rows.length === 0) return "特別賞の問題がまだ出題されていません";
       if ((s.specialStep ?? 0) >= SPECIAL_STEPS) return "特別賞は発表しました";
       if ((s.specialStep ?? 0) === SPECIAL_STEPS - 1 && specialTie(rows)) return "特別賞が同点です。調整してから発表してください";
       s.specialStep = (s.specialStep ?? 0) + 1;
+      if (s.specialStep === SPECIAL_STEPS) s.drum = now;
+      return;
+    }
+    case "drumStop": {
+      if (s.phase !== "finale" || s.drum == null) return "ドラムロールは鳴っていません";
+      if (now - s.drum < DRUM_MIN_MS) return "ドラムロールが始まったばかりです。もう少し待ってから止めてください";
+      delete s.drum;
       return;
     }
     case "specialAdjust": {
@@ -747,8 +768,10 @@ export function applyAdmin(s: GameState, m: AdminMsg, now: number): string | und
     case "finaleNext": {
       if (s.phase !== "finale") return "最終結果発表の画面ではありません";
       const total = podium(s).length;
+      if (s.drum != null) return "ドラムロール中です。先に「ドラムロールを止める」を押してください";
       if ((s.shown ?? 0) >= total) return "すべての順位を発表しました";
       s.shown = (s.shown ?? 0) + 1;
+      s.drum = now;
       return;
     }
     case "addTime":
@@ -1077,14 +1100,18 @@ export type View = {
   // left: main questions still to play, per: the most points one of them can make up
   spread?: Spread & { left: number; per: number };
   // the finale: places revealed so far (3位 first); the admin gets every place
-  finale?: { total: number; shown: number; places: Place[] };
+  // drumming: a drumroll is going (for the last place out, or for the 特別賞 winner); until it stops, the
+  // last place's tables are left out for everyone but the admin
+  // ranks: the places there are (3位 is missing when two tables share 2位), for the empty steps
+  finale?: { total: number; shown: number; places: Place[]; drumming: boolean; ranks: number[] };
   // 特別賞 on the projector, once the admin has started it after the podium
   special?: {
     step: number; // 1 title, 2 question, 3 winner
     prompt: string;
     target: string; // the 正解 as text: "15,960日"
     prize: string;
-    winner?: { n: number; name: string; miss: string }; // step 3
+    winner?: { n: number; name: string; miss: string }; // step 3, once its drumroll has stopped
+    drumming: boolean; // step 3, while the drumroll runs
   };
   admin?: {
     questions: (Question & { done: boolean })[];
@@ -1231,7 +1258,9 @@ export function buildView(s: GameState, viewer: Viewer, online: Set<number>, now
   if (s.phase === "finale") {
     const places = podium(s);
     const shown = Math.min(s.shown ?? 0, places.length);
-    view.finale = { total: places.length, shown, places: viewer.role === "admin" ? places : places.slice(0, shown) };
+    const named = Math.min(placesNamed(s), places.length);
+    const out = places.slice(0, shown).map((p, i) => (i < named ? p : { rank: p.rank, tables: p.tables.map(() => ({ n: 0, name: "", score: 0 })) }));
+    view.finale = { total: places.length, shown, places: viewer.role === "admin" ? places : out, drumming: s.drum != null, ranks: places.map((p) => p.rank) };
     const sq = specialQuestion(s);
     const step = Math.min(s.specialStep ?? 0, SPECIAL_STEPS);
     const rows = specialRows(s);
@@ -1242,8 +1271,9 @@ export function buildView(s: GameState, viewer: Viewer, online: Set<number>, now
         prompt: sq.prompt,
         target: formatValue(sq.target, sc.unit),
         prize: s.prize ?? DEFAULT_PRIZE,
+        drumming: step >= 3 && s.drum != null,
       };
-      if (step >= 3) view.special.winner = { n: rows[0].n, name: rows[0].name, miss: formatStep(rows[0].miss, sc.unit) };
+      if (step >= 3 && s.drum == null) view.special.winner = { n: rows[0].n, name: rows[0].name, miss: formatStep(rows[0].miss, sc.unit) };
     }
   }
   if (viewer.role === "table") {

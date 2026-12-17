@@ -24,7 +24,14 @@ const LEVEL = {
   gap_show: ["lufs", -17],
   sp_title: ["lufs", -18],
   sp_question: ["lufs", -18],
-  sp_drum: ["lufs", -18],
+  sp_roll: ["lufs", -19],
+  podium_down: ["lufs", -26],
+  podium_up: ["lufs", -26],
+  podium_roll: ["lufs", -21],
+  podium_roll1: ["lufs", -19],
+  podium_hit3: ["lufs", -17],
+  podium_hit2: ["lufs", -16],
+  podium_hit1: ["lufs", -15],
   sp_win: ["lufs", -16],
 };
 

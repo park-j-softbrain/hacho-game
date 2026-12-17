@@ -16,7 +16,6 @@ export type Sfx =
   | "time_up"
   | "submit"
   | "join"
-  | "drumroll"
   | "needle_sweep"
   | "correct"
   | "miss" // nobody came close: a slide whistle, a joke for the room rather than a failure
@@ -29,12 +28,17 @@ export type Sfx =
   | "gap_show" // 途中経過: the axis, a patter as the dots land, a timpani roll into the top band at 3.3 s
   | "sp_title" // 特別賞 1: a harp glissando and a celesta note per letter of 特別賞
   | "sp_question" // 特別賞 2: the question card, then bells on the 正解
-  | "sp_drum" // 特別賞 3: a timpani roll and rising celesta while stardust gathers (3.8 s)
+  | "sp_roll" // 特別賞 3: a timpani roll and rising celesta while stardust gathers; loops until stopped
   | "sp_win" // 特別賞: the orb bursts into the winner with brass, bells and a celesta run
   | "hp_down"
   | "hp_low"
-  | "fanfare"
-  | "fanfare_first"; // 1位: the fanfare twice, higher, longer and louder
+  | "podium_down" // 表彰式: the lights going down
+  | "podium_up" // 表彰式: the lights coming back up between places
+  | "podium_roll" // 3位・2位's snare roll; loops until stopped
+  | "podium_roll1" // 1位's, with a low chord and timpani; loops until stopped
+  | "podium_hit3" // the roll stopped: 3位's light lands
+  | "podium_hit2" // 2位's 「タ・ターン」
+  | "podium_hit1"; // 1位: the dark, two heartbeats, then the fanfare
 
 // Everything the projector plays (the phone only plays "submit"; the projector plays it too, on
 // あそびかた's slide 2). The admin
@@ -43,8 +47,8 @@ export const SCREEN_SOUNDS: readonly Sfx[] = [
   "question_start", "tick", "time_up", "join", "needle_sweep", "submit",
   "correct", "miss", "hp_down", "hp_low",
   "howto_start", "slide", "howto_points", "kickoff", "pittari_a", "pittari_b", "gap_show",
-  "sp_title", "sp_question", "sp_drum", "sp_win",
-  "drumroll", "fanfare", "fanfare_first",
+  "sp_title", "sp_question", "sp_roll", "sp_win",
+  "podium_down", "podium_up", "podium_roll", "podium_roll1", "podium_hit3", "podium_hit2", "podium_hit1",
 ];
 
 const VOLUME: Partial<Record<Sfx, number>> = { tick: 0.5, join: 0.6, hp_low: 0.7 };
@@ -91,7 +95,7 @@ export function unlockSound(preload: readonly Sfx[]) {
 
 const running = () => !!ctx && ctx.state === "running";
 
-// rate > 1 plays higher and faster (2位 uses the 3位 fanfare at 1.12).
+// rate > 1 plays higher and faster.
 // Mute is decided here, by the page the sound belongs to.
 export function play(name: Sfx, rate = 1) {
   if (muted) return;
@@ -112,6 +116,69 @@ function playHere(name: Sfx, rate: number) {
     src.connect(gain).connect(c.destination);
     src.start();
   });
+}
+
+// The drumrolls run until the admin stops them: their files loop over these seconds (the same numbers
+// as SFX_LOOPS in scripts/sfx/synth.js). One loop plays at a time.
+const LOOPS: Partial<Record<Sfx, [number, number]>> = { podium_roll: [4, 10], podium_roll1: [4.5, 13.5], sp_roll: [3.936, 8.856] };
+let looping: { name: Sfx; stop: () => void } | null = null;
+let loopRelay = ""; // the admin window playing the loop for us, if any
+
+export function startLoop(name: Sfx) {
+  stopLoop();
+  if (muted) return;
+  if (running()) loopHere(name);
+  else {
+    const ch = relayTo();
+    if (!ch) return;
+    loopRelay = relayTo.id;
+    ch.postMessage({ t: "loop", to: loopRelay, name } satisfies Msg);
+  }
+}
+
+// fade: seconds to fade out over (a stop into the next sound wants it short)
+export function stopLoop(fade = 0.04) {
+  stopLoopHere(fade);
+  if (loopRelay) {
+    screenChannel?.postMessage({ t: "loopStop", to: loopRelay, fade } satisfies Msg);
+    loopRelay = "";
+  }
+}
+let stopFade = 0.04;
+
+function loopHere(name: Sfx) {
+  stopLoopHere(0.04);
+  const c = ctx!;
+  let src: AudioBufferSourceNode | null = null;
+  const gain = c.createGain();
+  gain.connect(c.destination);
+  const me = {
+    name,
+    stop: () => {
+      const t = c.currentTime;
+      gain.gain.setValueAtTime(gain.gain.value, t);
+      gain.gain.linearRampToValueAtTime(0, t + stopFade);
+      src?.stop(t + stopFade + 0.02);
+      src = null;
+    },
+  };
+  looping = me;
+  load(name).then((buf) => {
+    if (!buf || looping !== me) return; // stopped before it loaded
+    const [a, b] = LOOPS[name] ?? [0, buf.duration];
+    src = c.createBufferSource();
+    src.buffer = buf;
+    src.loop = true;
+    src.loopStart = a;
+    src.loopEnd = Math.min(b, buf.duration);
+    src.connect(gain);
+    src.start();
+  });
+}
+function stopLoopHere(fade = 0.04) {
+  stopFade = fade;
+  looping?.stop();
+  looping = null;
 }
 
 // The phone's needle click: a short beep, made here instead of loaded, and a
@@ -177,7 +244,9 @@ export function useSound(preload: readonly Sfx[]) {
 type Msg =
   | { t: "hello" } // projector → admin: say whether you can play
   | { t: "ready"; id: string; on: boolean } // admin → projector
-  | { t: "play"; to: string; name: Sfx; rate: number }; // projector → one admin
+  | { t: "play"; to: string; name: Sfx; rate: number } // projector → one admin
+  | { t: "loop"; to: string; name: Sfx } // projector → one admin: start a drumroll loop
+  | { t: "loopStop"; to: string; fade: number }; // projector → that admin: stop it
 
 const CHANNEL = "hacho-sound";
 const openChannel = () =>
@@ -238,6 +307,8 @@ export function useSoundRelay(preload: readonly Sfx[]) {
       const m = e.data;
       if (m.t === "hello") say(true);
       else if (m.t === "play" && m.to === id) playHere(m.name, m.rate);
+      else if (m.t === "loop" && m.to === id && running()) loopHere(m.name);
+      else if (m.t === "loopStop" && m.to === id) stopLoopHere(m.fade);
     };
     const changed = () => say();
     listeners.add(changed);

@@ -3279,23 +3279,6 @@ button.round-fill {
   transform: none;
 }
 
-.podium-spot {
-  position: absolute;
-  bottom: 0;
-  left: 50%;
-  width: calc(40 * var(--sw, 1vw));
-  height: calc(92 * var(--sh, 1vh));
-  transform: translateX(-50%);
-  background: linear-gradient(to top, #ffc21a55, #ffc21a00 80%);
-  clip-path: polygon(38% 0, 62% 0, 100% 100%, 0 100%);
-  opacity: 0;
-  transition: opacity 1s 0.4s;
-}
-
-.podium-step.on .podium-spot {
-  opacity: 1;
-}
-
 .podium-teams {
   position: relative;
   max-width: 100%;
@@ -3315,13 +3298,13 @@ button.round-fill {
   text-align: center;
   opacity: 0;
   transform: translateY(calc(4 * var(--sh, 1vh))) scale(0.7);
-  transition: opacity 0.5s, transform 0.6s cubic-bezier(0.3, 1.6, 0.5, 1);
 }
 
-.podium-step.on .podium-team {
+/* named when the drumroll stops: slow, so the room has time to take it in */
+.podium-step.named .podium-team {
   opacity: 1;
   transform: none;
-  transition-delay: 0.7s;
+  transition: opacity 0.7s, transform 1.2s cubic-bezier(0.25, 1.35, 0.45, 1);
 }
 
 .podium-no {
@@ -3376,11 +3359,11 @@ button.round-fill {
   width: calc(11 * var(--sh, 1vh));
   transform: translateX(-50%) translateY(calc(-5 * var(--sh, 1vh))) rotate(-8deg);
   opacity: 0;
-  transition: opacity 0.4s 1.3s, transform 0.7s cubic-bezier(0.3, 1.7, 0.5, 1) 1.3s;
+  transition: opacity 0.4s 0.7s, transform 0.9s cubic-bezier(0.3, 1.5, 0.5, 1) 0.7s;
   filter: drop-shadow(0 0 calc(1.5 * var(--sh, 1vh)) #ffc21a);
 }
 
-.podium-step.on .podium-crown {
+.podium-step.named .podium-crown {
   opacity: 1;
   transform: translateX(-50%) rotate(-8deg);
   animation: podium-bob 2.4s ease-in-out 2s infinite;
@@ -3420,36 +3403,83 @@ button.round-fill {
   to { rotate: 360deg; }
 }
 
-.confetti {
-  position: absolute;
-  inset: 0;
-  z-index: 4;
-  pointer-events: none;
-  overflow: hidden;
-}
-
-.confetti i {
-  position: absolute;
-  top: calc(-4 * var(--sh, 1vh));
-  width: calc(1.5 * var(--sh, 1vh));
-  height: calc(2.4 * var(--sh, 1vh));
-  border-radius: 3px;
-  animation: confetti-fall linear forwards;
-}
-
-@keyframes confetti-fall {
-  to { transform: translateY(calc(110 * var(--sh, 1vh))) rotate(720deg); }
-}
-
 @media (prefers-reduced-motion: reduce) {
-  .podium-step.on .podium-crown,
+  .podium-step.named .podium-crown,
   .finale-title.drumming,
   .finale-rays {
     animation: none;
   }
+}
 
-  .confetti {
-    display: none;
+/* ---- projector: the 表彰式's spotlights (Finale.tsx, Spotlight.ts) ---- */
+.spot-dark {
+  position: absolute;
+  inset: 0;
+  z-index: 4;
+  background: #0c0a22;
+  pointer-events: none;
+  transition-property: opacity;
+}
+
+.spot-beam {
+  position: absolute;
+  top: calc(-3 * var(--sh, 1vh));
+  z-index: 5;
+  width: calc(26 * var(--sw, 1vw));
+  height: calc(135 * var(--sh, 1vh));
+  transform-origin: 50% 0;
+  clip-path: polygon(47% 0, 53% 0, 100% 100%, 0 100%);
+  background: linear-gradient(to bottom, var(--bc, #fffbe0), transparent 92%);
+  mix-blend-mode: screen;
+  filter: blur(3px);
+  opacity: 0;
+  transition: opacity 0.9s;
+  pointer-events: none;
+}
+
+/* the lit step sits above the dark and the beams, so its name reads in the light */
+.podium-step.lit { z-index: 6; }
+/* the header above the finale goes down with the room */
+.screen-head { transition: filter 1.2s; }
+.screen:has(.finale-spot.lights-down) .screen-head { filter: brightness(0.25); }
+.finale-spot .finale-title { z-index: 7; transition: color 0.4s; }
+.finale-spot.lights-down .finale-title { color: #fff; text-shadow: 0 0 0.3em #fff8; }
+.finale-spot.lights-down .podium-step.lit .podium-name { color: #fff; text-shadow: 0 0 0.3em #ffe9; }
+.finale-spot.lights-down .podium-step.lit .podium-pts { color: #ffe7a0; }
+.podium-step.lit .podium-block { box-shadow: 0 0 calc(6 * var(--sh, 1vh)) #fff6; filter: brightness(1.12); }
+
+.spot-fx {
+  position: absolute;
+  inset: 0;
+  z-index: 8;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+}
+
+.spot-flash {
+  position: absolute;
+  inset: 0;
+  z-index: 9;
+  background: #fff;
+  pointer-events: none;
+  animation: spot-flash 0.8s ease-out forwards;
+}
+
+@keyframes spot-flash {
+  to { opacity: 0; }
+}
+
+/* a heartbeat in the dark before 1位 (two classes, so each beat starts the shake again) */
+.finale-spot.jolt0 { animation: spot-jolt0 0.18s; }
+.finale-spot.jolt1 { animation: spot-jolt1 0.18s; }
+@keyframes spot-jolt0 { 30% { transform: translate(0.4%, -0.5%); } 70% { transform: translate(-0.4%, 0.4%); } }
+@keyframes spot-jolt1 { 30% { transform: translate(0.4%, -0.5%); } 70% { transform: translate(-0.4%, 0.4%); } }
+
+@media (prefers-reduced-motion: reduce) {
+  .finale-spot.jolt0,
+  .finale-spot.jolt1 {
+    animation: none;
   }
 }
 

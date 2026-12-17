@@ -1,8 +1,9 @@
-// The 特別賞's sparkles: a canvas of twinkling stars, bursts and trails, drawn every frame.
+// The 特別賞's sparkles (and the 表彰式's confetti): a canvas of twinkling stars, bursts and trails, drawn every frame.
 // Positions are fractions of the canvas (0–1), speeds are scaled to its height, so it looks the same
 // on any projector. Finale.tsx drives it from the same timeline as the sounds (scripts/sfx/synth.js sp_*).
 export const GOLD = ["#fff7c9", "#ffd54a", "#ffb800", "#ffffff"];
 export const MAGIC = ["#ffffff", "#fff1a8", "#ffc3ec", "#b9e6ff", "#ffd54a"];
+export const CONFETTI = ["#ff48b0", "#ffc21a", "#3255a4", "#5ad1e6", "#ffffff", "#7a4cff"];
 
 type Part = {
   x: number;
@@ -17,6 +18,7 @@ type Part = {
   drag: number;
   star: boolean;
   tw: number;
+  conf?: { w: number; h: number; rot: number; vrot: number }; // a paper strip instead of a spark
 };
 type PartOpts = { vx?: number; vy?: number; life?: number; size?: number; c?: string; g?: number; drag?: number; star?: boolean };
 type Emitter = { t0: number; dur: number; f: (p: number) => void };
@@ -31,7 +33,8 @@ export class Magic {
   W = 0;
   H = 0;
 
-  constructor(private cv: HTMLCanvasElement) {
+  // stars: the twinkling night sky behind everything (the 表彰式 has a lit room, so none)
+  constructor(private cv: HTMLCanvasElement, private starry = true) {
     this.g = cv.getContext("2d")!;
     this.fit();
     this.raf = requestAnimationFrame(this.frame);
@@ -87,6 +90,36 @@ export class Magic {
     }
   }
 
+  // n strips of paper shot from (x, y) towards `angle` (radians, 0 = right, -π/2 = up)
+  confetti(x: number, y: number, n: number, angle: number, spread = 0.5, speed = 22, cols = CONFETTI) {
+    const k = this.H / 700;
+    for (let i = 0; i < n; i++) {
+      const a = angle + (Math.random() - 0.5) * spread;
+      const sp = speed * (0.5 + Math.random() * 0.6) * k;
+      this.parts.push({
+        x: x * this.W, y: y * this.H, vx: Math.cos(a) * sp, vy: Math.sin(a) * sp, life: 0, max: 3 + Math.random() * 1.5, size: 0,
+        c: cols[i % cols.length], g: 0.22, drag: 0.96, star: false, tw: Math.random() * 6,
+        conf: { w: (5 + Math.random() * 5) * k, h: 11 * k, rot: Math.random() * 6, vrot: (Math.random() - 0.5) * 0.25 },
+      });
+    }
+  }
+
+  // n strips drifting down from the top
+  rain(n: number, cols = CONFETTI) {
+    const k = this.H / 700;
+    for (let i = 0; i < n; i++)
+      this.parts.push({
+        x: Math.random() * this.W, y: -12 * k, vx: (Math.random() - 0.5) * 1.2 * k, vy: (1.5 + Math.random() * 1.5) * k, life: 0, max: 6, size: 0,
+        c: cols[i % cols.length], g: 0.01, drag: 0.995, star: false, tw: Math.random() * 6,
+        conf: { w: (5 + Math.random() * 5) * k, h: 11 * k, rot: Math.random() * 6, vrot: (Math.random() - 0.5) * 0.2 },
+      });
+  }
+
+  // drop the emitters still running (a scene that ends early)
+  clear() {
+    this.emitters = [];
+  }
+
   // run f(progress 0–1) every frame for dur seconds
   emit(dur: number, f: (p: number) => void) {
     this.emitters.push({ t0: performance.now(), dur: dur * 1000, f });
@@ -106,7 +139,7 @@ export class Magic {
     this.last = now;
     g.clearRect(0, 0, W, H);
     const t = now / 1000;
-    for (const s of this.stars) {
+    for (const s of this.starry ? this.stars : []) {
       g.globalAlpha = 0.35 + 0.65 * Math.abs(Math.sin(t * 1.3 + s.ph));
       g.fillStyle = "#fff";
       g.beginPath();
@@ -131,6 +164,24 @@ export class Magic {
       p.x += p.vx * dt;
       p.y += p.vy * dt;
       const a = 1 - p.life / p.max;
+      if (p.conf) {
+        // paper: flutters side to side, falls no faster than it would through air, drawn over the sparks
+        const c = p.conf;
+        c.rot += c.vrot * dt;
+        p.x += Math.sin(p.life * 5 + p.tw) * 0.8 * k * dt;
+        p.vy = Math.min(p.vy, 5 * k);
+        g.globalCompositeOperation = "source-over";
+        g.globalAlpha = Math.min(1, a * 3);
+        g.fillStyle = p.c;
+        g.save();
+        g.translate(p.x, p.y);
+        g.rotate(c.rot);
+        g.scale(1, Math.cos(p.life * 7 + p.tw));
+        g.fillRect(-c.w / 2, -c.h / 2, c.w, c.h);
+        g.restore();
+        g.globalCompositeOperation = "lighter";
+        return true;
+      }
       const tw = p.star ? 0.6 + 0.4 * Math.sin(p.life * 25 + p.tw) : 1;
       g.globalAlpha = a * tw;
       g.fillStyle = p.c;

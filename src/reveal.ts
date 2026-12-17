@@ -5,7 +5,7 @@ import { play } from "./sound";
 
 // The projector's reveal, played as a little show when it happens live:
 // a second of silence, then the answer line swings in, then the results (the
-// drumroll is kept for the final results). A page opened
+// drumroll is kept for the 表彰式). A page opened
 // in the middle of a reveal just shows the results.
 export const PAUSE_MS = 1000;
 export const SWEEP_MS = 2000; // matches .target-sweep in style.css

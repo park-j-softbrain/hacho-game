@@ -1,93 +1,232 @@
-import { useEffect, useMemo, useRef, useState } from "preact/hooks";
+import { useEffect, useRef, useState } from "preact/hooks";
 import type { Place, View } from "../shared/game";
 import { fmt } from "./Dial";
 import { useFitText } from "./fit";
 import { GOLD, MAGIC, Magic } from "./Magic";
-import { type Sfx, play } from "./sound";
+import { Rig } from "./Spotlight";
+import { type Sfx, play, startLoop, stopLoop } from "./sound";
 
-// The projector's final results. The admin reveals one podium place per press:
-// 3位, 2位, then 1位. Each place gets a drumroll first (1位 a longer one), then
-// rises with its fanfare; 1位 adds the crown, rays and confetti. A projector
-// opened partway through shows the places already out, without the show.
-const DRUM_MS = 2000;
-const DRUM_FIRST_MS = 3800;
-
+// The projector's final results, as a stage show. The admin's first press for a place dims the room and
+// starts a drumroll, with spotlights swinging over the podium; it runs until the admin's second press, when
+// the lights glide onto the step and it is named. The lights stay on that step until the next place, which
+// first brings the room back up for a breath. 1位's roll stops into the dark: two heartbeats, then the
+// fanfare, the crown, rays and confetti. Each place's sound (podium_* from scripts/sfx/synth.js) was made on
+// the timeline of the cues below. A projector opened partway through shows where the show is, at rest (or
+// with the drumroll going, if one is).
 
 export function Finale({ view }: { view: View }) {
-  // the 特別賞 step on show when this page opened: only the steps after it play their show
+  // the 特別賞 step, and the podium, as they were when this page opened: only what comes after plays its show
   const from = useRef(view.special?.step ?? 0);
+  const opened = useRef(view.finale!.shown);
   if (view.special) return <Special sp={view.special} from={from.current} />;
-  return <Podium view={view} />;
+  if (view.finale!.shown === 0) return <FinaleWait />;
+  return <Podium view={view} live={view.finale!.shown > opened.current} />;
 }
 
-function Podium({ view }: { view: View }) {
+function FinaleWait() {
+  return (
+    <div class="finale finale-wait">
+      <p class="finale-big display print">全問終了！</p>
+      <p class="finale-sub">
+        最終結果の発表まで、もうしばらくお待ちください<span class="finale-dots" aria-hidden="true"><span>.</span><span>.</span><span>.</span></span>
+      </p>
+    </div>
+  );
+}
+
+const BEAM_X: Record<number, number[]> = { 3: [0.5], 2: [0.3, 0.7], 1: [0.12, 0.38, 0.62, 0.88] };
+const BEAM_COLORS: Record<number, string[]> = { 3: ["#fffbe0"], 2: ["#fffbe0"], 1: ["#fffbe0", "#ffb3e0", "#b3ecff", "#ffe27a"] };
+const DIM = 0.82; // how dark the room is while the lights are on a step
+
+const placeTitle = (p: Place, drum: boolean) =>
+  drum
+    ? p.rank === 1
+      ? p.tables.length > 1 ? `そして、第1位は${p.tables.length}チーム…` : "そして、第1位は…"
+      : `第${p.rank}位は${p.tables.length > 1 ? `${p.tables.length}チーム` : ""}…`
+    : p.rank === 1 ? "優勝！" : `第${p.rank}位`;
+
+// live: a place has come out since this page opened (so the first one dims the room as the show starts)
+function Podium({ view, live }: { view: View; live: boolean }) {
   const f = view.finale!;
-  const [visible, setVisible] = useState(f.shown); // places fully on the podium
-  const [drum, setDrum] = useState<Place | null>(null); // the place being drummed in
-  const seen = useRef(f.shown);
+  const named0 = f.drumming ? f.shown - 1 : f.shown;
+  const [risen, setRisen] = useState(!live); // the empty steps are up (they rise as the room first goes down)
+  const [named, setNamed] = useState(named0); // places whose tables are up
+  const [lit, setLit] = useState(0); // the rank the lights are on
+  const [dark, setDark] = useState<[number, number]>([0, 1]); // the room's darkness, and how fast it changes
+  const [title, setTitle] = useState("");
+  const [rolling, setRolling] = useState(false);
+  const [rays, setRays] = useState(false);
+  const [jolt, setJolt] = useState(0); // a heartbeat shakes the screen
+  const [flash, setFlash] = useState(0);
+  const box = useRef<HTMLDivElement>(null);
+  const beamEls = useRef<HTMLElement[]>([]);
+  const cv = useRef<HTMLCanvasElement>(null);
+  const rig = useRef<Rig | null>(null);
+  const magic = useRef<Magic | null>(null);
+  const timers = useRef<number[]>([]);
+  const seen = useRef({ shown: live ? f.shown - 1 : f.shown, drumming: live ? false : f.drumming });
+
+  // where a step's lights land: its middle, a little above its block
+  const target = (rank: number): [number, number] => {
+    const b = box.current!.getBoundingClientRect();
+    const step = box.current!.querySelector<HTMLElement>(`.podium-${rank}`)!;
+    const r = step.getBoundingClientRect();
+    const block = step.querySelector<HTMLElement>(".podium-block")!;
+    return [(r.left + r.width / 2 - b.left) / b.width, (r.top + block.offsetTop - b.top) / b.height - 0.1];
+  };
+  const at = (sec: number, fn: () => void) => timers.current.push(window.setTimeout(fn, sec * 1000));
+  const clear = () => {
+    timers.current.forEach(clearTimeout);
+    timers.current = [];
+  };
+
+  // at rest: the places named so far, the lights on the latest
+  const rest = () => {
+    clear();
+    const n = f.drumming ? f.shown - 1 : f.shown;
+    const last = f.places[n - 1];
+    setRisen(true);
+    setNamed(n);
+    setRolling(false);
+    setRays(f.places.slice(0, n).some((p) => p.rank === 1));
+    if (last) {
+      setLit(last.rank);
+      setDark([DIM, 0.3]);
+      setTitle(placeTitle(last, false));
+      const [x, y] = target(last.rank);
+      rig.current!.aim(x, y, 0, BEAM_X[last.rank], last.rank === 1 ? "#fff3b0" : undefined);
+    } else {
+      setLit(0);
+      setDark([0, 0.3]);
+      rig.current!.off();
+      setTitle("最終結果発表");
+    }
+  };
+
+  const roll = (p: Place) => {
+    setRolling(true);
+    setTitle(placeTitle(p, true));
+    rig.current!.swing(BEAM_X[p.rank], BEAM_COLORS[p.rank], p.rank === 1 ? 32 : 38, p.rank === 1 ? 2.2 : 1.8, p.rank === 1 ? 2.4 : 0.6);
+    startLoop(p.rank === 1 ? "podium_roll1" : "podium_roll");
+  };
+
+  // the admin's first press: the room comes back up if a step was lit, goes down, and the roll starts
+  const intro = (p: Place, held: boolean) => {
+    clear();
+    let t = 0;
+    if (held) {
+      play("podium_up");
+      rig.current!.off();
+      setLit(0);
+      setDark([0, 1.2]);
+      setRays(false);
+      t = 2.2;
+    }
+    at(t, () => {
+      setRisen(true);
+      play("podium_down");
+      setDark([p.rank === 1 ? 0.88 : DIM, 1.2]);
+      setTitle(placeTitle(p, true));
+    });
+    at(t + 1.3, () => roll(p));
+  };
+
+  // the second press: the place is named, on its own timeline
+  const hit = (p: Place, i: number) => {
+    clear();
+    stopLoop(0.03);
+    setRolling(false);
+    play(`podium_hit${p.rank}` as Sfx);
+    const m = magic.current!;
+    const [x, y] = target(p.rank);
+    const name = () => setNamed(i + 1);
+    if (p.rank === 3) {
+      rig.current!.aim(x, y, 0.7);
+      setLit(3);
+      setTitle(placeTitle(p, false));
+      at(0.55, () => {
+        name();
+        m.confetti(x, 1, 50, -Math.PI / 2, 0.7, 20);
+      });
+    } else if (p.rank === 2) {
+      rig.current!.aim(x, y, 0.5);
+      at(0.5, () => {
+        setLit(2);
+        setTitle(placeTitle(p, false));
+      });
+      at(0.8, () => {
+        name();
+        m.confetti(x - 0.1, 1, 70, -Math.PI / 2 + 0.35, 0.5, 22);
+        m.confetti(x + 0.1, 1, 70, -Math.PI / 2 - 0.35, 0.5, 22);
+      });
+    } else {
+      // 1位: the roll stops dead into the dark, two heartbeats, then everything
+      rig.current!.off();
+      setDark([0.97, 0.3]);
+      at(0.8, () => setJolt((j) => j + 1));
+      at(1.5, () => setJolt((j) => j + 1));
+      at(2.3, () => {
+        setFlash((k) => k + 1);
+        setDark([0.6, 0.6]);
+        rig.current!.aim(x, y, 0, BEAM_X[1], "#fff3b0");
+        setLit(1);
+        setRays(true);
+        setTitle(placeTitle(p, false));
+      });
+      at(3.0, () => {
+        name();
+        m.confetti(0.1, 1, 90, -Math.PI / 2 + 0.55, 0.5, 26);
+        m.confetti(0.9, 1, 90, -Math.PI / 2 - 0.55, 0.5, 26);
+        m.emit(7, () => m.rain(1));
+      });
+      at(5.1, () => {
+        setFlash((k) => k + 1);
+        m.burst(x, y - 0.05, 140, 7, GOLD, { life: 2, g: 0.04 });
+      });
+      at(9.5, () => setDark([DIM, 2]));
+    }
+  };
 
   useEffect(() => {
-    const before = seen.current;
-    seen.current = f.shown;
-    if (f.shown <= before) {
-      setDrum(null);
-      setVisible(f.shown);
-      return;
-    }
-    // places that came out while we weren't watching just appear
-    setVisible(f.shown - 1);
-    const place = f.places[f.shown - 1];
-    const first = place.rank === 1;
-    setDrum(place);
-    play("drumroll", first ? 0.9 : 1);
-    const timers = [
-      setTimeout(() => {
-        setDrum(null);
-        setVisible(f.shown);
-        if (first) play("fanfare_first");
-        else play("fanfare", place.rank === 2 ? 1.12 : 1);
-      }, first ? DRUM_FIRST_MS : DRUM_MS),
-    ];
-    if (first) timers.push(setTimeout(() => play("drumroll", 0.9), 1900));
-    return () => timers.forEach(clearTimeout);
-  }, [f.shown]);
+    rig.current = new Rig(beamEls.current, box.current!);
+    const m = new Magic(cv.current!, false);
+    magic.current = m;
+    addEventListener("resize", m.fit);
+    return () => {
+      clear();
+      stopLoop();
+      rig.current!.stop();
+      m.stop();
+      removeEventListener("resize", m.fit);
+    };
+  }, []);
 
-  if (f.shown === 0) {
-    return (
-      <div class="finale finale-wait">
-        <p class="finale-big display print">全問終了！</p>
-        <p class="finale-sub">
-          最終結果の発表まで、もうしばらくお待ちください<span class="finale-dots" aria-hidden="true"><span>.</span><span>.</span><span>.</span></span>
-        </p>
-      </div>
-    );
-  }
+  useEffect(() => {
+    const was = seen.current;
+    seen.current = { shown: f.shown, drumming: f.drumming };
+    const p = f.places[f.shown - 1];
+    if (f.shown === was.shown + 1 && f.drumming) intro(p, was.shown > 0);
+    else if (f.shown === was.shown && was.drumming && !f.drumming) hit(p, f.shown - 1);
+    else if (f.shown === was.shown && f.drumming === was.drumming && f.drumming) {
+      // opened partway through a drumroll: it just goes on
+      rest();
+      setDark([p.rank === 1 ? 0.88 : DIM, 0.3]);
+      setLit(0);
+      roll(p);
+    } else rest();
+  }, [f.shown, f.drumming]);
 
-  const out = f.places.slice(0, visible);
-  const latest = out[out.length - 1];
-  const champion = out.some((p) => p.rank === 1);
-  const title = drum
-    ? drum.rank === 1
-      ? drum.tables.length > 1
-        ? `そして、第1位は${drum.tables.length}チーム…`
-        : "そして、第1位は…"
-      : `第${drum.rank}位は${drum.tables.length > 1 ? `${drum.tables.length}チーム` : ""}…`
-    : latest
-      ? latest.rank === 1
-        ? "優勝！"
-        : `第${latest.rank}位`
-      : "最終結果発表";
-
+  const out = f.places.slice(0, named);
+  const lights = dark[0] > 0.3;
   return (
-    <div class={`finale${champion ? " finale-champion" : ""}`}>
-      {champion && <i class="finale-rays" aria-hidden="true" />}
-      <p class={`finale-title display print${drum ? " drumming" : ""}`}>{title}</p>
+    <div ref={box} class={`finale finale-spot${rays ? " finale-champion" : ""}${lights ? " lights-down" : ""}${jolt ? ` jolt${jolt % 2}` : ""}`}>
+      {rays && <i class="finale-rays" aria-hidden="true" />}
+      <p class={`finale-title display print${rolling ? " drumming" : ""}`}>{title}</p>
       <div class="podium">
         {[2, 1, 3].map((rank) => {
           const place = out.find((p) => p.rank === rank);
           return (
-            <div class={`podium-step podium-${rank}${place ? " on" : ""}`}>
-              <i class="podium-spot" aria-hidden="true" />
+            <div class={`podium-step podium-${rank}${risen && f.ranks.includes(rank) ? " on" : ""}${place ? " named" : ""}${lit === rank ? " lit" : ""}`}>
               <div class={`podium-teams${place && place.tables.length > 1 ? " many" : ""}`}>
                 {place?.tables.map((t) => (
                   <div class="podium-team">
@@ -106,7 +245,12 @@ function Podium({ view }: { view: View }) {
           );
         })}
       </div>
-      {champion && <Confetti />}
+      <i class="spot-dark" style={{ opacity: dark[0], transitionDuration: `${dark[1]}s` }} aria-hidden="true" />
+      {[0, 1, 2, 3].map((i) => (
+        <i class="spot-beam" ref={(el) => { if (el) beamEls.current[i] = el; }} aria-hidden="true" />
+      ))}
+      <canvas class="spot-fx" ref={cv} aria-hidden="true" />
+      {flash > 0 && <i class="spot-flash" key={flash} aria-hidden="true" />}
     </div>
   );
 }
@@ -131,36 +275,16 @@ function Crown() {
   );
 }
 
-const COLORS = ["#ff48b0", "#3255a4", "#ffc21a", "#321871", "#5ad1e6"];
-function Confetti() {
-  const pieces = useMemo(
-    () =>
-      Array.from({ length: 140 }, (_, i) => ({
-        left: `${Math.random() * 100}%`,
-        background: COLORS[i % COLORS.length],
-        animationDuration: `${2.5 + Math.random() * 2.5}s`,
-        animationDelay: `${Math.random() * 1.5}s`,
-      })),
-    [],
-  );
-  return (
-    <div class="confetti" aria-hidden="true">
-      {pieces.map((style) => (
-        <i style={style} />
-      ))}
-    </div>
-  );
-}
-
 // 特別賞, after 1位, on a night sky full of sparkles: the title written in by a shooting star, the question
-// with its 正解, a drumroll while stardust gathers into a glowing orb, then the orb bursts into the winner.
-// Each step's sound (sp_title, sp_question, sp_drum, sp_win from scripts/sfx/synth.js) was made on the same
+// with its 正解, a drumroll while stardust gathers into a glowing orb (until the admin stops it), then the
+// orb bursts into the winner.
+// Each step's sound (sp_title, sp_question, sp_roll, sp_win from scripts/sfx/synth.js) was made on the same
 // timeline as the pictures below: [seconds, parts to show, sparkles]. A projector opened partway through
 // shows the step at rest.
 type SpecialView = NonNullable<View["special"]>;
 type Scene = "title" | "question" | "drum" | "win";
 type Cue = [number, string[], ((m: Magic) => void)?];
-const SP_DRUM_MS = 3800;
+const SP_SWELL = 3.8; // seconds the stardust takes to build up; then it keeps coming at that rate
 
 const bez = (a: number[], b: number[], c: number[], p: number) =>
   [0, 1].map((i) => (1 - p) ** 2 * a[i] + 2 * (1 - p) * p * b[i] + p * p * c[i]);
@@ -185,8 +309,8 @@ const CUES: Record<Scene, Cue[]> = {
     [1.3, ["ans"], (m) => m.burst(0.5, 0.7, 50, 3.5, GOLD, { life: 1.2 })],
   ],
   drum: [
-    [0, ["dtext", "orb"], (m) => m.emit(SP_DRUM_MS / 1000, (p) => {
-      for (let i = 0; i < 1 + Math.floor(p * 4); i++) {
+    [0, ["dtext", "orb"], (m) => m.emit(600, (p) => {
+      for (let i = 0; i < 1 + Math.floor(Math.min(1, (p * 600) / SP_SWELL) * 4); i++) {
         const a = Math.random() * 7;
         const r = 0.25 + Math.random() * 0.2;
         m.toward(0.5 + Math.cos(a) * r * 0.6, 0.58 + Math.sin(a) * r, 0.5, 0.58, MAGIC[i % 5]);
@@ -204,7 +328,7 @@ const CUES: Record<Scene, Cue[]> = {
     [1.5, ["miss", "prize"]],
   ],
 };
-const SOUND: Record<Scene, Sfx> = { title: "sp_title", question: "sp_question", drum: "sp_drum", win: "sp_win" };
+const SOUND: Record<Scene, Sfx> = { title: "sp_title", question: "sp_question", drum: "sp_roll", win: "sp_win" };
 const sceneOf = (step: number): Scene => (step <= 1 ? "title" : step === 2 ? "question" : "win");
 const ALL = new Set(Object.values(CUES).flatMap((c) => c.flatMap(([, keys]) => keys)));
 
@@ -225,6 +349,7 @@ function Special({ sp, from }: { sp: SpecialView; from: number }) {
       m.stop();
       removeEventListener("resize", m.fit);
       timers.current.forEach(clearTimeout);
+      stopLoop();
     };
   }, []);
 
@@ -234,9 +359,14 @@ function Special({ sp, from }: { sp: SpecialView; from: number }) {
     const run = (s: Scene) => {
       timers.current.forEach(clearTimeout);
       timers.current = [];
+      magic.current?.clear();
       setScene(s);
       setShown(new Set());
-      play(SOUND[s]);
+      if (s === "drum") startLoop(SOUND[s]);
+      else {
+        stopLoop(0.03);
+        play(SOUND[s]);
+      }
       for (const [t, keys, fx] of CUES[s]) {
         timers.current.push(
           window.setTimeout(() => {
@@ -245,16 +375,24 @@ function Special({ sp, from }: { sp: SpecialView; from: number }) {
           }, t * 1000),
         );
       }
-      if (s === "drum") timers.current.push(window.setTimeout(() => run("win"), SP_DRUM_MS));
     };
+    // step 3 is the drumroll until the admin stops it, then the winner
+    if (sp.step >= 3 && sp.drumming) {
+      if (scene !== "drum" || before < 3) run("drum");
+      return;
+    }
+    if (sp.step >= 3 && scene === "drum") {
+      run("win");
+      return;
+    }
     if (sp.step <= before) {
       timers.current.forEach(clearTimeout);
       setScene(sceneOf(sp.step));
       setShown(ALL);
       return;
     }
-    run(sp.step >= 3 ? "drum" : sceneOf(sp.step));
-  }, [sp.step]);
+    run(sceneOf(sp.step));
+  }, [sp.step, sp.drumming]);
 
   const on = (k: string) => (shown.has(k) ? " on" : "");
   const w = sp.winner;

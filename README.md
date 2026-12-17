@@ -42,13 +42,21 @@ Without a practice question, the slides lead straight to that card.
 The answer is never sent to a phone or to the projector before the reveal. The
 server builds a separate view for each kind of page.
 
+## 表彰式 (the final results)
+
+The admin page reveals 3位, 2位, then 1位, two presses each. The first press dims the projector and starts
+a drumroll, with spotlights swinging over the podium; it keeps going until **ドラムロールを止める**, so the
+host can stretch it as long as the room wants. Then the lights land on the step and the table is named.
+The lights stay there until the next place, which first brings the room back up for a moment. 1位's roll
+stops into the dark, then the fanfare. The phones show their place only once 1位 is named.
+
 ## 特別賞 (one question, its own prize)
 
 One question can be the 特別賞 question: ☆ 特別賞の問題にする on its card in 問題一覧 (any dial
 question, not the practice one; it can be moved to another question or dropped at any time, even after
 it was played). It counts like any other question. After 1位 in the finale, the admin page shows
 **特別賞を発表**, pressed three times: the 特別賞 title with the prize, the question and its 正解, then a
-drumroll and the closest table on a ticket. The prize line is 特別賞の賞品 in 設定.
+drumroll that runs until ドラムロールを止める, and the closest table. The prize line is 特別賞の賞品 in 設定.
 
 The closest table is decided by its needle's miss in the question's units (not the rounded points). The
 特別賞 goes to one table only: when the closest are tied, the admin page says so and won't announce the

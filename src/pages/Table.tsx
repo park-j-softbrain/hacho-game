@@ -676,14 +676,14 @@ function GapNow({ view, onRename }: { view: View; onRename: () => void }) {
 const PHONE_SOUNDS = ["submit"] as const;
 
 // The phone's side of the finale: wait while the projector reveals 3位 → 1位,
-// then show this table's final place. When 1位 comes out live, hold the phone's
-// answer back until the projector's drumroll and fanfare are over.
+// then show this table's final place. When 1位 is named live (its drumroll stopped), hold
+// the phone's answer back until the projector's fanfare is over.
 const HOLD_MS = 5000;
 
 function PhoneFinale({ view }: { view: View }) {
   const me = view.me!;
   const f = view.finale!;
-  const done = f.total > 0 && f.shown >= f.total;
+  const done = f.total > 0 && f.shown >= f.total && !(f.drumming && !view.special); // 特別賞's drumroll isn't the podium's
   const [held, setHeld] = useState(false);
   const wasDone = useRef(done);
   useEffect(() => {

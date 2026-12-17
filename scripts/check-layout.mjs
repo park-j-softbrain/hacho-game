@@ -214,7 +214,7 @@ if (PAGE === "screen") {
   await shoot("reveal-bands", 4500);
   await send({ t: "rename", n: 2, name: "カスタマーサクセス第一グループ" });
   await send({ t: "finale" });
-  for (let i = 0; i < 3; i++) await send({ t: "finaleNext" }, 200);
+  for (let i = 0; i < 3; i++) { await send({ t: "finaleNext" }, 4200); await send({ t: "drumStop" }, 200); } // each place: its drumroll, then stop
   await shoot("finale", 6000);
 } else {
   await setup(12, true, false);
@@ -257,7 +257,7 @@ if (PAGE === "screen") {
   await shoot("scores-rank");
   await send({ t: "finale" });
   await shoot("finale-wait");
-  for (let i = 0; i < 3; i++) await send({ t: "finaleNext" }, 200);
+  for (let i = 0; i < 3; i++) { await send({ t: "finaleNext" }, 4200); await send({ t: "drumStop" }, 200); } // each place: its drumroll, then stop
   await shoot("finale-done", 2500);
 }
 

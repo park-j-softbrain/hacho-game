@@ -11,6 +11,7 @@ import {
   questionProblem,
   rangeOf,
   applyAdmin,
+  DRUM_MIN_MS,
   applyTable,
   buildView,
   closeIfExpired,
@@ -484,6 +485,12 @@ describe("editing questions", () => {
   });
 });
 
+// the next podium place: start its drumroll at `t`, stop it as soon as allowed
+const place = (s: GameState, t: number) => {
+  applyAdmin(s, { t: "finaleNext" }, t);
+  return applyAdmin(s, { t: "drumStop" }, t + DRUM_MIN_MS);
+};
+
 describe("finale", () => {
   const scored = (pts: Record<number, number>) => {
     const s = initialState(Q);
@@ -496,14 +503,23 @@ describe("finale", () => {
     const s = scored({ 1: 30, 2: 10, 3: 20, 4: 40, 5: 50 });
     expect(applyAdmin(s, { t: "finaleNext" }, 0)).toBeTruthy(); // not in the finale yet
     applyAdmin(s, { t: "finale" }, 0);
-    expect(buildView(s, { role: "screen" }, new Set(), 0).finale).toEqual({ total: 3, shown: 0, places: [] });
+    expect(buildView(s, { role: "screen" }, new Set(), 0).finale).toEqual({ total: 3, shown: 0, places: [], drumming: false, ranks: [3, 2, 1] });
     applyAdmin(s, { t: "finaleNext" }, 0);
+    // the drumroll: 3位 is out, but not who
+    const drum = buildView(s, { role: "screen" }, new Set(), 0).finale!;
+    expect(drum).toMatchObject({ shown: 1, drumming: true });
+    expect(drum.places).toEqual([{ rank: 3, tables: [{ n: 0, name: "", score: 0 }] }]);
+    expect(applyAdmin(s, { t: "finaleNext" }, 1000)).toBeTruthy(); // stop it first
+    expect(applyAdmin(s, { t: "drumStop" }, 1000)).toBeTruthy(); // too soon: a double click
+    expect(applyAdmin(s, { t: "drumStop" }, DRUM_MIN_MS)).toBeUndefined();
     const v = buildView(s, { role: "screen" }, new Set(), 0).finale!;
     expect(v.places).toEqual([{ rank: 3, tables: [{ n: 1, name: "テーブル1", score: 30 }] }]);
-    applyAdmin(s, { t: "finaleNext" }, 0);
-    applyAdmin(s, { t: "finaleNext" }, 0);
+    expect(v.drumming).toBe(false);
+    expect(applyAdmin(s, { t: "drumStop" }, 9000)).toBeTruthy(); // nothing to stop
+    place(s, 10000);
+    place(s, 20000);
     expect(buildView(s, { role: "screen" }, new Set(), 0).finale!.places.map((p) => p.tables[0].n)).toEqual([1, 3, 2]);
-    expect(applyAdmin(s, { t: "finaleNext" }, 0)).toBeTruthy(); // nothing left
+    expect(applyAdmin(s, { t: "finaleNext" }, 30000)).toBeTruthy(); // nothing left
   });
 
   it("puts tied tables on one step, and skips 3位 when two tables share 2位", () => {
@@ -648,9 +664,11 @@ describe("hidden totals", () => {
     applyAdmin(s, { t: "start", qid: s.questions[1].id }, 3000);
     applyAdmin(s, { t: "reveal" }, 4000);
     applyAdmin(s, { t: "finale" }, 5000);
-    for (let i = 0; i < podium(s).length - 1; i++) applyAdmin(s, { t: "finaleNext" }, 5000);
+    for (let i = 0; i < podium(s).length - 1; i++) place(s, 5000 + i * 10000);
     expect(buildView(s, { role: "screen" }, new Set(), 5000).secret).toBe(true); // 1位 not out yet
-    applyAdmin(s, { t: "finaleNext" }, 5000);
+    applyAdmin(s, { t: "finaleNext" }, 50000);
+    expect(buildView(s, { role: "table", n: 1 }, new Set(), 50000).secret).toBe(true); // its drumroll is going
+    applyAdmin(s, { t: "drumStop" }, 50000 + DRUM_MIN_MS);
     const after = buildView(s, { role: "table", n: 1 }, new Set(), 5000);
     expect(after.secret).toBe(false);
     expect(after.me).toMatchObject({ rank: 1 });
@@ -1137,19 +1155,22 @@ describe("特別賞", () => {
   it("comes after 1位, in three steps, and names the closest table", () => {
     const s = special({ 1: 70, 2: 76, 3: 90 });
     expect(step(s)).toBeTruthy(); // the podium isn't out yet
-    for (let i = 0; i < podium(s).length; i++) applyAdmin(s, { t: "finaleNext" }, 500);
+    for (let i = 0; i < podium(s).length; i++) place(s, 500);
     expect(step(s)).toBeUndefined();
     expect(buildView(s, { role: "screen" }, new Set(), 600).special).toMatchObject({ step: 1, target: "75.5%" });
     expect(buildView(s, { role: "screen" }, new Set(), 600).special!.winner).toBeUndefined();
     step(s);
-    step(s);
+    step(s); // step 3: a drumroll, the winner not named yet
+    expect(buildView(s, { role: "screen" }, new Set(), 600).special).toMatchObject({ step: 3, drumming: true });
+    expect(buildView(s, { role: "screen" }, new Set(), 600).special!.winner).toBeUndefined();
+    applyAdmin(s, { t: "drumStop" }, 600 + DRUM_MIN_MS);
     expect(buildView(s, { role: "screen" }, new Set(), 600).special!.winner).toEqual({ n: 2, name: "テーブル2", miss: "0.5%" });
     expect(step(s)).toBeTruthy(); // done
   });
 
   it("won't name a winner while two tables are tied, until the admin adjusts one", () => {
     const s = special({ 1: 75, 2: 76, 3: 90 }); // both 0.5 off
-    for (let i = 0; i < podium(s).length; i++) applyAdmin(s, { t: "finaleNext" }, 500);
+    for (let i = 0; i < podium(s).length; i++) place(s, 500);
     step(s);
     step(s);
     expect(buildView(s, { role: "admin", tokens: {} }, new Set(), 600).admin!.special!.tie).toEqual([1, 2]);
@@ -1157,6 +1178,7 @@ describe("特別賞", () => {
     applyAdmin(s, { t: "specialAdjust", n: 1, delta: 1 }, 600);
     expect(buildView(s, { role: "admin", tokens: {} }, new Set(), 600).admin!.special!.tie).toBeNull();
     expect(step(s)).toBeUndefined();
+    applyAdmin(s, { t: "drumStop" }, 600 + DRUM_MIN_MS);
     expect(buildView(s, { role: "screen" }, new Set(), 600).special!.winner!.n).toBe(2);
     expect(scoreOf(s, 1)).toBe(scoreOf(special({ 1: 75, 2: 76, 3: 90 }), 1)); // the totals don't move
   });

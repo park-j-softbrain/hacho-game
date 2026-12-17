@@ -11,13 +11,10 @@ is required; the sources are listed here so they can be found again.
 | time_up.mp3 | Desk Bell 1.wav | NicholasJudy567 | https://freesound.org/people/NicholasJudy567/sounds/672186 |
 | submit.mp3 | UI Button Click | benzix2 | https://freesound.org/people/benzix2/sounds/467951 |
 | join.mp3 | [UI Sound] Approval - High Pitched Bell Synth | GabFitzgerald | https://freesound.org/people/GabFitzgerald/sounds/625174 |
-| drumroll.mp3 | buzz roll.wav | bigjoedrummer | https://freesound.org/people/bigjoedrummer/sounds/77305 |
 | needle_sweep.mp3 | Wheel Spin Click Slow Down.wav | pooky1 | https://freesound.org/people/pooky1/sounds/398235 |
 | correct.mp3 | Correct.wav | bwg2020 | https://freesound.org/people/bwg2020/sounds/456161 |
 | hp_low.mp3 | Bleeper 1 | magnuswaker | https://freesound.org/people/magnuswaker/sounds/522162 |
-| fanfare.mp3 | Tada Fanfare A | plasterbrain | https://freesound.org/people/plasterbrain/sounds/397355 |
 | hp_down.mp3 | High Score Fill - Descending Fastest | TheAtomicBrain | https://freesound.org/people/TheAtomicBrain/sounds/194181 |
-| fanfare_first.mp3 | Tada Fanfare A, played twice and pitched up (+4, then +9 semitones) with an echo | plasterbrain | https://freesound.org/people/plasterbrain/sounds/397355 |
 
 ## Made for this game
 
@@ -37,6 +34,13 @@ sound there and run the script again rather than editing the MP3.
 | gap_show.mp3 | 途中経過: a swish as the axis grows, a marimba patter as the dots land, a timpani roll into a gong and chord as the top band comes up |
 | sp_title.mp3 | 特別賞 1: a harp glissando, a celesta note per letter, a bell, a harp pair with the prize |
 | sp_question.mp3 | 特別賞 2: a swish and harp chord for the card, bells for the 正解 |
-| sp_drum.mp3 | 特別賞 3: a timpani roll and climbing celesta over 3.8 s |
 | sp_win.mp3 | 特別賞, the winner: timpani, cymbal and brass, then bells and a celesta run under the name |
+| sp_roll.mp3 | 特別賞 3: a timpani roll and climbing celesta over 3.9 s, then a steady roll with a shimmer that loops (3.936–8.856 s) until the admin stops it |
+| podium_down.mp3 | 表彰式: the room's lights going down |
+| podium_up.mp3 | 表彰式: the lights coming back up before the next place |
+| podium_roll.mp3 | 表彰式 3位・2位: a two-handed snare roll swelling over 2.5 s; loops 4–10 s until the admin stops it |
+| podium_roll1.mp3 | 表彰式 1位: a closer, louder roll over a low chord with timpani thumps; loops 4.5–13.5 s |
+| podium_hit3.mp3 | 3位 named: a hit and chord as the light lands, a celesta as the name comes up |
+| podium_hit2.mp3 | 2位 named: 「タ・ターン」, bells |
+| podium_hit1.mp3 | 1位 named: the dark, two heartbeats, a triplet as the lights return, the fanfare and applause |
 | miss.mp3 | a reveal where no table came within 5 points (replaced incorrect.mp3) |
