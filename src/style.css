@@ -3446,12 +3446,13 @@ button.round-fill {
 }
 
 .finale-rays {
-  position: absolute;
+  /* over the whole window, like the dark and the beams, turning about the middle of the stage */
+  position: fixed;
   left: 50%;
-  top: 55%;
-  width: calc(230 * var(--sh, 1vh));
-  height: calc(230 * var(--sh, 1vh));
-  margin: calc(-115 * var(--sh, 1vh)) 0 0 calc(-115 * var(--sh, 1vh));
+  top: 60%;
+  width: 170vmax;
+  height: 170vmax;
+  margin: -85vmax 0 0 -85vmax;
   border-radius: 50%;
   background: repeating-conic-gradient(#ffc21a22 0 6deg, transparent 6deg 15deg);
   animation: finale-spin 40s linear infinite;
@@ -3471,7 +3472,8 @@ button.round-fill {
 
 /* ---- projector: the 表彰式's spotlights (Finale.tsx, Spotlight.ts) ---- */
 .spot-dark {
-  position: absolute;
+  /* the whole window goes down, the header and the edges around the stage too, not just the finale's box */
+  position: fixed;
   inset: 0;
   z-index: 4;
   background: #0c0a22;
@@ -3480,11 +3482,13 @@ button.round-fill {
 }
 
 .spot-beam {
-  position: absolute;
-  top: calc(-3 * var(--sh, 1vh));
+  /* hung from the top of the window and long enough to reach its bottom, like the dark: the light isn't
+     cut off at the finale's box */
+  position: fixed;
+  top: -1vh;
   z-index: 5;
   width: calc(26 * var(--sw, 1vw));
-  height: calc(135 * var(--sh, 1vh));
+  height: 160vh;
   transform-origin: 50% 0;
   clip-path: polygon(47% 0, 53% 0, 100% 100%, 0 100%);
   background: linear-gradient(to bottom, var(--bc, #fffbe0), transparent 92%);
@@ -3497,9 +3501,6 @@ button.round-fill {
 
 /* the lit step sits above the dark and the beams, so its name reads in the light */
 .podium-step.lit { z-index: 6; }
-/* the header above the finale goes down with the room */
-.screen-head { transition: filter 1.2s; }
-.screen:has(.finale-spot.lights-down) .screen-head { filter: brightness(0.25); }
 .finale-spot .finale-title { z-index: 7; transition: color 0.4s; }
 .finale-spot.lights-down .finale-title { color: #fff; text-shadow: 0 0 0.3em #fff8; }
 .finale-spot.lights-down .podium-step.lit .podium-name { color: #fff; text-shadow: 0 0 0.3em #ffe9; }
@@ -3507,7 +3508,8 @@ button.round-fill {
 .podium-step.lit .podium-block { box-shadow: 0 0 calc(6 * var(--sh, 1vh)) #fff6; filter: brightness(1.12); }
 
 .spot-fx {
-  position: absolute;
+  /* confetti and sparkles fly over the whole window; Finale.tsx turns box positions into window ones */
+  position: fixed;
   inset: 0;
   z-index: 8;
   width: 100%;
@@ -3516,7 +3518,7 @@ button.round-fill {
 }
 
 .spot-flash {
-  position: absolute;
+  position: fixed;
   inset: 0;
   z-index: 9;
   background: #fff;
@@ -3529,14 +3531,17 @@ button.round-fill {
 }
 
 /* a heartbeat in the dark before 1位 (two classes, so each beat starts the shake again) */
-.finale-spot.jolt0 { animation: spot-jolt0 0.18s; }
-.finale-spot.jolt1 { animation: spot-jolt1 0.18s; }
+/* a heartbeat shakes what is on the stage; not the box itself, whose transform would pull the fixed dark
+   back inside it, nor the beams (their angle is set inline), the flash (its fade would be replaced) or
+   the mascot */
+.finale-spot.jolt0 > :not(.spot-dark, .spot-beam, .spot-flash, .champion-bot) { animation: spot-jolt0 0.18s; }
+.finale-spot.jolt1 > :not(.spot-dark, .spot-beam, .spot-flash, .champion-bot) { animation: spot-jolt1 0.18s; }
 @keyframes spot-jolt0 { 30% { transform: translate(0.4%, -0.5%); } 70% { transform: translate(-0.4%, 0.4%); } }
 @keyframes spot-jolt1 { 30% { transform: translate(0.4%, -0.5%); } 70% { transform: translate(-0.4%, 0.4%); } }
 
 @media (prefers-reduced-motion: reduce) {
-  .finale-spot.jolt0,
-  .finale-spot.jolt1 {
+  .finale-spot.jolt0 > *,
+  .finale-spot.jolt1 > * {
     animation: none;
   }
 }

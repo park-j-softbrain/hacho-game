@@ -220,3 +220,20 @@ html.night .screen {
 html.night .mascot-svg {
   filter: drop-shadow(0 0 1.5px #cfe6ff) drop-shadow(0 0 10px #8fd3ff66);
 }
+
+/* 表彰式: 1位's name and total sit in the overlapping white beams, where white text vanishes. The name takes
+   the red of its number, the total a Christmas green, both outlined in white so they hold in the light */
+.night .finale-spot.lights-down .podium-step.lit.podium-1 .podium-name {
+  color: #e0384b;
+  -webkit-text-stroke: 0.12em #fff;
+  paint-order: stroke fill;
+  text-shadow: 0 0 0.25em #fff8;
+}
+
+.night .finale-spot.lights-down .podium-step.lit.podium-1 .podium-pts {
+  color: #1f8a4c;
+  font-weight: 900;
+  -webkit-text-stroke: 0.14em #fff;
+  paint-order: stroke fill;
+  text-shadow: none;
+}

@@ -62,9 +62,11 @@ export class Rig {
     });
   }
 
+  // the beams hang from the top of the window (they are position: fixed), so the drop to the target
+  // counts the header above the box too
   private angleTo(x: number, tx: number, ty: number) {
     const r = this.box.getBoundingClientRect();
-    return (-Math.atan2((tx - x) * r.width, ty * r.height + 20) * 180) / Math.PI;
+    return (-Math.atan2((tx - x) * r.width, r.top + ty * r.height + 20) * 180) / Math.PI;
   }
 
   private frame = (ms: number) => {
@@ -82,7 +84,8 @@ export class Rig {
         b.a = b.from + (b.to - b.from) * (1 - (1 - p) ** 3);
         if (p >= 1) b.mode = "hold";
       } else b.a = b.to + 1.2 * Math.sin(t * 0.7 + i * 1.9);
-      b.el.style.left = `${b.x * 100}%`;
+      const r = this.box.getBoundingClientRect();
+      b.el.style.left = `${r.left + b.x * r.width}px`;
       b.el.style.transform = `translateX(-50%) rotate(${b.a}deg)`;
     });
     this.raf = requestAnimationFrame(this.frame);

@@ -62,7 +62,7 @@ function Podium({ view, live }: { view: View; live: boolean }) {
   const [jolt, setJolt] = useState(0); // a heartbeat shakes the screen
   const [flash, setFlash] = useState(0);
   const [bot, setBot] = useState<"off" | "fly" | "here">("off"); // the mascot beside 1位 (聖夜 only)
-  const botAt = useRef<[number, number] | null>(null); // where its sparkles start, as fractions of the box
+  const botAt = useRef<[number, number] | null>(null); // where its sparkles start, as fractions of the window
   const box = useRef<HTMLDivElement>(null);
   const beamEls = useRef<HTMLElement[]>([]);
   const cv = useRef<HTMLCanvasElement>(null);
@@ -78,6 +78,11 @@ function Podium({ view, live }: { view: View; live: boolean }) {
     const r = step.getBoundingClientRect();
     const block = step.querySelector<HTMLElement>(".podium-block")!;
     return [(r.left + r.width / 2 - b.left) / b.width, (r.top + block.offsetTop - b.top) / b.height - 0.1];
+  };
+  // the confetti canvas covers the whole window: a point on the box (fractions of it) as fractions of the window
+  const win = (x: number, y: number): [number, number] => {
+    const b = box.current!.getBoundingClientRect();
+    return [(b.left + x * b.width) / innerWidth, (b.top + y * b.height) / innerHeight];
   };
   const at = (sec: number, fn: () => void) => timers.current.push(window.setTimeout(fn, sec * 1000));
   const clear = () => {
@@ -154,7 +159,7 @@ function Podium({ view, live }: { view: View; live: boolean }) {
       setTitle(placeTitle(p, false));
       at(0.55, () => {
         name();
-        m.confetti(x, 1, 50, -Math.PI / 2, 0.7, 20);
+        m.confetti(win(x, 1)[0], 1, 50, -Math.PI / 2, 0.7, 20);
       });
     } else if (p.rank === 2) {
       rig.current!.aim(x, y, 0.5);
@@ -164,8 +169,8 @@ function Podium({ view, live }: { view: View; live: boolean }) {
       });
       at(0.8, () => {
         name();
-        m.confetti(x - 0.1, 1, 70, -Math.PI / 2 + 0.35, 0.5, 22);
-        m.confetti(x + 0.1, 1, 70, -Math.PI / 2 - 0.35, 0.5, 22);
+        m.confetti(win(x - 0.1, 1)[0], 1, 70, -Math.PI / 2 + 0.35, 0.5, 22);
+        m.confetti(win(x + 0.1, 1)[0], 1, 70, -Math.PI / 2 - 0.35, 0.5, 22);
       });
     } else {
       // 1位: the roll stops dead into the dark, two heartbeats, then everything
@@ -198,13 +203,13 @@ function Podium({ view, live }: { view: View; live: boolean }) {
           const from = botAt.current;
           if (!from) return;
           m.emit(0.3, () => {
-            for (let k = 0; k < 3; k++) m.toward(from[0], from[1], x + (Math.random() - 0.5) * 0.08, y - 0.05 + (Math.random() - 0.5) * 0.06, GOLD[k % 4], 20);
+            for (let k = 0; k < 3; k++) m.toward(from[0], from[1], ...win(x + (Math.random() - 0.5) * 0.08, y - 0.05 + (Math.random() - 0.5) * 0.06), GOLD[k % 4], 20);
           });
         });
       }
       at(5.1, () => {
         setFlash((k) => k + 1);
-        m.burst(x, y - 0.05, 140, 7, GOLD, { life: 2, g: 0.04 });
+        m.burst(...win(x, y - 0.05), 140, 7, GOLD, { life: 2, g: 0.04 });
       });
       at(9.5, () => setDark([DIM, 2]));
     }
@@ -302,7 +307,7 @@ function ChampionBot({ fly, at }: { fly: boolean; at: { current: [number, number
       const top = Math.max(b.top, teams.top - h * 0.55);
       me.style.left = `${left}px`;
       me.style.top = `${top}px`;
-      at.current = [(left + w * 0.35 - b.left) / b.width, (top + h * 0.65 - b.top) / b.height];
+      at.current = [(left + w * 0.35) / innerWidth, (top + h * 0.65) / innerHeight]; // on the window-wide canvas
       return { b, x: left + w / 2, y: top + h / 2, h };
     };
     const p = place();
