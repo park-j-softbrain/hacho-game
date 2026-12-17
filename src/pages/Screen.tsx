@@ -12,7 +12,8 @@ import { useFitChildren, useFitText } from "../fit";
 import { serverNow, useGame } from "../net";
 import { SWEEP_MS, type Stage, useReveal, useScreenSounds } from "../reveal";
 import { SCREEN_SOUNDS, play, useScreenSound } from "../sound";
-import { Banner, Center, Countdown, Logo, PHASE_LABEL } from "../ui";
+import { Banner, Center, Countdown, Logo, PHASE_LABEL, isNight } from "../ui";
+import { Mascot, type Mood } from "../Mascot";
 
 // The projector. Shows nothing secret before the reveal: the server only sends
 // the target and the other tables' needles once the round is over.
@@ -45,8 +46,13 @@ export function ScreenPage() {
       <Banner status={status} error={null} />
       <header class="screen-head">
         <div class="brand">
-          <Logo />
+          {isNight() ? <Mascot class="mascot-head" mood={MASCOT[view.phase].mood} /> : <Logo />}
           <h1 class="display print">{view.title}</h1>
+          {isNight() && MASCOT[view.phase].say && (
+            <span class="brand-say" key={view.phase}>
+              {MASCOT[view.phase].say}
+            </span>
+          )}
         </div>
         <div class="screen-chips">
           {view.question && view.phase !== "scores" && view.phase !== "finale" && (
@@ -98,6 +104,18 @@ export function ScreenPage() {
 // A table that joins gets 「テーブルn 参加！」 at the bottom for a moment; the next one replaces it.
 const JOIN_TOAST_MS = 1200;
 
+// What the mascot in the header does in each phase.
+const MASCOT: Record<View["phase"], { mood: Mood; say?: string }> = {
+  lobby: { mood: "normal" },
+  howto: { mood: "normal", say: "あそびかたを説明するね" },
+  kickoff: { mood: "happy", say: "いよいよ本番！" },
+  open: { mood: "normal", say: "みんなで相談してね" },
+  closed: { mood: "think", say: "正解は…？" },
+  reveal: { mood: "happy", say: "正解はこちら！" },
+  scores: { mood: "happy" },
+  finale: { mood: "happy" },
+};
+
 function Lobby({ view }: { view: View }) {
   const joined = view.tables.filter((t) => t.online).length;
   const fit = useFitChildren<HTMLDivElement>(view.tables.map((t) => t.name).join("|"));
@@ -109,6 +127,7 @@ function Lobby({ view }: { view: View }) {
           {toast.name} 参加！
         </p>
       )}
+      {isNight() && <Mascot class="mascot-lobby" say="メリークリスマス！" />}
       <p class="screen-lead display print">
         テーブルのQRコードをスマホで読み取って参加してください
       </p>

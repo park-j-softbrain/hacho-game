@@ -1,0 +1,222 @@
+/* 聖夜: the Christmas look for the projector and the phones (the admin pages keep the paper look).
+   On html.night. A night sky with falling snow; white text, gold lines and numbers, red accents.
+   The base stylesheet's inks are re-pointed here, so most of the page follows without its own rule:
+     --paper  the sky            --card  a card or button face (and text on a gold button)
+     --blue   gold: lines, borders, labels      --mix  white: headings and big numbers
+     --pink   red: accents and the plate under cards */
+
+html.night {
+  --paper: #0f2142;
+  --card: #15305c;
+  --blue: #ffd66b;
+  --pink: #e0384b;
+  --mix: #ffffff;
+  --text: #e3ebff; /* body text */
+  --sky: radial-gradient(ellipse at 70% -10%, #2b5c95 0, transparent 55%), linear-gradient(#0b1836, #123361);
+  color-scheme: dark;
+  background: var(--sky) fixed, #0f2142;
+}
+
+html.night,
+html.night body {
+  color: var(--text);
+}
+
+/* falling snow, behind everything */
+html.night body::before,
+html.night body::after {
+  content: "";
+  position: fixed;
+  inset: -100% 0 0 0;
+  pointer-events: none;
+  z-index: -2;
+  background-image:
+    radial-gradient(circle, #fff 0 2.2px, transparent 2.8px),
+    radial-gradient(circle, #fffa 0 1.5px, transparent 2.1px);
+  background-size: 170px 190px, 97px 113px;
+  background-position: 0 0, 40px 60px;
+  opacity: 0.7;
+  animation: night-snow 26s linear infinite;
+}
+
+html.night body::after {
+  background-size: 260px 230px, 140px 170px;
+  background-position: 80px 20px, 10px 90px;
+  animation-duration: 40s;
+  opacity: 0.45;
+  filter: blur(1px);
+}
+
+@keyframes night-snow {
+  to {
+    transform: translateY(50%);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  html.night body::before,
+  html.night body::after {
+    animation: none;
+  }
+}
+
+/* No off-register plate under headings: it made the text hard to read from the back of the room. */
+html.night .print {
+  text-shadow: none;
+}
+
+/* Big numbers and prompts: a soft shadow for depth instead of the red plate. */
+html.night .points,
+html.night .q-prompt,
+html.night .nudge-value,
+html.night .screen-target,
+html.night .howto-points,
+html.night .howto-readout,
+html.night .q-intro,
+html.night .countdown.hurry .countdown-secs {
+  text-shadow: 0 0.04em 0.2em #0009;
+}
+
+html.night .screen-target,
+html.night .points {
+  color: var(--blue);
+  text-shadow: 0 0 0.35em #ffd66b55;
+}
+
+/* the "click to hear sounds" note: white pill, navy text */
+html.night .sound-hint {
+  color: #0d2c54;
+}
+
+/* 途中経過's band: a light veil, not yellow on navy (which turned olive) */
+html.night .gap-band {
+  border-color: var(--blue);
+  background: #ffffff14;
+}
+
+html.night .gap-phone .gap-band {
+  border-color: var(--pink);
+  background: #e0384b22;
+}
+
+/* free answers: a wrong one is just an outline, not a faded gold card */
+html.night .free-chip.wrong {
+  opacity: 1;
+  background: transparent;
+  color: #e3ebff99;
+  border-style: dashed;
+  border-color: #ffd66b66;
+  box-shadow: none;
+}
+
+/* ---- the dial: gold, with a string of lights around the rim and a star on the needle ---- */
+html.night .dial-lights {
+  display: inline;
+}
+
+html.night .bulb {
+  animation: night-twinkle 2.4s ease-in-out infinite alternate;
+  filter: drop-shadow(0 0 1.6px currentColor);
+}
+
+html.night .bulb-0 { fill: #ff5a6a; color: #ff5a6a; }
+html.night .bulb-1 { fill: #ffd66b; color: #ffd66b; }
+html.night .bulb-2 { fill: #4fe0a0; color: #4fe0a0; }
+html.night .bulb-3 { fill: #6ab0ff; color: #6ab0ff; }
+html.night .bulb-4 { fill: #ff9adf; color: #ff9adf; }
+
+@keyframes night-twinkle {
+  to { opacity: 0.35; }
+}
+
+html.night .dial-track .ink-blue {
+  fill: #ffd66b88;
+}
+
+html.night .needle-plate {
+  display: none;
+}
+
+html.night line.needle-ink {
+  filter: drop-shadow(0 0 2px #ffd66b);
+}
+
+html.night circle.needle-ink,
+html.night .needle-dot {
+  display: none;
+}
+
+html.night .needle-star {
+  display: inline;
+  fill: #fff6d0;
+  stroke: var(--blue);
+  stroke-width: 1.4;
+  stroke-linejoin: round;
+  filter: drop-shadow(0 0 2.5px #ffd66b);
+}
+
+html.night .dial-hub {
+  filter: drop-shadow(0 0 3px #ffd66b);
+}
+
+/* every table's needle: a red glass ornament with a gold cap */
+html.night .marker-plate {
+  display: none;
+}
+
+html.night .marker-dot {
+  fill: #c62a3c;
+  stroke: #ffd66b;
+  stroke-width: 1;
+}
+
+html.night .marker text {
+  fill: #fff;
+}
+
+html.night .marker-hit .marker-dot {
+  fill: #ffd66b;
+  stroke: #fff;
+  filter: drop-shadow(0 0 3px #ffd66b);
+}
+
+html.night .marker-hit text {
+  fill: #0f2142;
+}
+
+html.night .marker-hollow .marker-dot {
+  fill: var(--card);
+}
+
+html.night .marker-stem {
+  stroke: #ffd66b;
+  opacity: 0.45;
+}
+
+/* table chips (who has answered): gold with navy text, a soft glow instead of the red plate */
+html.night .table-chip.on {
+  box-shadow: 0 0 calc(1.2 * var(--sh, 1vh)) #ffd66b66;
+}
+
+/* the projector: snowy hills with fir trees and houses along the bottom, behind everything */
+html.night .screen::before {
+  content: "";
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  height: 17%;
+  background: url("/night/hills.svg") bottom / 100% 100% no-repeat;
+  opacity: 0.85;
+  pointer-events: none;
+  z-index: -1;
+}
+
+html.night .screen {
+  isolation: isolate;
+}
+
+/* the mascot's navy suit would vanish into the sky: a faint light rim around it */
+html.night .mascot-svg {
+  filter: drop-shadow(0 0 1.5px #cfe6ff) drop-shadow(0 0 10px #8fd3ff66);
+}

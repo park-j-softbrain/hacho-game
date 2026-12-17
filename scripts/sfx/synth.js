@@ -201,6 +201,35 @@
         harp(84, 0.07, 0.14);
       });
     }],
+    // 特別賞 0, before the title: a hush under 「…ですが、」, then a timpani and brass sting with
+    // 「まだ終わりません！」 at 1.0 s; sp_title follows at 2.6 s (Finale.tsx SP_LEAD)
+    sp_lead: [2.6, () => {
+      pad(0, 1.1, 0.01, [55, 62, 67], 900);
+      bell(79, 0.05, 0.06, 1);
+      at(1.0, () => {
+        timp(0, 0.85);
+        cym(0, 0.22, 1.5);
+        brass(0, 0.5, 0.034, [60, 67, 72, 76]);
+        brass(0.18, 0.9, 0.03, [62, 69, 74, 78]);
+        glitter(0.2, 10, 1, 0.035);
+      });
+    }],
+    // 表彰式, 1位's mascot (Finale.tsx ChampionBot), on its 1.9 s flight: a whoosh that follows the swoop
+    // with a harp running up under it, a springy pop as it lands at 1.6 s, then a wand chime as its
+    // sparkles fly to the champion and a shimmer that runs into the gold burst
+    bot_fly: [3, () => {
+      noise({ f: 500, f2: 3800, dur: 0.8, vol: 0.13, q: 1.6, a: 0.35 });
+      noise({ t: 0.7, f: 3800, f2: 900, dur: 0.8, vol: 0.1, q: 1.6, a: 0.2 });
+      gliss(0.05, 67, 12, 0.11, harp, 0.09);
+      at(1.6, () => {
+        tone({ f: N(72), f2: N(84), dur: 0.16, glide: 0.08, vol: 0.2, type: "triangle" });
+        tone({ f: N(79), f2: N(91), t: 0.1, dur: 0.18, glide: 0.08, vol: 0.14, type: "triangle" });
+      });
+      at(1.75, () => {
+        [96, 100, 103, 108].forEach((m, i) => celesta(m, i * 0.05, 0.1, 0.8));
+        glitter(0.15, 14, 1, 0.04);
+      });
+    }],
     // 特別賞 2: a swish and a harp chord as the card comes in, bells as the 正解 pops at 1.3 s
     sp_question: [3, () => {
       noise({ f: 900, f2: 5000, dur: 0.4, vol: 0.12, q: 1.2, a: 0.2 });

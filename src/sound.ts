@@ -26,6 +26,7 @@ export type Sfx =
   | "pittari_a" // EXCELLENT: the closest table within 1 point but not on the 正解
   | "pittari_b" // ぴったり: a needle on the 正解
   | "gap_show" // 途中経過: the axis, a patter as the dots land, a timpani roll into the top band at 3.3 s
+  | "sp_lead" // 特別賞 0: a hush under 「…ですが、」, then a sting with 「まだ終わりません！」
   | "sp_title" // 特別賞 1: a harp glissando and a celesta note per letter of 特別賞
   | "sp_question" // 特別賞 2: the question card, then bells on the 正解
   | "sp_roll" // 特別賞 3: a timpani roll and rising celesta while stardust gathers; loops until stopped
@@ -38,7 +39,8 @@ export type Sfx =
   | "podium_roll1" // 1位's, with a low chord and timpani; loops until stopped
   | "podium_hit3" // the roll stopped: 3位's light lands
   | "podium_hit2" // 2位's 「タ・ターン」
-  | "podium_hit1"; // 1位: the dark, two heartbeats, then the fanfare
+  | "podium_hit1" // 1位: the dark, two heartbeats, then the fanfare
+  | "bot_fly"; // 1位's mascot flies down: a whoosh and harp, a pop on landing, a wand chime
 
 // Everything the projector plays (the phone only plays "submit"; the projector plays it too, on
 // あそびかた's slide 2). The admin
@@ -47,7 +49,7 @@ export const SCREEN_SOUNDS: readonly Sfx[] = [
   "question_start", "tick", "time_up", "join", "needle_sweep", "submit",
   "correct", "miss", "hp_down", "hp_low",
   "howto_start", "slide", "howto_points", "kickoff", "pittari_a", "pittari_b", "gap_show",
-  "sp_title", "sp_question", "sp_roll", "sp_win",
+  "sp_lead", "sp_title", "sp_question", "sp_roll", "sp_win", "bot_fly",
   "podium_down", "podium_up", "podium_roll", "podium_roll1", "podium_hit3", "podium_hit2", "podium_hit1",
 ];
 

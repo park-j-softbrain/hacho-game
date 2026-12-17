@@ -59,6 +59,28 @@ function bandWedges(band: string[]) {
   });
 }
 
+// 聖夜 (night.css): a string of coloured bulbs around the rim, hidden in the paper look.
+const LIGHTS = (() => {
+  const bulbs: { x: number; y: number; deg: number; k: number }[] = [];
+  let k = 0;
+  for (let a = 177; a > 0; a -= 7, k++) {
+    const r = (a * Math.PI) / 180;
+    bulbs.push({ x: CX + (R + 5) * Math.cos(r), y: CY - (R + 5) * Math.sin(r), deg: 90 - a, k: k % 5 });
+  }
+  return bulbs;
+})();
+
+// A five-pointed star centred on x, y: the needle's tip in the 聖夜 look.
+function starPath(x: number, y: number, ro: number, ri = ro * 0.45): string {
+  let d = "";
+  for (let i = 0; i < 10; i++) {
+    const r = i % 2 ? ri : ro;
+    const a = ((-90 + i * 36) * Math.PI) / 180;
+    d += `${i ? "L" : "M"}${(x + r * Math.cos(a)).toFixed(2)},${(y + r * Math.sin(a)).toFixed(2)}`;
+  }
+  return d + "Z";
+}
+
 const TICKS = (() => {
   let major = "";
   let minor = "";
@@ -179,6 +201,13 @@ export function Dial({
       <g class="dial-track">{scale.band ? bandWedges(scale.band) : <path d={TRACK} fill={`url(#${id}-track)`} />}</g>
       {gap && <path class="dial-gap" d={wedge(pos(gap[0]), pos(gap[1]))} />}
       <path class="dial-outline" d={TRACK} pathLength={1} />
+      <g class="dial-lights">
+        {LIGHTS.map((b, i) => (
+          <g transform={`translate(${b.x.toFixed(2)} ${b.y.toFixed(2)}) rotate(${b.deg})`}>
+            <ellipse class={`bulb bulb-${b.k}`} style={{ animationDelay: `${((i * 0.37) % 2.4).toFixed(2)}s` }} cx="0" cy="-3.2" rx="1.7" ry="2.7" />
+          </g>
+        ))}
+      </g>
       {!scale.band && <path class="dial-tick" d={TICKS.major} />}
       {!scale.band && <path class="dial-tick dial-tick-minor" d={TICKS.minor} />}
       {target != null && <TargetLine target={pos(target)} sweep={sweep} />}
@@ -215,6 +244,7 @@ function Needle({ v, fill }: { v: number; fill?: string }) {
       </g>
       <line class="needle-ink" x1={CX} y1={CY} x2={x} y2={y} />
       <circle class="needle-ink" cx={x} cy={y} r={6} />
+      <path class="needle-star" d={starPath(x, y, 8.5)} />
       {fill ? (
         <circle class="needle-swatch" cx={x} cy={y} r={4.6} fill={fill} />
       ) : (

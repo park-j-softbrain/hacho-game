@@ -49,6 +49,11 @@ export function Countdown({ startedAt, deadline, large }: { startedAt: number; d
   );
 }
 
+// The 聖夜 look is on (see main.tsx THEME): the mascot stands in for the ink-circle logo.
+export function isNight(): boolean {
+  return typeof document !== "undefined" && document.documentElement.classList.contains("night");
+}
+
 // Two overlapping ink circles: pink and blue overprinting to purple.
 export function Logo({ size = 40 }: { size?: number }) {
   return (

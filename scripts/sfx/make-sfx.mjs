@@ -23,6 +23,8 @@ const LEVEL = {
   pittari_b: ["lufs", -16],
   gap_show: ["lufs", -17],
   sp_title: ["lufs", -18],
+  sp_lead: ["lufs", -17],
+  bot_fly: ["lufs", -18],
   sp_question: ["lufs", -18],
   sp_roll: ["lufs", -19],
   podium_down: ["lufs", -26],

@@ -23,7 +23,8 @@ import { NudgeButton, Ruler, fineDial } from "../Fine";
 import { serverNow, useGame, useTick } from "../net";
 import { click, play, useSound } from "../sound";
 import { useFitText } from "../fit";
-import { Banner, Burst, Center, Countdown, Fit } from "../ui";
+import { Banner, Burst, Center, Countdown, Fit, isNight } from "../ui";
+import { Mascot } from "../Mascot";
 import { GapChart } from "../GapChart";
 
 export function TablePage({ n, k }: { n: number; k: string }) {
@@ -90,9 +91,13 @@ function Body({
     case "lobby":
       return (
         <Center>
-          <Burst>
-            <span class="display">準備OK!</span>
-          </Burst>
+          {isNight() ? (
+            <Mascot class="mascot-phone" say="準備OK!" />
+          ) : (
+            <Burst>
+              <span class="display">準備OK!</span>
+            </Burst>
+          )}
           <p>ゲームの開始をお待ちください</p>
           <button class="link" onClick={onRename}>
             チーム名を変更
@@ -104,9 +109,13 @@ function Body({
     case "kickoff":
       return (
         <Center>
-          <Burst>
-            <span class="display">本番！</span>
-          </Burst>
+          {isNight() ? (
+            <Mascot class="mascot-phone" mood="happy" say="本番！" />
+          ) : (
+            <Burst>
+              <span class="display">本番！</span>
+            </Burst>
+          )}
           <p class="big">ここからの点数が合計に入ります</p>
           <p>スクリーンに Q1 が出るまでお待ちください</p>
         </Center>
@@ -688,9 +697,13 @@ function PhoneFinale({ view }: { view: View }) {
   if (!done || held) {
     return (
       <Center>
-        <Burst>
-          <span class="display">{f.shown === 0 ? "全問終了！" : "発表中"}</span>
-        </Burst>
+        {isNight() && f.shown === 0 ? (
+          <Mascot class="mascot-phone" mood="happy" say="全問終了！" />
+        ) : (
+          <Burst>
+            <span class="display">{f.shown === 0 ? "全問終了！" : "発表中"}</span>
+          </Burst>
+        )}
         {f.shown === 0 ? (
           <p class="big">
             全ての問題が完了しました。

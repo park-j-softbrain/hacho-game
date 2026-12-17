@@ -94,6 +94,8 @@ const port = 9333;
 const CHROME = process.env.CHROME ?? "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome";
 const chrome = spawn(CHROME,
   ["--headless=new", `--remote-debugging-port=${port}`, `--user-data-dir=${mkdtempSync(join(tmpdir(), "hacho-chrome-"))}`, "--no-first-run", "--hide-scrollbars", "--mute-audio", "about:blank"], { stdio: "ignore" });
+// A crash must not leave this Chrome holding the port: the next run would attach to the stale one.
+process.on("exit", () => chrome.kill());
 let list; for (let i = 0; i < 50; i++) { try { list = await (await fetch(`http://127.0.0.1:${port}/json/list`)).json(); break; } catch { await wait(200); } }
 const page = list.find((t) => t.type === "page");
 const cdp = new WebSocket(page.webSocketDebuggerUrl);

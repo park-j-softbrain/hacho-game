@@ -1,11 +1,16 @@
 import { render } from "preact";
 import "./style.css";
+import "./night.css";
 import { Center } from "./ui";
 
 // Each page is its own chunk, so a phone downloads only the table page.
 //   /t/<table>/<token>  phones (from the table's QR code)
 //   /screen             projector
 //   /admin, /admin/qr   staff
+// The look of the projector and the phones: "night" is 聖夜 (night.css), "" the plain paper look.
+// The admin pages always keep the paper look.
+const THEME: string = "night";
+
 async function main() {
   const root = document.getElementById("app")!;
   const path = location.pathname.replace(/\/+$/, "");
@@ -13,10 +18,12 @@ async function main() {
 
   if (table) {
     document.body.dataset.page = "table";
+    if (THEME) document.documentElement.classList.add(THEME);
     const { TablePage } = await import("./pages/Table");
     render(<TablePage n={Number(table[1])} k={table[2]} />, root);
   } else if (path === "/screen") {
     document.body.dataset.page = "screen";
+    if (THEME) document.documentElement.classList.add(THEME);
     const { ScreenPage } = await import("./pages/Screen");
     render(<ScreenPage />, root);
   } else if (path === "/admin") {

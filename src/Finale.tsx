@@ -1,10 +1,12 @@
-import { useEffect, useRef, useState } from "preact/hooks";
+import { useEffect, useLayoutEffect, useRef, useState } from "preact/hooks";
 import type { Place, View } from "../shared/game";
 import { fmt } from "./Dial";
 import { useFitText } from "./fit";
 import { GOLD, MAGIC, Magic } from "./Magic";
 import { Rig } from "./Spotlight";
 import { type Sfx, play, startLoop, stopLoop } from "./sound";
+import { Mascot } from "./Mascot";
+import { isNight } from "./ui";
 
 // The projector's final results, as a stage show. The admin's first press for a place dims the room and
 // starts a drumroll, with spotlights swinging over the podium; it runs until the admin's second press, when
@@ -12,7 +14,7 @@ import { type Sfx, play, startLoop, stopLoop } from "./sound";
 // first brings the room back up for a breath. 1位's roll stops into the dark: two heartbeats, then the
 // fanfare, the crown, rays and confetti. Each place's sound (podium_* from scripts/sfx/synth.js) was made on
 // the timeline of the cues below. A projector opened partway through shows where the show is, at rest (or
-// with the drumroll going, if one is).
+// with the drumroll going, if one is). Under 聖夜 the header's mascot then flies down to 1位 and cheers.
 
 export function Finale({ view }: { view: View }) {
   // the 特別賞 step, and the podium, as they were when this page opened: only what comes after plays its show
@@ -26,6 +28,7 @@ export function Finale({ view }: { view: View }) {
 function FinaleWait() {
   return (
     <div class="finale finale-wait">
+      {isNight() && <Mascot class="mascot-finale" mood="happy" />}
       <p class="finale-big display print">全問終了！</p>
       <p class="finale-sub">
         最終結果の発表まで、もうしばらくお待ちください<span class="finale-dots" aria-hidden="true"><span>.</span><span>.</span><span>.</span></span>
@@ -58,6 +61,8 @@ function Podium({ view, live }: { view: View; live: boolean }) {
   const [rays, setRays] = useState(false);
   const [jolt, setJolt] = useState(0); // a heartbeat shakes the screen
   const [flash, setFlash] = useState(0);
+  const [bot, setBot] = useState<"off" | "fly" | "here">("off"); // the mascot beside 1位 (聖夜 only)
+  const botAt = useRef<[number, number] | null>(null); // where its sparkles start, as fractions of the box
   const box = useRef<HTMLDivElement>(null);
   const beamEls = useRef<HTMLElement[]>([]);
   const cv = useRef<HTMLCanvasElement>(null);
@@ -88,7 +93,9 @@ function Podium({ view, live }: { view: View; live: boolean }) {
     setRisen(true);
     setNamed(n);
     setRolling(false);
-    setRays(f.places.slice(0, n).some((p) => p.rank === 1));
+    const champ = f.places.slice(0, n).some((p) => p.rank === 1);
+    setRays(champ);
+    setBot(champ && isNight() ? "here" : "off");
     if (last) {
       setLit(last.rank);
       setDark([DIM, 0.3]);
@@ -120,6 +127,7 @@ function Podium({ view, live }: { view: View; live: boolean }) {
       setLit(0);
       setDark([0, 1.2]);
       setRays(false);
+      setBot("off");
       t = 2.2;
     }
     at(t, () => {
@@ -179,6 +187,21 @@ function Podium({ view, live }: { view: View; live: boolean }) {
         m.confetti(0.9, 1, 90, -Math.PI / 2 - 0.55, 0.5, 26);
         m.emit(7, () => m.rain(1));
       });
+      if (isNight()) {
+        // the mascot leaves the header, swoops down beside the champion and sends it sparkles, which land
+        // with the gold burst
+        at(3.2, () => {
+          setBot("fly");
+          play("bot_fly");
+        });
+        at(3.2 + BOT_PATH - 0.3, () => {
+          const from = botAt.current;
+          if (!from) return;
+          m.emit(0.3, () => {
+            for (let k = 0; k < 3; k++) m.toward(from[0], from[1], x + (Math.random() - 0.5) * 0.08, y - 0.05 + (Math.random() - 0.5) * 0.06, GOLD[k % 4], 20);
+          });
+        });
+      }
       at(5.1, () => {
         setFlash((k) => k + 1);
         m.burst(x, y - 0.05, 140, 7, GOLD, { life: 2, g: 0.04 });
@@ -249,8 +272,70 @@ function Podium({ view, live }: { view: View; live: boolean }) {
       {[0, 1, 2, 3].map((i) => (
         <i class="spot-beam" ref={(el) => { if (el) beamEls.current[i] = el; }} aria-hidden="true" />
       ))}
+      {bot !== "off" && <ChampionBot fly={bot === "fly"} at={botAt} />}
       <canvas class="spot-fx" ref={cv} aria-hidden="true" />
       {flash > 0 && <i class="spot-flash" key={flash} aria-hidden="true" />}
+    </div>
+  );
+}
+
+// The mascot beside 1位: it sits at the top right of the champion's crown, hopping, with おめでとう！ in a bubble.
+// fly: it comes from the header's mascot (hidden meanwhile, see .champion-bot in style.css), growing as it
+// swoops over the title and out to the right and back up to its place, then bounces as it lands. It is
+// position: fixed so the flight can start above the finale's box, which clips.
+const BOT_PATH = 1.6; // seconds in the air
+const BOT_FLY = 1.9; // with the bounce on landing
+
+function ChampionBot({ fly, at }: { fly: boolean; at: { current: [number, number] | null } }) {
+  const el = useRef<HTMLDivElement>(null);
+  const [landed, setLanded] = useState(!fly);
+  useLayoutEffect(() => {
+    const me = el.current!;
+    const box = me.parentElement!;
+    const place = () => {
+      const b = box.getBoundingClientRect();
+      const teams = box.querySelector(".podium-1 .podium-teams")?.getBoundingClientRect();
+      if (!teams) return null;
+      const w = me.offsetWidth;
+      const h = me.offsetHeight;
+      const left = Math.min(b.right - w, teams.right - w * 0.3);
+      const top = Math.max(b.top, teams.top - h * 0.55);
+      me.style.left = `${left}px`;
+      me.style.top = `${top}px`;
+      at.current = [(left + w * 0.35 - b.left) / b.width, (top + h * 0.65 - b.top) / b.height];
+      return { b, x: left + w / 2, y: top + h / 2, h };
+    };
+    const p = place();
+    addEventListener("resize", place);
+    let anim: Animation | undefined;
+    if (fly && p && !matchMedia("(prefers-reduced-motion: reduce)").matches) {
+      const { b, x, y, h } = p;
+      const head = document.querySelector(".mascot-head")?.getBoundingClientRect();
+      const start = head ? [head.left + head.width / 2, head.top + head.height / 2] : [b.left - h, b.top - h];
+      const s0 = head ? head.height / h : 0.4;
+      const pts = [start, [b.left + b.width * 0.3, b.top - b.height * 0.1], [b.left + b.width * 0.98, b.top + b.height * 0.6], [x, y]];
+      const at3 = (t: number, i: number) => (1 - t) ** 3 * pts[0][i] + 3 * (1 - t) ** 2 * t * pts[1][i] + 3 * (1 - t) * t * t * pts[2][i] + t ** 3 * pts[3][i];
+      const ease = (u: number) => 0.5 - Math.cos(u * Math.PI) / 2;
+      const N = 40;
+      const frames: Keyframe[] = [];
+      for (let k = 0; k <= N; k++) {
+        const t = ease(k / N);
+        const tilt = Math.max(-22, Math.min(22, (at3(Math.min(1, t + 0.01), 0) - at3(t, 0)) * 0.5));
+        const sc = s0 + (1 - s0) * Math.min(1, t * 1.4);
+        frames.push({ offset: (k / N) * (BOT_PATH / BOT_FLY), transform: `translate(${at3(t, 0) - x}px, ${at3(t, 1) - y}px) rotate(${tilt}deg) scale(${sc})` });
+      }
+      frames.push({ offset: 0.92, transform: "scale(1.12, 0.88)" }, { offset: 1, transform: "none" });
+      anim = me.animate(frames, { duration: BOT_FLY * 1000, fill: "backwards" });
+      anim.onfinish = () => setLanded(true);
+    } else setLanded(true);
+    return () => {
+      removeEventListener("resize", place);
+      anim?.cancel();
+    };
+  }, []);
+  return (
+    <div class={`champion-bot${landed ? " landed" : ""}`} ref={el}>
+      <Mascot mood="happy" say={landed ? "おめでとう！" : undefined} />
     </div>
   );
 }
@@ -284,13 +369,18 @@ function Crown() {
 type SpecialView = NonNullable<View["special"]>;
 type Scene = "title" | "question" | "drum" | "win";
 type Cue = [number, string[], ((m: Magic) => void)?];
-const SP_SWELL = 3.8; // seconds the stardust takes to build up; then it keeps coming at that rate
+const SP_SWELL = 3.8;
+// 「…ですが、まだ終わりません！」 comes first (sp_lead), then the title's show starts this many seconds in
+const SP_LEAD = 2.6; // seconds the stardust takes to build up; then it keeps coming at that rate
 
 const bez = (a: number[], b: number[], c: number[], p: number) =>
   [0, 1].map((i) => (1 - p) ** 2 * a[i] + 2 * (1 - p) * p * b[i] + p * p * c[i]);
 
 const CUES: Record<Scene, Cue[]> = {
   title: [
+    [-SP_LEAD, ["but"]],
+    [-SP_LEAD + 1, ["kick"], (m) => m.burst(0.5, 0.3, 70, 6, GOLD, { life: 1.2 })],
+    [-0.35, ["leadOut"]],
     [0, [], (m) => m.emit(0.85, (p) => {
       const [x, y] = bez([0.06, 0.78], [0.3, 0.05], [0.5, 0.3], p);
       m.sp(x, y, { life: 0.9, size: 3, star: true });
@@ -362,17 +452,22 @@ function Special({ sp, from }: { sp: SpecialView; from: number }) {
       magic.current?.clear();
       setScene(s);
       setShown(new Set());
+      // the title starts with the lead-in: its cues sit before 0, so everything moves along by SP_LEAD
+      const lead = s === "title" ? SP_LEAD : 0;
       if (s === "drum") startLoop(SOUND[s]);
       else {
         stopLoop(0.03);
-        play(SOUND[s]);
+        if (lead) {
+          play("sp_lead");
+          timers.current.push(window.setTimeout(() => play(SOUND[s]), lead * 1000));
+        } else play(SOUND[s]);
       }
       for (const [t, keys, fx] of CUES[s]) {
         timers.current.push(
           window.setTimeout(() => {
             if (keys.length) setShown((x) => new Set([...x, ...keys]));
             if (fx && magic.current) fx(magic.current);
-          }, t * 1000),
+          }, (t + lead) * 1000),
         );
       }
     };
@@ -401,9 +496,14 @@ function Special({ sp, from }: { sp: SpecialView; from: number }) {
       <canvas class="mg-sky" ref={cv} aria-hidden="true" />
       {scene === "title" && (
         <div class="mg-title" key="title">
-          <p class="mg-letters mg-gold" aria-label="特別賞">
+          <div class={`mg-lead${shown.has("leadOut") ? " out" : ""}`}>
+            <p class={`mg-but mg-fade${on("but")}`}>…ですが、</p>
+            <p class={`mg-kick mg-gold${on("kick")}`}>まだ終わりません！</p>
+          </div>
+          {/* gold on each letter: on the line, its gradient would show the letters still to come */}
+          <p class="mg-letters" aria-label="特別賞">
             {[..."特別賞"].map((c, i) => (
-              <span class={on(`l${i}`)}>{c}</span>
+              <span class={`mg-gold${on(`l${i}`)}`}>{c}</span>
             ))}
           </p>
           <p class={`mg-sub mg-fade${on("sub")}`}>この1問だけで、いちばん近かったチームに</p>

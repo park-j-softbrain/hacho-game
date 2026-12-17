@@ -32,6 +32,7 @@ sound there and run the script again rather than editing the MP3.
 | pittari_a.mp3 | EXCELLENT (the closest table within 1 point, not on the 正解): 「ジャ、ジャーン！」, sparkles, applause |
 | pittari_b.mp3 | ぴったり (a needle on the 正解): a snare roll into 「ジャーン！」, sparkles, applause |
 | gap_show.mp3 | 途中経過: a swish as the axis grows, a marimba patter as the dots land, a timpani roll into a gong and chord as the top band comes up |
+| sp_lead.mp3 | 特別賞 0: a hush under 「…ですが、」, then timpani, cymbal and a brass sting with 「まだ終わりません！」 |
 | sp_title.mp3 | 特別賞 1: a harp glissando, a celesta note per letter, a bell, a harp pair with the prize |
 | sp_question.mp3 | 特別賞 2: a swish and harp chord for the card, bells for the 正解 |
 | sp_win.mp3 | 特別賞, the winner: timpani, cymbal and brass, then bells and a celesta run under the name |
@@ -43,4 +44,5 @@ sound there and run the script again rather than editing the MP3.
 | podium_hit3.mp3 | 3位 named: a hit and chord as the light lands, a celesta as the name comes up |
 | podium_hit2.mp3 | 2位 named: 「タ・ターン」, bells |
 | podium_hit1.mp3 | 1位 named: the dark, two heartbeats, a triplet as the lights return, the fanfare and applause |
+| bot_fly.mp3 | 1位's mascot flies down: a whoosh and a harp run, a springy pop on landing, a celesta wand chime |
 | miss.mp3 | a reveal where no table came within 5 points (replaced incorrect.mp3) |

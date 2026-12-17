@@ -4659,6 +4659,43 @@ label.check {
   padding-top: calc(22 * var(--sh, 1vh));
 }
 
+/* 「…ですが、まだ終わりません！」 before the title (Finale.tsx SP_LEAD); it fades as the shooting star comes */
+.mg-title {
+  position: relative;
+}
+
+.mg-lead {
+  position: absolute;
+  inset: calc(14 * var(--sh, 1vh)) 0 auto;
+  transition: opacity 0.35s;
+}
+
+.mg-lead.out {
+  opacity: 0;
+}
+
+.mg-but {
+  margin: 0;
+  font-size: calc(5 * var(--sh, 1vh));
+  font-weight: 900;
+  color: #fff;
+  text-shadow: 0 0 calc(1 * var(--sh, 1vh)) #b9a8ff;
+}
+
+.mg-kick {
+  margin: calc(2 * var(--sh, 1vh)) 0 0;
+  font-size: calc(12 * var(--sh, 1vh));
+  line-height: 1.2;
+  opacity: 0;
+  transform: scale(2.2);
+  transition: opacity 0.15s, transform 0.45s cubic-bezier(0.2, 1.5, 0.4, 1);
+}
+
+.mg-kick.on {
+  opacity: 1;
+  transform: none;
+}
+
 .mg-letters {
   display: inline-flex;
   gap: calc(1 * var(--sh, 1vh));
@@ -5078,4 +5115,202 @@ label.check {
 .gap-phone .gap-chart {
   flex: none;
   height: 100%;
+}
+
+/* ---- the mascot (Mascot.tsx): floats, waves, and says a line in a bubble ---- */
+.mascot {
+  position: relative;
+  flex: none;
+  pointer-events: none;
+}
+
+.mascot-svg {
+  display: block;
+  width: 100%;
+  height: auto;
+  overflow: visible;
+  filter: drop-shadow(0 0.6em 0.9em #0006);
+  animation: mascot-bob 3.2s ease-in-out infinite;
+}
+
+@keyframes mascot-bob {
+  0%, 100% { transform: translateY(0) rotate(-1.5deg); }
+  50% { transform: translateY(-5%) rotate(1.5deg); }
+}
+
+.mascot-glow {
+  transform-origin: 60px 118px;
+  animation: mascot-glow 0.5s ease-in-out infinite alternate;
+}
+
+@keyframes mascot-glow {
+  from { opacity: 0.55; transform: scale(0.95, 0.85); }
+  to { opacity: 1; transform: scale(1.08, 1.18); }
+}
+
+.mascot-hand {
+  transform-origin: 83px 76px;
+}
+
+.mascot-normal .mascot-hand {
+  animation: mascot-wave 1.6s ease-in-out infinite;
+}
+
+.mascot-happy .mascot-hand {
+  animation: mascot-wave 0.7s ease-in-out infinite;
+}
+
+.mascot-think .mascot-hand {
+  transform: rotate(48deg);
+}
+
+@keyframes mascot-wave {
+  0%, 100% { transform: rotate(0deg); }
+  25% { transform: rotate(-14deg); }
+  55% { transform: rotate(10deg); }
+  75% { transform: rotate(-10deg); }
+}
+
+.mascot-happy .mascot-ball {
+  transform-origin: 90px 14px;
+  animation: mascot-ball 0.3s ease-in-out infinite alternate;
+}
+
+@keyframes mascot-ball {
+  to { transform: scale(1.4); }
+}
+
+/* the line it says: a bubble up and to the right of its head */
+.mascot-say {
+  position: absolute;
+  left: 78%;
+  top: 4%;
+  z-index: 1;
+  padding: 0.35em 0.9em;
+  border-radius: 999px;
+  background: #fff;
+  color: #0d2c54;
+  font-weight: 900;
+  white-space: nowrap;
+  box-shadow: 0 0.2em 0.6em #0004;
+  animation: mascot-say-in 0.4s cubic-bezier(0.2, 1.4, 0.4, 1) both;
+}
+
+.mascot-say::after {
+  content: "";
+  position: absolute;
+  left: 0.6em;
+  bottom: -0.45em;
+  border: 0.3em solid transparent;
+  border-top: 0.5em solid #fff;
+  border-left-width: 0.15em;
+}
+
+@keyframes mascot-say-in {
+  from { opacity: 0; transform: scale(0.4) translateY(0.5em); transform-origin: left bottom; }
+}
+
+/* in the projector's header, in place of the logo */
+.mascot-head {
+  width: calc(8.5 * var(--sh, 1vh));
+  margin: calc(-2.5 * var(--sh, 1vh)) 0 calc(-2 * var(--sh, 1vh));
+}
+
+.mascot-head .mascot-say {
+  font-size: calc(2.2 * var(--sh, 1vh));
+}
+
+/* what the header mascot says, as a bubble after the title */
+.brand-say {
+  position: relative;
+  flex: none;
+  margin-left: calc(1 * var(--sw, 1vw));
+  padding: 0.3em 0.9em;
+  border-radius: 999px;
+  background: #fff;
+  color: #0d2c54;
+  font-size: calc(2.2 * var(--sh, 1vh));
+  font-weight: 900;
+  white-space: nowrap;
+  animation: mascot-say-in 0.4s cubic-bezier(0.2, 1.4, 0.4, 1) both;
+}
+
+/* in the lobby, above the call to join */
+.mascot-lobby {
+  width: calc(17 * var(--sh, 1vh));
+}
+
+.mascot-lobby .mascot-say {
+  font-size: calc(2.8 * var(--sh, 1vh));
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .mascot-svg,
+  .mascot-glow,
+  .mascot-hand,
+  .mascot-ball {
+    animation: none !important;
+  }
+}
+
+/* the 聖夜 extras on the dial: hidden in the paper look */
+.dial-lights,
+.needle-star {
+  display: none;
+}
+
+/* on the phone's waiting screens, in place of the starburst */
+.mascot-phone {
+  width: min(42vw, 26vh);
+  margin: 0 auto 8px;
+  /* the bubble sticks out to the right: shift left so the two together sit in the middle */
+  translate: -16% 0;
+}
+
+.mascot-phone .mascot-say {
+  left: 72%;
+  top: -4%;
+  font-family: var(--display);
+  font-weight: 400;
+  font-size: min(5.2vw, 3.4vh);
+}
+
+/* 1位's mascot (Finale.tsx ChampionBot): beside the crown, above the dark and the beams, under the confetti.
+   While it is out, the header's mascot is gone: it is the one that flew down. */
+.champion-bot {
+  position: fixed;
+  z-index: 7;
+  width: calc(17 * var(--sh, 1vh));
+  font-size: calc(3.2 * var(--sh, 1vh));
+  pointer-events: none;
+}
+
+.champion-bot .mascot-say {
+  font-family: var(--display);
+  font-weight: 400;
+}
+
+.champion-bot.landed .mascot-svg {
+  animation: champion-hop 0.8s ease-in-out infinite;
+}
+
+@keyframes champion-hop {
+  0%, 100% { transform: translateY(0) rotate(-4deg); }
+  50% { transform: translateY(-9%) rotate(4deg); }
+}
+
+.screen:has(.champion-bot) .mascot-head {
+  visibility: hidden;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .champion-bot.landed .mascot-svg {
+    animation: none;
+  }
+}
+
+/* 全問終了: above the title, on the projector and the phones */
+.mascot-finale {
+  width: min(30vw, 22vh);
+  margin: 0 auto;
 }
