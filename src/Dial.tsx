@@ -1,5 +1,5 @@
 import type { ComponentChildren } from "preact";
-import { useId, useRef, useState } from "preact/hooks";
+import { useId, useRef } from "preact/hooks";
 import { bandColor, endLabel } from "../shared/color";
 import { type Scale, formatValue, fractionOf, snap } from "../shared/game";
 
@@ -71,42 +71,7 @@ const TICKS = (() => {
   return { major, minor };
 })();
 
-// A dial with many steps zooms in while it is held still. Each zoom shows 1/ZOOM_FACTOR of what was on
-// the arc, but never fewer than ZOOM_STEPS steps either side of the needle; held still again while zoomed,
-// it zooms once more, down to that floor, where a finger sets it one step at a time. So a wide dial
-// (0〜50,000日 at 1日) goes 50,000 → 3,125 → 600 days on the arc, and a narrow one zooms once.
-export const ZOOM_STEPS = 300;
-const ZOOM_FACTOR = 16;
-const HOLD_MS = 400;
-const HOLD_SLOP = 8; // px a finger may wander and still be holding still
 const NEAR = 0.3; // radians (about 17°): grabbing this close to the needle turns it from where it is
-
-// The part of the range on the arc while zoomed, left end first like a Scale.
-export type Zoom = { min: number; max: number };
-
-const width = (sc: { min: number; max: number }) => Math.abs(sc.max - sc.min);
-
-export function zoomable(sc: Scale): boolean {
-  return !sc.band && width(sc) / sc.step > 4 * ZOOM_STEPS;
-}
-
-// More than one zoom before the arc holds single steps: holding still again zooms further.
-export function zoomsTwice(sc: Scale): boolean {
-  return zoomable(sc) && width(sc) / ZOOM_FACTOR > 2 * ZOOM_STEPS * sc.step;
-}
-
-// The next zoom in from what is on the arc now, or null when it already shows single steps.
-function zoomAround(sc: Scale, on: { min: number; max: number }, v: number): Zoom | null {
-  const floor = 2 * ZOOM_STEPS * sc.step;
-  if (width(on) <= floor) return null;
-  // a whole even number of steps, so the ends read as whole steps
-  const span = Math.max(floor, 2 * sc.step * Math.round(width(on) / ZOOM_FACTOR / (2 * sc.step)));
-  const lo = Math.min(sc.min, sc.max);
-  const hi = Math.max(sc.min, sc.max);
-  // centred on the needle's step
-  const a = Math.min(hi - span, Math.max(lo, snap(sc, v) - span / 2));
-  return sc.max >= sc.min ? { min: a, max: a + span } : { min: a + span, max: a };
-}
 
 // hollow: a needle the table hasn't sent yet (admin view); best: the closest answer
 export type Marker = { n: number; v: number; best?: boolean; hollow?: boolean };
@@ -120,7 +85,6 @@ type Props = {
   markers?: Marker[]; // every table's needle (projector / admin)
   onChange?: (v: number) => void; // while dragging
   onCommit?: (v: number) => void; // on release
-  onZoom?: (z: Zoom | null) => void; // a held dial zoomed in, or let go
   disabled?: boolean;
   label?: string;
   sweep?: boolean; // the answer line swings in from the left end (projector reveal)
@@ -136,7 +100,6 @@ export function Dial({
   markers,
   onChange,
   onCommit,
-  onZoom,
   disabled,
   label,
   sweep,
@@ -145,24 +108,9 @@ export function Dial({
   children,
 }: Props) {
   const svg = useRef<SVGSVGElement>(null);
-  const [zoom, setZoom] = useState<Zoom | null>(null);
-  // While dragging: the finger's last angle, the needle unsnapped (so slow turns add up), the last value
-  // sent, and the hold timer. hx/hy: where the finger has to stay for the next zoom; cx/cy: where it is; zoomed: what the arc shows
-  // after the last zoom; rearm: a further zoom is possible, so moving restarts the hold instead of ending it.
-  const drag = useRef<{
-    a: number;
-    hx: number;
-    hy: number;
-    cx: number;
-    cy: number;
-    exact: number;
-    last: number;
-    timer: number;
-    zoomed: Zoom | null;
-    rearm: boolean;
-  } | null>(null);
-  const shown: Scale = zoom ? { ...scale, ...zoom } : scale;
-  const pos = (v: number) => 100 * fractionOf(shown, v);
+  // While dragging: the finger's last angle, the needle unsnapped (so slow turns add up), the last value sent.
+  const drag = useRef<{ a: number; exact: number; last: number } | null>(null);
+  const pos = (v: number) => 100 * fractionOf(scale, v);
   // Pattern ids must be unique when two dials share a page.
   const id = useId().replace(/[^\w-]/g, "");
   const interactive = !!onChange && !disabled;
@@ -176,18 +124,13 @@ export function Dial({
   const valueAt = (a: number, on: Scale) => on.min + (1 - a / Math.PI) * (on.max - on.min);
   const send = (exact: number) => {
     const d = drag.current!;
-    const lo = Math.min(shown.min, shown.max);
-    const hi = Math.max(shown.min, shown.max);
+    const lo = Math.min(scale.min, scale.max);
+    const hi = Math.max(scale.min, scale.max);
     d.exact = Math.min(hi, Math.max(lo, exact));
     const v = snap(scale, d.exact);
     if (v !== d.last) onChange!(v);
     d.last = v;
   };
-  const zoomTo = (z: Zoom | null) => {
-    setZoom(z);
-    onZoom?.(z);
-  };
-
   const down = (e: PointerEvent) => {
     if (!interactive) return;
     try {
@@ -197,64 +140,28 @@ export function Dial({
     }
     const a = angleAt(e);
     const now = value ?? snap(scale, (scale.min + scale.max) / 2);
-    const [x, y] = [e.clientX, e.clientY];
-    drag.current = { a, hx: x, hy: y, cx: x, cy: y, exact: now, last: now, timer: 0, zoomed: null, rearm: false };
+    drag.current = { a, exact: now, last: now };
     // Far from the needle: it jumps under the finger. Near it: it turns on from where it is.
     if (Math.abs(a - Math.PI * (1 - fractionOf(scale, now))) > NEAR) send(valueAt(a, scale));
-    if (zoomable(scale)) hold(scale);
-  };
-  // Zoom in one more level if the finger stays still for HOLD_MS. `on` is what the arc shows now.
-  const hold = (on: { min: number; max: number }) => {
-    const d = drag.current!;
-    clearTimeout(d.timer);
-    d.timer = window.setTimeout(() => {
-      const d = drag.current;
-      if (!d) return;
-      const z = zoomAround(scale, on, d.exact);
-      if (!z) return;
-      zoomTo(z);
-      // a further zoom needs the finger to stop again where it is now
-      d.hx = d.cx;
-      d.hy = d.cy;
-      d.zoomed = z;
-      d.rearm = !!zoomAround(scale, z, d.exact);
-      try {
-        navigator.vibrate?.(15);
-      } catch {
-        // no vibration on this phone
-      }
-    }, HOLD_MS);
   };
   const move = (e: PointerEvent) => {
     const d = drag.current;
     if (!d) return;
-    d.cx = e.clientX;
-    d.cy = e.clientY;
-    if (Math.hypot(e.clientX - d.hx, e.clientY - d.hy) > HOLD_SLOP) {
-      if (d.rearm && d.zoomed) {
-        // zoomed and still able to zoom further: stopping again (from here) zooms in once more
-        d.hx = e.clientX;
-        d.hy = e.clientY;
-        hold(d.zoomed);
-      } else clearTimeout(d.timer);
-    }
     const a = angleAt(e);
-    send(d.exact - ((a - d.a) / Math.PI) * (shown.max - shown.min));
+    send(d.exact - ((a - d.a) / Math.PI) * (scale.max - scale.min));
     d.a = a;
   };
   const up = () => {
     const d = drag.current;
     if (!d) return;
-    clearTimeout(d.timer);
     drag.current = null;
-    if (zoom) zoomTo(null);
     onCommit?.(d.last);
   };
 
   return (
     <svg
       ref={svg}
-      class={`dial${interactive ? " dial-live" : ""}${zoom ? " dial-zoomed" : ""}${drawIn ? " dial-draw" : ""}`}
+      class={`dial${interactive ? " dial-live" : ""}${drawIn ? " dial-draw" : ""}`}
       viewBox="-10 -10 220 120"
       role="img"
       aria-label={label ?? (value != null ? `ダイヤル。針は${fmtOn(scale, value)}の位置` : "ダイヤル")}

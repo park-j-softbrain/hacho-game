@@ -841,6 +841,45 @@ describe("free-input questions", () => {
     expect(phone.result!.texts).toEqual({ 2: "パンケーキ" });
   });
 
+  it("takes off the average of the totals when the question says avg", () => {
+    const s = initialState([...Q, { ...FREE, worth: undefined }]);
+    s.tableCount = 3;
+    const free = s.questions[Q.length];
+    expect(free.avg).toBe(true);
+    s.adjust = { 1: 30, 2: 60, 3: 0 }; // totals 30, 60, 0: average 30
+    applyAdmin(s, { t: "start", qid: free.id }, 0);
+    applyTable(s, 1, { t: "submitText", text: "ホットケーキ" }, 1000);
+    applyAdmin(s, { t: "reveal" }, 2000);
+    expect(s.results[free.id].points).toEqual({ 1: -30, 2: 0, 3: 0 });
+    expect(s.results[free.id].minus).toBe(30);
+    expect(buildView(s, { role: "admin", tokens: {} }, new Set(), 2000).admin!.average).toBe(30);
+    // a later change to the totals doesn't move what it already took off when it is scored again
+    s.adjust[2] = 600;
+    applyAdmin(s, { t: "updateQuestion", id: free.id, question: { ...FREE, worth: undefined, answer: "ホットケーキ/パンケーキ" } }, 3000);
+    expect(s.results[free.id].points[1]).toBe(-30);
+    // switching it to a fixed number scores it with that
+    applyAdmin(s, { t: "updateQuestion", id: free.id, question: { ...FREE, worth: 50 } }, 4000);
+    expect(free.avg).toBeUndefined();
+    expect(s.results[free.id].points[1]).toBe(-50);
+  });
+
+  it("imports a free row with a blank or 平均 配点 as avg, and a number as fixed", () => {
+    const row = (w: string) => parsed(`${HEADER}\nナンセンスクイズ\t問\tx\tx\tホットケーキ\t解説\t60\t${w}\t`)[0];
+    expect(row("")).toMatchObject({ avg: true });
+    expect(row("平均")).toMatchObject({ avg: true });
+    expect(row("100")).toMatchObject({ worth: 100 });
+    expect(row("100").avg).toBeUndefined();
+  });
+
+  it("moves an old free question on the old default 100 to the average", () => {
+    const s = initialState([FREE, { ...FREE, worth: 40 }]);
+    s.version = 2;
+    for (const q of s.questions) delete q.avg;
+    migrate(s);
+    expect(s.questions[0].avg).toBe(true);
+    expect(s.questions[1].avg).toBeUndefined();
+  });
+
   it("re-scores a revealed free question when its answer is edited", () => {
     const s = freeStarted();
     const q = s.questions[0];

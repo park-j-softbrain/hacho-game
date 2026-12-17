@@ -18,7 +18,8 @@ import {
   scaleOf,
   snap,
 } from "../../shared/game";
-import { Dial, Ends, Shown, type Zoom, fmt, fmtOn, widestLabel, zoomable, zoomsTwice } from "../Dial";
+import { Dial, Ends, Shown, fmt, fmtOn, widestLabel } from "../Dial";
+import { NudgeButton, Ruler, fineDial } from "../Fine";
 import { serverNow, useGame, useTick } from "../net";
 import { click, play, useSound } from "../sound";
 import { useFitText } from "../fit";
@@ -247,14 +248,11 @@ function Answering({ view, send }: { view: View; send: Send }) {
     setPos(v);
   };
   const moveTimer = useRef<ReturnType<typeof setTimeout>>(undefined);
-  // The dial held and zoomed in: its ends show the part of the range on the arc.
-  const [zoom, setZoom] = useState<Zoom | null>(null);
   useTick(250);
 
   // New question: start from the middle (or wherever this table already answered).
   useEffect(() => {
     setPos(answer?.v ?? middle);
-    setZoom(null);
   }, [view.qid]);
   // Another phone at the same table submitted: follow it.
   useEffect(() => {
@@ -269,9 +267,9 @@ function Answering({ view, send }: { view: View; send: Send }) {
     moveTimer.current = setTimeout(() => send({ t: "move", v }), 250);
   };
   const widest = widestLabel(sc);
-  // ◀ ▶ move one step toward that end of the dial.
-  const nudge = (d: number) => {
-    const v = snap(sc, posRef.current + d * sc.step * Math.sign(sc.max - sc.min));
+  // ◀ ▶ move toward that end of the dial: one step per tap, more at a time while held.
+  const nudge = (d: number, steps = 1) => {
+    const v = snap(sc, posRef.current + d * steps * sc.step * Math.sign(sc.max - sc.min));
     move(v);
     commit(v);
   };
@@ -280,26 +278,15 @@ function Answering({ view, send }: { view: View; send: Send }) {
     <div class="phone-round answering">
       <QuestionHead view={view} />
       <Countdown startedAt={view.startedAt} deadline={view.deadline} />
-      <DialCard zoomed={!!zoom}>
-        {zoom && <span class="zoom-badge">拡大中</span>}
-        <Dial
-          scale={sc}
-          value={pos}
-          onChange={move}
-          onCommit={commit}
-          onZoom={setZoom}
-          disabled={locked}
-        />
-        {zoom ? (
-          <Ends left={fmtOn(sc, zoom.min)} right={fmtOn(sc, zoom.max)} />
-        ) : (
-          <Ends left={view.question!.left} right={view.question!.right} />
-        )}
+      <DialCard>
+        <Dial scale={sc} value={pos} onChange={move} onCommit={commit} disabled={locked} />
+        <Ends left={view.question!.left} right={view.question!.right} />
+        {fineDial(sc) && <Ruler scale={sc} value={pos} onChange={move} onCommit={commit} disabled={locked} />}
       </DialCard>
       <div class="nudge">
-        <button onClick={() => nudge(-1)} disabled={locked} aria-label="左へ">
+        <NudgeButton scale={sc} d={-1} onStep={nudge} disabled={locked} label="左へ">
           <Chevron d="M15 5 L8 12 L15 19" />
-        </button>
+        </NudgeButton>
         {sc.band ? (
           <Fit class="nudge-value nudge-color">
             <Shown scale={sc} v={pos} />
@@ -343,9 +330,9 @@ function Answering({ view, send }: { view: View; send: Send }) {
             }}
           />
         )}
-        <button onClick={() => nudge(1)} disabled={locked} aria-label="右へ">
+        <NudgeButton scale={sc} d={1} onStep={nudge} disabled={locked} label="右へ">
           <Chevron d="M9 5 L16 12 L9 19" />
-        </button>
+        </NudgeButton>
       </div>
       {answer?.submitted ? (
         <div class="submitted">
@@ -373,11 +360,8 @@ function Answering({ view, send }: { view: View; send: Send }) {
       )}
       {!answer?.submitted && !timeUp && (
         <p class="hint">
-          {zoomsTwice(sc)
-            ? "ダイヤルを長押しすると拡大します。拡大中に指を止めると、さらに拡大します。"
-            : zoomable(sc)
-              ? "ダイヤルを長押しすると拡大します。"
-              : ""}
+          {fineDial(sc) ? "下のものさしを左右になでると、細かく合わせられます。" : ""}
+          {sc.band ? "" : "‹ › は押し続けると速く動きます。"}
           {isDateUnit(sc.unit) ? "日付をタップすると、カレンダーから選べます。" : sc.band ? "" : "数字をタップすると、直接入力できます。"}
           時間切れのときは、針の位置がそのまま回答になります
         </p>
@@ -558,13 +542,17 @@ function NumberEntry({ scale, disabled, onEnter }: { scale: Scale; disabled: boo
 function HowtoTry({ view }: { view: View }) {
   const ex = HOWTO_EXAMPLE;
   const sc = scaleOf(ex);
-  const [pos, setPos] = useState(() => snap(sc, (sc.min + sc.max) / 2));
+  const [pos, setPosState] = useState(() => snap(sc, (sc.min + sc.max) / 2));
+  // read by held ‹ ›, whose repeats come faster than renders
+  const posRef = useRef(pos);
   const move = (v: number) => {
-    if (v === pos) return;
-    click(Math.floor(fractionOf(sc, v) * 10) !== Math.floor(fractionOf(sc, pos) * 10));
-    setPos(v);
+    const from = posRef.current;
+    if (v === from) return;
+    click(Math.floor(fractionOf(sc, v) * 10) !== Math.floor(fractionOf(sc, from) * 10));
+    posRef.current = v;
+    setPosState(v);
   };
-  const nudge = (d: number) => move(snap(sc, pos + d * sc.step * 5));
+  const nudge = (d: number, steps = 1) => move(snap(sc, posRef.current + d * steps * sc.step));
   return (
     <div class="phone-round answering">
       <div class="q-head">
@@ -576,15 +564,16 @@ function HowtoTry({ view }: { view: View }) {
       <DialCard>
         <Dial scale={sc} value={pos} onChange={move} label="ためしに回すダイヤル" />
         <Ends left={ex.left} right={ex.right} />
+        {fineDial(sc) && <Ruler scale={sc} value={pos} onChange={move} />}
       </DialCard>
       <div class="nudge">
-        <button onClick={() => nudge(-1)} aria-label="左へ">
+        <NudgeButton scale={sc} d={-1} onStep={nudge} label="左へ">
           <Chevron d="M15 5 L8 12 L15 19" />
-        </button>
+        </NudgeButton>
         <Fit class="nudge-value long">{fmtOn(sc, pos)}</Fit>
-        <button onClick={() => nudge(1)} aria-label="右へ">
+        <NudgeButton scale={sc} d={1} onStep={nudge} label="右へ">
           <Chevron d="M9 5 L16 12 L9 19" />
-        </button>
+        </NudgeButton>
       </div>
       <p class="hint">ためしに針を回してみましょう（送信されません）。説明はスクリーンをご覧ください</p>
     </div>
@@ -605,14 +594,14 @@ function Spread({ best, worst, mine }: { best: Extreme | null; worst: Extreme | 
     <div class="spread">
       {width > 0 && (
         <>
-          <div class="spread-bar" role="img" aria-label={`いちばん近いチームのズレ${fmt(best.miss)}点、あなた${fmt(mine)}点、おしかった賞${fmt(worst.miss)}点`}>
+          <div class="spread-bar" role="img" aria-label={`いちばん近いチームのズレ${fmt(best.miss)}点、あなた${fmt(mine)}点、もう一息${fmt(worst.miss)}点`}>
             <i class="spread-mark spread-mine" style={{ left: `${at}%` }}>
               <span>あなた</span>
             </i>
           </div>
           <div class="spread-ends" aria-hidden="true">
             <span>いちばん近い {fmt(best.miss)}点</span>
-            <span>おしかった賞 {fmt(worst.miss)}点</span>
+            <span>もう一息 {fmt(worst.miss)}点</span>
           </div>
         </>
       )}
@@ -620,7 +609,7 @@ function Spread({ best, worst, mine }: { best: Extreme | null; worst: Extreme | 
         {top
           ? "今回いちばん近いチームです！"
           : width > 0 && mine >= worst.miss
-            ? "今回のおしかった賞です。次で取り返しましょう！"
+            ? "今回は「もう一息」でした。次で取り返しましょう！"
             : `いちばん近いチームまで あと${fmt(mine - best.miss)}点`}
       </p>
     </div>
@@ -744,8 +733,8 @@ function QuestionHead({ view }: { view: View }) {
   );
 }
 
-function DialCard({ children, zoomed }: { children: ComponentChildren; zoomed?: boolean }) {
-  return <div class={`dial-card${zoomed ? " zoomed" : ""}`}>{children}</div>;
+function DialCard({ children }: { children: ComponentChildren }) {
+  return <div class="dial-card">{children}</div>;
 }
 
 function Chevron({ d }: { d: string }) {

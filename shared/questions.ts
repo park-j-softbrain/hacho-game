@@ -68,6 +68,7 @@ export const TSV_HEADER = ["お題", "左", "右", "正解", "解説", "所要�
 // With a header row (a cell reads お題), columns are found by name, in any order, and unknown columns
 // (カテゴリ, ＃, メモ…) are ignored. Without one the fixed order is
 // お題, 左, 右, 正解, 解説(任意), 所要時間(秒, 空なら60秒), 配点(空なら100), 針の刻み(空なら範囲の約1%).
+// A free-input question's 配点 is what a right answer takes off; empty or 平均 takes the average of every table's total.
 // 正解 and 針の刻み are in the question's own unit ("0m"〜"5,000m" なら 3776, 10).
 // When 左 and 右 both hold a colour code ("明るい赤 #FF9A9A"), 正解 is a colour too.
 // A JSON array also works.
@@ -148,8 +149,11 @@ export function parseQuestions(text: string): { questions: QuestionInput[] } | {
     }
     const seconds = toSeconds(rawSeconds);
     if (seconds === null) return { error: at + secondsError(num("所要時間(秒)")) };
-    const worth = rawWorth ? toNumber(rawWorth) : undefined;
-    if (worth === null) return { error: `${at}${num("配点")}は1以上の整数にしてください（空欄なら100）` };
+    const avg = free && (!rawWorth || rawWorth.trim().startsWith("平均"));
+    const worth = rawWorth && !avg ? toNumber(rawWorth) : undefined;
+    if (worth === null) {
+      return { error: `${at}${num("配点")}は1以上の整数にしてください（${free ? "空欄か「平均」なら全テーブルの合計の平均" : "空欄なら100"}）` };
+    }
     const step = rawStep && !free ? toNumber(rawStep) : undefined;
     if (step === null) return { error: `${at}${num("針の刻み")}は数字にしてください（空欄なら範囲の約1%）` };
     if (free) {
@@ -161,7 +165,7 @@ export function parseQuestions(text: string): { questions: QuestionInput[] } | {
         answer: rawTarget,
         ...(comment ? { comment } : {}),
         ...(seconds ? { seconds } : {}),
-        ...(worth !== undefined ? { worth } : {}),
+        ...(avg ? { avg } : worth !== undefined ? { worth } : {}),
         ...(practice ? { practice } : {}),
       };
       const problem = questionProblem(q);
@@ -278,7 +282,7 @@ export function toTsv(questions: Question[]): string {
     q.answer ?? q.color ?? (isDateUnit(rangeOf(q.left, q.right).unit) ? formatValue(q.target, rangeOf(q.left, q.right).unit) : String(q.target)),
     q.comment ?? "",
     String(q.seconds),
-    String(q.worth),
+    q.avg ? "平均" : String(q.worth),
     q.step !== undefined ? String(q.step) : "",
     q.practice ? "練習問題" : "",
   ]);

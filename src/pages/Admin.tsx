@@ -6,6 +6,7 @@ import {
   MAX_SECONDS,
   MAX_TABLES,
   MIN_SECONDS,
+  type Question,
   type QuestionInput,
   type View,
   answerShown,
@@ -471,6 +472,16 @@ function SpecialControls({ view, send, podiumDone }: { view: View; send: Send; p
   );
 }
 
+// What a free question takes off a table that gets it right, as the admin's hint says it.
+function freeMinusText(view: View, q: Question): string {
+  if (!q.avg) return `正解したテーブルは合計から${q.worth}点ひかれます。`;
+  const res = view.admin!.results[q.id];
+  if (view.phase === "reveal" && res) {
+    return `正解したテーブルは、全テーブルの合計の平均 ${fmt(res.minus ?? 0)}点が合計からひかれました。`;
+  }
+  return `正解したテーブルは、正解発表のときの全テーブルの合計の平均（今なら${fmt(view.admin!.average)}点）が合計からひかれます。`;
+}
+
 function Answers({ view }: { view: View }) {
   const answers = new Map((view.answers ?? []).map((a) => [a.n, a]));
   const q = view.admin!.questions.find((x) => x.id === view.qid);
@@ -502,7 +513,7 @@ function Answers({ view }: { view: View }) {
           <div class="answers-dial">
             <p class="small">
               自由回答の問題です。回答が「{q.answer}」の言葉を含めば正解です（全角・半角、カタカナ・ひらがなの違いは問いません）。
-              正解したテーブルは合計から{q.worth}点ひかれます。判定がおかしいときは、スコアの点数をクリックして直せます。
+              {freeMinusText(view, q)}判定がおかしいときは、スコアの点数をクリックして直せます。
             </p>
             <div class="answers-stats">
               <div class="stat">
@@ -784,7 +795,7 @@ function Questions({ view, send }: { view: View; send: Send }) {
               {q.special && <p class="small special-badge">★ 特別賞の問題：この問題でいちばん近かったチームに、1位のあとで特別賞を発表します</p>}
               {isFree(q) ? (
                 <p class="question-meta">
-                  自由回答・正解 <b class="display">{answerShown(q.answer!)}</b>・{q.seconds}秒・正解で−{q.worth}点
+                  自由回答・正解 <b class="display">{answerShown(q.answer!)}</b>・{q.seconds}秒・正解で−{q.avg ? "全テーブルの合計の平均" : `${q.worth}点`}
                 </p>
               ) : (
                 <p class="question-meta">
@@ -939,12 +950,14 @@ function QuestionForm({
   const [comment, setComment] = useState(initial?.comment ?? "");
   const [seconds, setSeconds] = useState(String(initial?.seconds ?? DEFAULT_SECONDS));
   const [worth, setWorth] = useState(String(initial?.worth ?? DEFAULT_WORTH));
+  // a free question takes off the average of the totals unless a fixed number is chosen
+  const [avg, setAvg] = useState(initial ? !!initial.avg || (isFree(initial) && initial.worth === undefined) : true);
   const [step, setStep] = useState(initial?.step !== undefined ? String(initial.step) : "");
   const [practice, setPractice] = useState(!!initial?.practice);
   const num = (v: string) => (v.trim() === "" ? NaN : Number(v));
   const color = colorEnds(left, right) && !/^\s*-?[\d.]+\s*$/.test(target);
   const q: QuestionInput = free
-    ? { prompt, left: "", right: "", target: 0, answer, comment, seconds: num(seconds), worth: num(worth), practice }
+    ? { prompt, left: "", right: "", target: 0, answer, comment, seconds: num(seconds), ...(avg ? { avg: true } : { worth: num(worth) }), practice }
     : {
         prompt,
         left,
@@ -1048,8 +1061,22 @@ function QuestionForm({
           onInput={(e) => setSeconds(e.currentTarget.value)}
         />
       </label>
+      {free && (
+        <fieldset class="minus-choice">
+          <legend>正解したときに合計からひく点数</legend>
+          <label class="check">
+            <input type="radio" name="minus" checked={avg} onChange={() => setAvg(true)} />
+            全テーブルの合計の平均（正解発表のときの点数で計算します）
+          </label>
+          <label class="check">
+            <input type="radio" name="minus" checked={!avg} onChange={() => setAvg(false)} />
+            決まった点数
+          </label>
+        </fieldset>
+      )}
+      {(!free || !avg) && (
       <label>
-        {free ? "配点（正解したときに合計からひく点数）" : "配点（範囲の端から端までずれたときの点数）"}
+        {free ? "ひく点数" : "配点（範囲の端から端までずれたときの点数）"}
         <input
           type="number"
           min={1}
@@ -1059,6 +1086,7 @@ function QuestionForm({
           onInput={(e) => setWorth(e.currentTarget.value)}
         />
       </label>
+      )}
       {!free && (
       <label>
         針の刻み（空欄なら{formatStep(sc.step, sc.unit)}{isDateUnit(sc.unit) ? "。日付のダイヤルは日数か月数" : ""}）
@@ -1160,7 +1188,7 @@ function Settings({ view, send }: { view: View; send: Send }) {
         合計と順位を最後の結果発表まで隠す
       </label>
       <p class="muted small">
-        オンのあいだ、スクリーンとスマホには毎問の「いちばん近い」「おしかった賞」と、途中経過（トップからの差の散らばり。どれがどのテーブルかは出しません）だけを出します。この画面には合計がそのまま出ます。
+        オンのあいだ、スクリーンとスマホには毎問の「いちばん近い」「もう一息」と、途中経過（トップからの差の散らばり。どれがどのテーブルかは出しません）だけを出します。この画面には合計がそのまま出ます。
       </p>
     </section>
   );

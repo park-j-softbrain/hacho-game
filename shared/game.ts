@@ -18,6 +18,9 @@ export type Question = {
   // 自由回答の問題の正解。回答がこの言葉を含めば正解で、配点のぶん合計が減る。
   // 「/」で区切ると、どれか1つを含めば正解。この問題では left・right は空、target は 0
   answer?: string;
+  // 自由回答の問題で、ひく点数を決まった点数（worth）ではなく、正解発表のときの全テーブルの合計の平均にする。
+  // 配点を空欄で読み込んだ自由回答の問題はこれになる
+  avg?: boolean;
   practice?: boolean; // 練習問題: played like any other, but never added to the totals and not numbered
   // 特別賞の問題: counts like any other, and its closest table also wins the 特別賞, announced after 1位.
   // At most one question has it; the admin can move it to another question at any time.
@@ -64,7 +67,7 @@ export type QuestionInput = Omit<Question, "id" | "seconds" | "worth"> & { secon
 export const DEFAULT_WORTH = 100;
 export const MAX_WORTH = 100000;
 // The finest step: 1/1,000,000 of the range. Only a guard against a typo like 0.01 on a huge range;
-// the phone types an exact number or zooms in when held, so a fine dial is still usable.
+// the phone types an exact number or fine-tunes on its ruler, so a fine dial is still usable.
 export const MAX_STEPS = 1_000_000;
 // A date dial goes day by day by default when it spans at most this many days (about a century).
 export const DATE_DAY_STEPS = 40000;
@@ -250,7 +253,7 @@ export type Phase = "lobby" | "howto" | "kickoff" | "open" | "closed" | "reveal"
 
 // The あそびかた slides walk through one fixed example, so there is nothing to prepare.
 export const HOWTO_STEPS = 4;
-export const HOWTO_EXAMPLE = { prompt: "富士山の高さは？", left: "0m", right: "5,000m", target: 3776, guess: 3500, worth: 100 } as const;
+export const HOWTO_EXAMPLE = { prompt: "富士山の高さは？", left: "0m", right: "5,000m", target: 3776, guess: 3500, worth: 100, step: 1 } as const;
 
 // text: a free-input question's answer. at: when 回答 was last pressed (ms), kept only while submitted;
 // "修正する" drops it, so a table that sends again lines up behind the others.
@@ -260,6 +263,7 @@ export type RoundResult = {
   answers: Record<number, number>; // a free-input question keeps 0 here for each table that answered
   points: Record<number, number>;
   texts?: Record<number, string>; // a free-input question's answers
+  minus?: number; // an avg free question: the average it took off, fixed at its reveal so a later re-score keeps it
   // When the question opened and when each table last pressed 回答 (ms). Kept so the admin can look back at
   // who sent first. Results saved before this was recorded have neither.
   startedAt?: number;
@@ -298,7 +302,7 @@ export type GameState = {
   // Keep the totals and the ranking off the projector and the phones until the
   // finale has named 1位. Missing (older saved state) counts as on.
   hideTotals?: boolean;
-  version?: number; // 2: targets and answers are in each question's own units (before: 0–100)
+  version?: number; // 2: targets and answers are in each question's own units (before: 0–100). 3: free questions may take the average
   // 特別賞, after the podium: 1 the title, 2 the question and its 正解, 3 the winner. Missing or 0: not started.
   specialStep?: number;
   // Added to a table's miss on the 特別賞 question (in its own units) for the 特別賞 only: the admin's way
@@ -321,7 +325,7 @@ export function placesNamed(s: GameState): number {
   return (s.shown ?? 0) - (s.drum != null && !(s.specialStep ?? 0) ? 1 : 0);
 }
 
-export const STATE_VERSION = 2;
+export const STATE_VERSION = 3;
 
 // Accept answers that were in flight when the clock ran out.
 export const GRACE_MS = 1000;
@@ -349,11 +353,12 @@ function round1(x: number): number {
 }
 
 // Every table's miss for one question, from the answers that were in when it closed.
-// A free-input question takes its worth off each table that got it right and leaves the rest at 0.
-function scoreRound(s: GameState, q: Question, answers: Record<number, number>, texts?: Record<number, string>): Record<number, number> {
+// A free-input question takes minus off each table that got it right and leaves the rest at 0: its worth,
+// or with avg the average of every table's total before it (see averageTotal).
+function scoreRound(s: GameState, q: Question, answers: Record<number, number>, texts?: Record<number, string>, minus = 0): Record<number, number> {
   const points: Record<number, number> = {};
   for (const n of tableNumbers(s)) {
-    if (isFree(q)) points[n] = texts?.[n] !== undefined && isCorrectText(q.answer!, texts[n]) ? -q.worth : 0;
+    if (isFree(q)) points[n] = minus > 0 && texts?.[n] !== undefined && isCorrectText(q.answer!, texts[n]) ? -minus : 0;
     else points[n] = n in answers ? pointsFor(q, answers[n]) : missPenalty(q);
   }
   return points;
@@ -407,6 +412,20 @@ export function scoreOf(s: GameState, n: number): number {
   let total = s.adjust[n] ?? 0;
   for (const id of scoredOrder(s)) total += s.results[id].points[n] ?? 0;
   return round1(total);
+}
+
+// The average of every table's total, leaving out one question's result (the one about to be scored
+// again): what an avg free question takes off. Never below 0, so it can only take points off.
+export function averageTotal(s: GameState, skip?: string): number {
+  const ns = tableNumbers(s);
+  if (ns.length === 0) return 0;
+  const ids = scoredOrder(s).filter((id) => id !== skip);
+  let sum = 0;
+  for (const n of ns) {
+    sum += s.adjust[n] ?? 0;
+    for (const id of ids) sum += s.results[id].points[n] ?? 0;
+  }
+  return Math.max(0, round1(sum / ns.length));
 }
 
 // The questions that count: every question but the practice ones.
@@ -696,8 +715,9 @@ export function applyAdmin(s: GameState, m: AdminMsg, now: number): string | und
       }
       // re-running a question replaces its earlier result
       const sent = { startedAt: s.startedAt, at };
+      const minus = isFree(q) && q.avg ? averageTotal(s, q.id) : q.worth;
       s.results[q.id] = isFree(q)
-        ? { answers, points: scoreRound(s, q, answers, texts), texts, ...sent }
+        ? { answers, points: scoreRound(s, q, answers, texts, minus), texts, ...(q.avg ? { minus } : {}), ...sent }
         : { answers, points: scoreRound(s, q, answers), ...sent };
       s.played = [...playedOrder(s).filter((id) => id !== q.id), q.id];
       s.phase = "reveal";
@@ -828,10 +848,16 @@ export function applyAdmin(s: GameState, m: AdminMsg, now: number): string | und
       if (fresh.color === undefined) delete old.color;
       if (fresh.answer === undefined) delete old.answer;
       if (!fresh.practice) delete old.practice;
+      if (!fresh.avg) delete old.avg;
       if (old.special && (isFree(old) || old.practice)) delete old.special;
       // A question that was already revealed is scored again against its new answer.
       const r = s.results[old.id];
-      if (r) r.points = scoreRound(s, old, r.answers, r.texts);
+      if (r) {
+        const minus = isFree(old) && old.avg ? (r.minus ?? averageTotal(s, old.id)) : old.worth;
+        r.points = scoreRound(s, old, r.answers, r.texts, minus);
+        if (isFree(old) && old.avg) r.minus = minus;
+        else delete r.minus;
+      }
       return;
     }
     case "moveQuestion": {
@@ -922,6 +948,7 @@ function makeQuestion(s: GameState, q: QuestionInput, id = `q${s.nextId++}`): Qu
       ...(q.comment ? { comment: clean(q.comment, 160) } : {}),
       seconds: clampInt(q.seconds ?? DEFAULT_SECONDS, MIN_SECONDS, MAX_SECONDS),
       worth: worthOk(q.worth) ? q.worth : DEFAULT_WORTH,
+      ...(q.avg === true || q.worth === undefined ? { avg: true } : {}),
       ...(q.practice ? { practice: true } : {}),
     };
   }
@@ -957,7 +984,7 @@ function worthOk(w: unknown): w is number {
 export function questionProblem(q: QuestionInput): string | null {
   if (isFree(q)) {
     if (answerKeywords(q.answer ?? "").length === 0) return "正解とみなす言葉を入れてください";
-    if (q.worth !== undefined && !worthOk(q.worth)) return "配点は1以上の整数にしてください";
+    if (!q.avg && q.worth !== undefined && !worthOk(q.worth)) return "配点は1以上の整数にしてください";
     if (q.seconds !== undefined && !(Number.isInteger(q.seconds) && q.seconds >= MIN_SECONDS && q.seconds <= MAX_SECONDS)) {
       return `回答時間は${MIN_SECONDS}〜${MAX_SECONDS}秒の整数にしてください`;
     }
@@ -1015,6 +1042,10 @@ export function migrate(s: GameState) {
       if (res) for (const k of Object.keys(res.answers)) res.answers[Number(k)] = conv(res.answers[Number(k)]);
       if (s.qid === q.id) for (const a of Object.values(s.answers)) a.v = conv(a.v);
     }
+  }
+  // version 3 made the average the default for free questions: one still on the old default 100 takes it
+  if ((s.version ?? 1) < 3) {
+    for (const q of s.questions) if (isFree(q) && q.avg === undefined && q.worth === DEFAULT_WORTH) q.avg = true;
   }
   s.version = STATE_VERSION;
 }
@@ -1082,7 +1113,7 @@ export type View = {
     points: Record<number, number>;
     ranks: Record<number, number>;
     best: Extreme | null; // closest
-    worst: Extreme | null; // farthest (おしかった賞)
+    worst: Extreme | null; // farthest (もう一息)
     pittari?: 0 | 1; // the closest table was within PITTARI points: 1 ぴったり (exact), 0 EXCELLENT
   };
   me?: {
@@ -1124,6 +1155,7 @@ export type View = {
     // the 特別賞 question's closest tables (all of them, closest first), whether the first ones are tied,
     // and how far the announcement has gone
     special: { qid: string; step: number; step1: number; rows: (SpecialRow & { missText: string })[]; tie: number[] | null } | null;
+    average: number; // every table's total averaged, leaving out the current question: what an avg free question would take off now
   };
 };
 
@@ -1298,6 +1330,7 @@ export function buildView(s: GameState, viewer: Viewer, online: Set<number>, now
       results: s.results,
       prize: s.prize ?? DEFAULT_PRIZE,
       special: adminSpecial(s),
+      average: averageTotal(s, s.qid ?? undefined),
     };
   }
   return view;

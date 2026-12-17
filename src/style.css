@@ -769,37 +769,67 @@ circle.needle-ink {
   padding: 14px 10px 10px;
 }
 
-/* Held and zoomed in: the card, the arc and its ends turn pink, with a 拡大中 tag on the top edge. */
-.dial-card.zoomed {
-  border-color: var(--pink);
+/* The ruler under a fine dial: one mark per step, swiped left and right; the pink line is the needle. */
+.ruler {
+  position: relative;
+  height: 46px;
+  margin: 8px 4px 2px;
+  border: 2.5px solid var(--blue);
+  border-radius: 14px;
+  background: var(--paper);
+  color: var(--blue);
+  overflow: hidden;
+  touch-action: none;
+  cursor: grab;
+  user-select: none;
+  -webkit-user-select: none;
 }
 
-.dial-card.zoomed .ends {
-  color: var(--pink);
-}
-
-.dial-zoomed .dial-outline,
-.dial-zoomed .dial-tick {
-  stroke: var(--pink);
-}
-
-.dial-zoomed .ink-blue {
-  fill: var(--pink);
-}
-
-.zoom-badge {
+.ruler canvas {
   position: absolute;
-  top: -14px;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+}
+
+.ruler::after {
+  content: "";
+  position: absolute;
+  left: 50%;
+  top: 0;
+  bottom: 48%;
+  width: 3px;
+  margin-left: -1.5px;
+  background: var(--pink);
+}
+
+.ruler-off {
+  opacity: 0.45;
+  cursor: default;
+}
+
+/* ‹ › speed up while held: no long-press menu, and a tag says how far each repeat moves. */
+.nudge-btn {
+  position: relative;
+  touch-action: none;
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-touch-callout: none;
+}
+
+.nudge-speed {
+  position: absolute;
+  top: -20px;
   left: 50%;
   transform: translateX(-50%);
-  z-index: 1;
-  padding: 2px 14px;
+  padding: 1px 8px;
   border-radius: 999px;
   background: var(--pink);
   color: #fff;
+  font-size: 11px;
   font-weight: 900;
-  font-size: 0.95rem;
   white-space: nowrap;
+  pointer-events: none;
 }
 
 .dial-card::before {
@@ -2651,6 +2681,34 @@ button.round-fill {
   width: 100%;
 }
 
+.question-form label.check {
+  flex-direction: row;
+  align-items: flex-start;
+  text-align: left;
+}
+
+.question-form .check input {
+  width: auto;
+  flex: none;
+  margin-top: 0.3em;
+}
+
+.minus-choice {
+  border: 0;
+  margin: 0;
+  padding: 0;
+  font-weight: 700;
+  text-align: left;
+}
+
+.minus-choice legend {
+  padding: 0;
+}
+
+.minus-choice label.check {
+  margin-top: 6px;
+}
+
 .question-form-ends {
   display: grid;
   grid-template-columns: 1fr 1fr;
@@ -3488,7 +3546,7 @@ button.round-fill {
   font-weight: 900;
 }
 
-/* ---- hidden totals: closest / おしかった賞, spread ---- */
+/* ---- hidden totals: closest / もう一息, spread ---- */
 
 .extremes {
   gap: calc(2 * var(--sh, 1vh));

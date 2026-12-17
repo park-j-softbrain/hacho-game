@@ -617,7 +617,7 @@ function Result({ view }: { view: View }) {
         {result.best ? (
           <>
             <Extremity label="いちばん近い" ex={result.best} names={names} best />
-            {worst && <Extremity label="おしかった賞" ex={worst} names={names} />}
+            {worst && <Extremity label="もう一息" ex={worst} names={names} />}
           </>
         ) : (
           <p class="screen-sub">回答したチームはありませんでした</p>

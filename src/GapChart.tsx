@@ -48,7 +48,7 @@ export function GapChart({
       <div class="gap-plot">
         {b && (
           <div
-            class={`gap-band${pos(b.lo) > 50 ? " gap-band-right" : ""}`}
+            class={`gap-band${pos(b.lo) > 100 - pos(b.hi) ? " gap-band-right" : ""}`} // the label hangs toward the side with more room
             style={{ left: `${pos(b.lo)}%`, width: `${pos(b.hi) - pos(b.lo)}%`, animationDelay: `${GAP_BAND_AT}ms` }}
           >
             <p class="gap-band-label" style={{ animationDelay: `${GAP_BAND_AT}ms` }}>
