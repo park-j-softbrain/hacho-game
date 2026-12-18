@@ -2723,123 +2723,49 @@ button.round-fill {
   color: var(--blue);
 }
 
-/* ---- projector: the score band along the bottom ---- */
-
-/* Night-blue on purpose: it reads as an audio equalizer, apart from the paper round above it. */
-.score-band {
-  flex: none;
-  height: calc(20 * var(--sh, 1vh));
-  margin: 0 calc(-1.2 * var(--sw, 1vw)) calc(-1.5 * var(--sh, 1vh));
-  border-radius: calc(2 * var(--sh, 1vh));
-  background: #1e1c48;
-  box-shadow: calc(0.5 * var(--sh, 1vh)) calc(0.45 * var(--sh, 1vh)) 0 var(--pink);
-  overflow: hidden;
-}
-
-.score-band svg {
-  display: block;
-  width: 100%;
-  height: 100%;
-}
-
-.score-band text {
-  font-family: var(--font);
-  font-weight: 700;
-  text-anchor: middle;
-}
-
-.band-value {
-  fill: #a9a3d9;
-  font-size: 17px;
-}
-
-.band-no {
-  fill: #a9a3d9;
-  font-size: 21px;
-}
-
-.band-win {
-  fill: #ffd23f;
-  font-family: var(--display) !important;
-  font-weight: 400 !important;
-  font-size: 24px;
-}
-
-.band-caption text {
-  text-anchor: inherit;
-}
-
-.band-caption-name {
-  fill: #ffd23f;
-  font-size: 26px;
-}
-
-.band-caption-score {
-  fill: #fff6c8;
-  font-family: var(--display) !important;
-  font-weight: 400 !important;
-  font-size: 34px;
-}
-
-.band-note {
-  fill: #a9a3d9;
-  font-size: 16px;
-  text-anchor: end !important;
-}
-
-.band-beam {
-  animation: band-pulse 1.8s ease-in-out infinite;
-}
-
-@keyframes band-pulse {
-  50% {
-    opacity: 0.4;
-  }
-}
-
-/* With either band showing, the round gets less room: shrink its big type to match. */
-:is(.with-band, .with-tables) .screen-prompt {
+/* With the tables band showing, the round gets less room: shrink its big type to match. */
+.with-tables .screen-prompt {
   font-size: calc(8.5 * var(--sh, 1vh));
 }
 
-:is(.with-band, .with-tables) .screen-prompt.prompt-long {
+.with-tables .screen-prompt.prompt-long {
   font-size: calc(6 * var(--sh, 1vh));
 }
 
-:is(.with-band, .with-tables) .screen-prompt.prompt-xlong {
+.with-tables .screen-prompt.prompt-xlong {
   font-size: calc(4.4 * var(--sh, 1vh));
 }
 
-:is(.with-band, .with-tables) .screen-side {
+.with-tables .screen-side {
   gap: calc(1.6 * var(--sh, 1vh));
 }
 
-:is(.with-band, .with-tables) .side-card,
-:is(.with-band, .with-tables) .winners {
+.with-tables .side-card,
+.with-tables .winners {
   padding-block: calc(1.6 * var(--sh, 1vh));
 }
 
-:is(.with-band, .with-tables) .screen-target {
+.with-tables .screen-target {
   font-size: calc(11 * var(--sh, 1vh));
 }
 
-:is(.with-band, .with-tables) .screen-big {
+.with-tables .screen-big {
   font-size: calc(7 * var(--sh, 1vh));
 }
 
-:is(.with-band, .with-tables) .average-pill {
+.with-tables .average-pill {
   padding-block: calc(0.6 * var(--sh, 1vh));
 }
 
-:is(.with-band, .with-tables) .average-pill b {
+.with-tables .average-pill b {
   font-size: calc(5 * var(--sh, 1vh));
 }
 
-:is(.with-band, .with-tables) .countdown-large .countdown-secs {
+.with-tables .countdown-large .countdown-secs {
   font-size: calc(9 * var(--sh, 1vh));
 }
 
-:is(.with-band, .with-tables) .answered-chip {
+.with-tables .answered-chip {
   width: calc(5.6 * var(--sh, 1vh));
   height: calc(5.6 * var(--sh, 1vh));
   font-size: calc(2.5 * var(--sh, 1vh));

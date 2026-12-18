@@ -46,3 +46,4 @@ sound there and run the script again rather than editing the MP3.
 | podium_hit1.mp3 | 1位 named: the dark, two heartbeats, a triplet as the lights return, the fanfare and applause |
 | bot_fly.mp3 | 1位's mascot flies down: a whoosh and a harp run, a springy pop on landing, a celesta wand chime |
 | miss.mp3 | a reveal where no table came within 5 points (replaced incorrect.mp3) |
+| opening.mp3 | the opening film into あそびかた (stereo; made by `scripts/opening/score.js`, not synth.js) |

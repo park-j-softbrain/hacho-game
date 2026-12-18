@@ -40,7 +40,8 @@ export type Sfx =
   | "podium_hit3" // the roll stopped: 3位's light lands
   | "podium_hit2" // 2位's 「タ・ターン」
   | "podium_hit1" // 1位: the dark, two heartbeats, then the fanfare
-  | "bot_fly"; // 1位's mascot flies down: a whoosh and harp, a pop on landing, a wand chime
+  | "bot_fly" // 1位's mascot flies down: a whoosh and harp, a pop on landing, a wand chime
+  | "opening"; // the opening film into あそびかた (Screen.tsx Opening): music box, sleigh bells, a church bell
 
 // Everything the projector plays (the phone only plays "submit"; the projector plays it too, on
 // あそびかた's slide 2). The admin
@@ -51,6 +52,7 @@ export const SCREEN_SOUNDS: readonly Sfx[] = [
   "howto_start", "slide", "howto_points", "kickoff", "pittari_a", "pittari_b", "gap_show",
   "sp_lead", "sp_title", "sp_question", "sp_roll", "sp_win", "bot_fly",
   "podium_down", "podium_up", "podium_roll", "podium_roll1", "podium_hit3", "podium_hit2", "podium_hit1",
+  "opening",
 ];
 
 const VOLUME: Partial<Record<Sfx, number>> = { tick: 0.5, join: 0.6, hp_low: 0.7 };

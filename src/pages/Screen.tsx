@@ -5,9 +5,8 @@ import { GapChart } from "../GapChart";
 import { Dial, Ends, Shown, dialAt, fmt, fmtOn } from "../Dial";
 import { Finale } from "../Finale";
 import { PITTARI_GLOW_MS, PittariScreen, PittariStamp } from "../Pittari";
-import { ScoreBand } from "../ScoreBand";
 import { TableBand } from "../TableBand";
-import { SoundHint, ViewSwitch, useScoreView } from "../ViewSwitch";
+import { SoundHint, ViewSwitch } from "../ViewSwitch";
 import { useFitChildren, useFitText } from "../fit";
 import { serverNow, useGame } from "../net";
 import { SWEEP_MS, type Stage, useReveal, useScreenSounds } from "../reveal";
@@ -19,29 +18,28 @@ import { Mascot, type Mood } from "../Mascot";
 // the target and the other tables' needles once the round is over.
 export function ScreenPage() {
   const { view, status } = useGame("role=screen");
-  const [mode, setMode] = useScoreView();
   const sound = useScreenSound(SCREEN_SOUNDS);
   const { stage, before, live } = useReveal(view);
-  useScreenSounds(view, stage, live, mode === "tables" && !view?.secret);
+  useScreenSounds(view, stage, live, !view?.secret);
   useGapSounds(view);
+  const opening = useOpening();
   if (!view) return <Center>接続中…</Center>;
 
   const round =
     (view.phase === "open" || view.phase === "closed" || view.phase === "reveal") && !!view.question;
   // the running totals; the ranking screen has its own full chart
-  // While the totals are hidden until the finale, neither band shows.
-  const totals =
-    !view.secret && view.phase !== "scores" && view.phase !== "finale" && (view.played > 0 || (mode === "tables" && round));
-  const band = totals && mode === "band";
-  const tables = totals && mode === "tables";
-  // Until the reveal's results show, the bands keep the totals from before it.
+  // While the totals are hidden until the finale, the band doesn't show.
+  const tables =
+    !view.secret && view.phase !== "scores" && view.phase !== "finale" && (view.played > 0 || round);
+  // Until the reveal's results show, the band keeps the totals from before it.
   const intro = stage !== "done";
   const shown: View = intro ? { ...view, phase: "closed", tables: before, result: undefined } : view;
   const pittari = pittariOf(view, stage, live);
+  const film = opening.stage(view);
 
   return (
     <div
-      class={`screen${band ? " with-band" : ""}${tables ? " with-tables" : ""}${view.phase === "finale" ? " with-finale" : ""}${pittari?.live && pittari.turn === 0 ? " pittari-shake" : ""}`}
+      class={`screen${tables ? " with-tables" : ""}${view.phase === "finale" ? " with-finale" : ""}${pittari?.live && pittari.turn === 0 ? " pittari-shake" : ""}`}
     >
       <Banner status={status} error={null} />
       <header class="screen-head">
@@ -82,8 +80,10 @@ export function ScreenPage() {
           )}
         </div>
       </header>
+      {view.phase === "lobby" && isNight() && <div class="lobby-bg" aria-hidden="true" />}
       {view.phase === "lobby" && <Lobby view={view} />}
-      {view.phase === "howto" && <Howto view={view} />}
+      {view.phase === "howto" && film !== "film" && <Howto view={view} />}
+      {film !== "off" && <Opening fading={film === "fade"} onEnd={opening.end} />}
       {view.phase === "kickoff" && <Kickoff view={view} />}
       {round && <Round view={view} stage={stage} pittari={pittari} />}
       {view.phase === "finale" && view.finale && <Finale view={view} />}
@@ -91,11 +91,10 @@ export function ScreenPage() {
       {view.phase === "scores" && view.board && (
         <ScoreChart view={view} board={view.board} />
       )}
-      {band && <ScoreBand tables={shown.tables} />}
       {tables && <TableBand view={shown} />}
       {pittari?.live && <PittariScreen key={view.qid} turn={pittari.turn} who={pittari.who} />}
       <FullscreenButton />
-      {!view.secret && <ViewSwitch mode={mode} onChange={setMode} />}
+      {!view.secret && <ViewSwitch />}
       {!sound.ready && !sound.muted && <SoundHint />}
     </div>
   );
@@ -116,7 +115,93 @@ const MASCOT: Record<View["phase"], { mood: Mood; say?: string }> = {
   finale: { mood: "happy" },
 };
 
+// The opening film (public/opening/opening.mp4, made in scripts/opening): when the host starts あそびかた from
+// the lobby, the camera flies from the lobby's own picture (lobby.jpg is its first frame) through the snowy
+// forest to a cabin's door, and あそびかた 1 comes up as the film fades out of the light. The film is silent;
+// its sound is the "opening" sound effect, so it goes wherever the projector's sounds go (and ducks the BGM).
+// Only on the 聖夜 theme, and only on a live change from the lobby: reopening the page on あそびかた skips it.
+const FILM_URL = "/opening/opening.mp4";
+const FILM_FALLBACK_MS = 10_000; // the film is 7.6 s; if it stalls, move on
+const FILM_FADE_MS = 900; // as in .opening.fading
+type FilmStage = "off" | "film" | "fade";
+
+// The lobby fetches the film ahead, so it starts at once and in step with its sound.
+let filmBlob: Promise<string> | null = null;
+function preloadFilm() {
+  filmBlob ??= fetch(FILM_URL)
+    .then((r) => (r.ok ? r.blob() : Promise.reject(new Error(String(r.status)))))
+    .then((b) => URL.createObjectURL(b))
+    .catch(() => FILM_URL);
+}
+
+function useOpening() {
+  const last = useRef<{ phase?: View["phase"]; stage: FilmStage }>({ stage: "off" });
+  const [, redraw] = useState(0);
+  const set = (stage: FilmStage) => {
+    if (last.current.stage === stage) return;
+    last.current.stage = stage;
+    redraw((n) => n + 1);
+    if (stage === "fade") setTimeout(() => set("off"), FILM_FADE_MS);
+  };
+  return {
+    // decided while drawing, so あそびかた never shows for a frame before the film covers it
+    stage(view: View): FilmStage {
+      const l = last.current;
+      if (l.phase !== undefined && l.phase !== view.phase) {
+        if (l.phase === "lobby" && view.phase === "howto" && view.howto === 1 && isNight()) l.stage = "film";
+        else if (view.phase !== "howto") l.stage = "off";
+      }
+      // the host went on past slide 1 during the film
+      if (l.stage === "film" && view.phase === "howto" && (view.howto ?? 1) > 1) {
+        l.stage = "fade";
+        setTimeout(() => set("off"), FILM_FADE_MS);
+      }
+      l.phase = view.phase;
+      return l.stage;
+    },
+    end: () => {
+      if (last.current.stage === "film") set("fade");
+    },
+  };
+}
+
+function Opening({ fading, onEnd }: { fading: boolean; onEnd: () => void }) {
+  const ref = useRef<HTMLVideoElement>(null);
+  useEffect(() => {
+    let started = false;
+    let gone = false;
+    const v = ref.current!;
+    const fail = () => {
+      if (!started) play("howto_start"); // no film: あそびかた comes up with its usual sound
+      onEnd();
+    };
+    v.onplaying = () => {
+      if (started) return;
+      started = true;
+      play("opening");
+    };
+    (filmBlob ?? Promise.resolve(FILM_URL)).then((src) => {
+      if (gone) return;
+      v.src = src;
+      v.play().catch(fail);
+    });
+    const t = setTimeout(fail, FILM_FALLBACK_MS);
+    return () => {
+      gone = true;
+      clearTimeout(t);
+    };
+  }, []);
+  return (
+    <div class={`opening${fading ? " fading" : ""}`} aria-hidden="true">
+      <video ref={ref} muted playsInline poster="/opening/lobby.jpg" onEnded={onEnd} onError={() => onEnd()} />
+    </div>
+  );
+}
+
 function Lobby({ view }: { view: View }) {
+  useEffect(() => {
+    if (isNight()) preloadFilm();
+  }, []);
   const joined = view.tables.filter((t) => t.online).length;
   const fit = useFitChildren<HTMLDivElement>(view.tables.map((t) => t.name).join("|"));
   const toast = useJoinToast(view);

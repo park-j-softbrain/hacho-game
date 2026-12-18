@@ -10,7 +10,7 @@ import { onSfx, sfxSeconds, type Sfx } from "./sound";
 
 // How low each sound pushes the music (1 = untouched). Sounds not listed duck to DUCK.
 const DUCK = 0.18;
-const DUCK_BY: Partial<Record<Sfx, number>> = { tick: 1, join: 0.7, submit: 0.7, slide: 0.6 };
+const DUCK_BY: Partial<Record<Sfx, number>> = { tick: 1, join: 0.7, submit: 0.7, slide: 0.6, opening: 0.05 };
 const LOOP_DUCK = 0.08;
 const DOWN = 0.35; // seconds to fade down
 const UP = 1.6; // and back up

@@ -1,0 +1,1326 @@
+<!doctype html>
+<html>
+<head>
+<meta charset="utf-8">
+<style>html,body{margin:0;background:#000;overflow:hidden}canvas{display:block}</style>
+<script type="importmap">{"imports":{"three":"./node_modules/three/build/three.module.js","three/addons/":"./node_modules/three/examples/jsm/"}}</script>
+</head>
+<body>
+<script type="module">
+import * as THREE from "three";
+import { EffectComposer } from "three/addons/postprocessing/EffectComposer.js";
+import { RenderPass } from "three/addons/postprocessing/RenderPass.js";
+import { UnrealBloomPass } from "three/addons/postprocessing/UnrealBloomPass.js";
+import { BokehPass } from "three/addons/postprocessing/BokehPass.js";
+import { OutputPass } from "three/addons/postprocessing/OutputPass.js";
+import { ShaderPass } from "three/addons/postprocessing/ShaderPass.js";
+
+const W = +(new URLSearchParams(location.search).get("w") ?? 1920);
+const H = Math.round((W * 9) / 16);
+
+let seed = 42;
+const rnd = () => ((seed = (seed * 16807) % 2147483647) - 1) / 2147483646;
+const R = (a, b) => a + (b - a) * rnd();
+const clamp = (x, a = 0, b = 1) => Math.min(b, Math.max(a, x));
+const smoothstep = (e0, e1, x) => { const t = clamp((x - e0) / (e1 - e0)); return t * t * (3 - 2 * t); };
+
+const renderer = new THREE.WebGLRenderer({ antialias: true, preserveDrawingBuffer: true });
+renderer.setPixelRatio(1);
+renderer.setSize(W, H);
+renderer.shadowMap.enabled = true;
+renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+renderer.toneMapping = THREE.ACESFilmicToneMapping;
+renderer.toneMappingExposure = 1.04;
+document.body.appendChild(renderer.domElement);
+
+const scene = new THREE.Scene();
+// Deep midnight cerulean-cobalt winter fog (richer blue, less milky)
+scene.fog = new THREE.FogExp2(0x0b2a54, 0.019);
+
+const camera = new THREE.PerspectiveCamera(46, W / H, 0.05, 240);
+
+// === 1. NIGHT SKY DOME, STARS & FULL MOON ===
+{
+  const g = new THREE.SphereGeometry(160, 48, 24);
+  const m = new THREE.ShaderMaterial({
+    side: THREE.BackSide,
+    depthWrite: false,
+    fog: false,
+    vertexShader: `
+      varying vec3 vDir;
+      void main() {
+        vDir = normalize(position);
+        gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+      }
+    `,
+    fragmentShader: `
+      varying vec3 vDir;
+      float hash(vec3 p) { return fract(sin(dot(p, vec3(12.9898, 78.233, 37.719))) * 43758.5453); }
+      void main() {
+        float y = clamp(vDir.y, -0.2, 1.0);
+        // Deep starry cobalt zenith -> rich winter navy -> luminous cerulean horizon mist
+        vec3 zenith = vec3(0.012, 0.042, 0.125);
+        vec3 mid = vec3(0.032, 0.135, 0.315);
+        vec3 horizon = vec3(0.10, 0.31, 0.56);
+        vec3 col = mix(horizon, mid, smoothstep(-0.02, 0.25, y));
+        col = mix(col, zenith, smoothstep(0.22, 0.72, y));
+        // Moon atmospheric corona aligned with (-22, 21.5, -82)
+        vec3 moonDir = normalize(vec3(-0.253, 0.246, -0.935));
+        float md = max(0.0, dot(normalize(vDir), moonDir));
+        col += vec3(0.16, 0.38, 0.68) * pow(md, 14.0) * 0.32;
+        col += vec3(0.35, 0.62, 0.90) * pow(md, 90.0) * 0.4;
+        // Crisp stars
+        vec3 cell = floor(vDir * 380.0);
+        float s = hash(cell);
+        float star = step(0.9965, s) * smoothstep(0.05, 0.32, y);
+        float twinkle = 0.5 + 0.5 * hash(cell + 7.1);
+        col += star * twinkle * vec3(0.85, 0.94, 1.0);
+        gl_FragColor = vec4(col, 1.0);
+      }
+    `,
+  });
+  scene.add(new THREE.Mesh(g, m));
+}
+
+// Full Moon: value-noise maria, ray craters, limb darkening; kept under white so its face shows
+{
+  const N = 512, c = document.createElement("canvas");
+  c.width = c.height = N;
+  const ctx = c.getContext("2d");
+  const img = ctx.createImageData(N, N);
+  const hash = (x, y) => { const h = Math.sin(x * 127.1 + y * 311.7) * 43758.5453; return h - Math.floor(h); };
+  const vnoise = (x, y) => {
+    const xi = Math.floor(x), yi = Math.floor(y), xf = x - xi, yf = y - yi;
+    const u = xf * xf * (3 - 2 * xf), v = yf * yf * (3 - 2 * yf);
+    const a = hash(xi, yi), b = hash(xi + 1, yi), c2 = hash(xi, yi + 1), d = hash(xi + 1, yi + 1);
+    return a + (b - a) * u + (c2 - a) * v + (a - b - c2 + d) * u * v;
+  };
+  const fbm = (x, y) => { let f = 0, amp = 0.5; for (let o = 0; o < 6; o++) { f += amp * vnoise(x, y); x *= 2.03; y *= 2.03; amp *= 0.5; } return f; };
+  const craters = [];
+  for (let i = 0; i < 140; i++) craters.push([R(-1, 1), R(-1, 1), Math.pow(rnd(), 3) * 0.07 + 0.01]);
+  for (let py = 0; py < N; py++) for (let px = 0; px < N; px++) {
+    const x = (px / N) * 2 - 1, y = (py / N) * 2 - 1, r2 = x * x + y * y, i4 = (py * N + px) * 4;
+    if (r2 > 1) { img.data[i4 + 3] = 0; continue; }
+    const mu = Math.sqrt(1 - r2);
+    // maria, placed like the near side's (x right, y down): Procellarum, Imbrium, Serenitatis,
+    // Tranquillitatis, Crisium, Fecunditatis, Nectaris, Nubium, Humorum, Frigoris
+    const MARIA = [[-0.58, -0.02, 0.27, 0.46], [-0.28, -0.42, 0.27, 0.24], [0.13, -0.38, 0.15, 0.14], [0.3, -0.1, 0.2, 0.17],
+      [0.66, -0.3, 0.1, 0.12], [0.55, 0.12, 0.11, 0.17], [0.36, 0.28, 0.08, 0.08], [-0.18, 0.36, 0.17, 0.14], [-0.47, 0.36, 0.09, 0.09], [-0.05, -0.72, 0.46, 0.07]];
+    const wob = 0.32 * (fbm(x * 4.5 + 9.1, y * 4.5 + 2.3) - 0.5);
+    let mare = 0;
+    for (const [mx, my, rx, ry] of MARIA) { const d = Math.hypot((x - mx) / rx, (y - my) / ry) + wob * 2.2; mare = Math.max(mare, 1 - smoothstep(0.82, 1.05, d)); }
+    let alb = THREE.MathUtils.lerp(0.95, 0.3 + 0.12 * fbm(x * 9, y * 9), mare);
+    alb *= 0.9 + 0.18 * fbm(x * 22 + 4, y * 22);
+    for (const [cx, cy, cr] of craters) {
+      const d = Math.hypot(x - cx, y - cy) / cr;
+      if (d < 0.85) alb *= 0.88 + 0.12 * d;
+      else if (d < 1.15) alb *= 1.1;
+    }
+    for (const [cx, cy, cr, rays] of [[-0.12, 0.72, 0.035, 1.0], [-0.33, -0.12, 0.03, 0.7], [-0.6, -0.22, 0.022, 0.5]]) {
+      const dx = x - cx, dy = y - cy, d = Math.hypot(dx, dy);
+      if (d < cr) alb = Math.max(alb, 1.0);
+      const ang = Math.atan2(dy, dx);
+      const streak = Math.pow(Math.max(0, Math.sin(ang * 7 + 1.3) * Math.sin(ang * 13 + 0.4)), 3);
+      alb += rays * 0.22 * streak * Math.exp(-d / 0.32) * (d > cr ? 1 : 0);
+    }
+    const shade = 0.62 + 0.38 * Math.pow(mu, 0.5);  // limb darkening
+    const edge = Math.min(1, (1 - Math.sqrt(r2)) * 90);
+    const v = alb * shade;
+    img.data[i4] = 255 * Math.min(1, v * 1.0);
+    img.data[i4 + 1] = 255 * Math.min(1, v * 0.98);
+    img.data[i4 + 2] = 255 * Math.min(1, v * 0.93);
+    img.data[i4 + 3] = 255 * edge;
+  }
+  ctx.putImageData(img, 0, 0);
+  const moonTex = new THREE.CanvasTexture(c);
+  moonTex.colorSpace = THREE.SRGBColorSpace;
+  const moonSprite = new THREE.Sprite(new THREE.SpriteMaterial({
+    map: moonTex,
+    color: new THREE.Color(1.02, 1.03, 1.05),
+    transparent: true,
+    fog: false,
+    depthWrite: false,
+    toneMapped: false,
+  }));
+  moonSprite.position.set(-22.0, 21.5, -82);
+  moonSprite.scale.set(9.6, 9.6, 1);
+  scene.add(moonSprite);
+
+  const hc = document.createElement("canvas");
+  hc.width = hc.height = 128;
+  const hx = hc.getContext("2d");
+  const hg = hx.createRadialGradient(64, 64, 4, 64, 64, 64);
+  hg.addColorStop(0, "rgba(180,225,255,0.34)");
+  hg.addColorStop(0.18, "rgba(150,205,255,0.22)");
+  hg.addColorStop(0.45, "rgba(85,160,235,0.08)");
+  hg.addColorStop(1, "rgba(40,100,200,0)");
+  hx.fillStyle = hg;
+  hx.fillRect(0, 0, 128, 128);
+  const halo = new THREE.Sprite(new THREE.SpriteMaterial({
+    map: new THREE.CanvasTexture(hc),
+    transparent: true,
+    blending: THREE.AdditiveBlending,
+    fog: false,
+    depthWrite: false,
+  }));
+  halo.position.copy(moonSprite.position);
+  halo.scale.set(27, 27, 1);
+  scene.add(halo);
+}
+
+// === 2. DISTANT ALPINE MOUNTAINS ===
+{
+  const makeRidge = (zBase, yBase, peaks, colHex, snowColHex) => {
+    const segs = 160;
+    const width = 280;
+    const geo = new THREE.BufferGeometry();
+    const verts = [];
+    const cols = [];
+    const cBase = new THREE.Color(colHex);
+    const cSnow = new THREE.Color(snowColHex);
+    for (let i = 0; i <= segs; i++) {
+      const f = i / segs;
+      const x = (f - 0.5) * width;
+      let h = yBase;
+      for (const [px, ph, pw] of peaks) {
+        const d = Math.abs(x - px) / pw;
+        h += ph * Math.max(0, 1 - d) * Math.max(0, 1 - d * 0.4);
+      }
+      h += 0.45 * Math.sin(x * 0.55) + 0.22 * Math.cos(x * 1.3);
+      verts.push(x, 0, zBase, x, h, zBase);
+      cols.push(cBase.r, cBase.g, cBase.b, cSnow.r, cSnow.g, cSnow.b);
+    }
+    const idx = [];
+    for (let i = 0; i < segs; i++) {
+      const a = i * 2, b = a + 1, c = a + 2, d = a + 3;
+      idx.push(a, c, b, b, c, d);
+    }
+    geo.setAttribute("position", new THREE.Float32BufferAttribute(verts, 3));
+    geo.setAttribute("color", new THREE.Float32BufferAttribute(cols, 3));
+    geo.setIndex(idx);
+    geo.computeVertexNormals();
+    scene.add(new THREE.Mesh(geo, new THREE.MeshBasicMaterial({ vertexColors: true, fog: true })));
+  };
+  makeRidge(-46, 2.2, [[-28, 9.5, 14], [-1, 13.5, 14], [24, 11.2, 14], [44, 9, 12]], 0x071b3b, 0x2f68aa);
+  makeRidge(-35, 1.4, [[-19, 7.2, 11], [17, 8.8, 10], [36, 7.0, 11]], 0x061630, 0x1e4f8a);
+}
+
+// === 3. LIGHTING ===
+scene.add(new THREE.HemisphereLight(0x5c9ce6, 0x1f4980, 0.72));
+const moonLight = new THREE.DirectionalLight(0xc2e0ff, 1.55);
+moonLight.position.set(-16, 24, 14);
+moonLight.castShadow = true;
+moonLight.shadow.mapSize.set(2048, 2048);
+Object.assign(moonLight.shadow.camera, { left: -26, right: 26, top: 26, bottom: -26, near: 1, far: 75 });
+moonLight.shadow.bias = -0.0005;
+moonLight.shadow.normalBias = 0.03;
+scene.add(moonLight);
+
+const fillLight = new THREE.DirectionalLight(0x417ec7, 0.4);
+fillLight.position.set(16, 10, 18);
+scene.add(fillLight);
+
+// === 4. PAINTERLY SNOW MATERIAL (Crisp moonlit white tops, rich cerulean-blue shadows) ===
+const snowMat = new THREE.MeshStandardMaterial({
+  color: 0xffffff,
+  roughness: 0.84,
+  metalness: 0.02,
+});
+snowMat.onBeforeCompile = (shader) => {
+  shader.vertexShader = shader.vertexShader
+    .replace("#include <common>", "#include <common>\nvarying vec3 vWorldNormal;")
+    .replace("#include <worldpos_vertex>", "#include <worldpos_vertex>\nvWorldNormal = normalize(mat3(modelMatrix) * objectNormal);");
+  shader.fragmentShader = shader.fragmentShader
+    .replace("#include <common>", "#include <common>\nvarying vec3 vWorldNormal;")
+    .replace(
+      "#include <color_fragment>",
+      `#include <color_fragment>
+       float upFactor = smoothstep(-0.3, 0.65, vWorldNormal.y);
+       vec3 shadowBlue = vec3(0.24, 0.49, 0.80);
+       vec3 topSnow = vec3(0.92, 0.96, 1.0);
+       diffuseColor.rgb *= mix(shadowBlue, topSnow, upFactor);`
+    );
+};
+
+// === 5. TERRAIN: SNOWY MEADOW, FROZEN STREAM, CLEARED PATH ===
+function groundY(x, z) {
+  const creekZ = 6.6 + 0.55 * Math.sin(x * 0.25);
+  const creekD = Math.abs(z - creekZ);
+  const creekDip = -0.45 * Math.exp(-(creekD * creekD) / 1.0);
+  const pathX = 0.25 * Math.sin(z * 0.22);
+  const pathD = Math.abs(x - pathX);
+  const pathDip = -0.14 * Math.exp(-(pathD * pathD) / 1.5) * smoothstep(1.5, 4.0, z);
+  const drift =
+    0.26 * Math.sin(x * 0.3 + z * 0.18) * Math.cos(z * 0.22) +
+    0.11 * Math.sin(x * 0.95 - z * 0.7) +
+    0.05 * Math.cos(x * 2.1 + z * 1.7);
+  const cabinFlat = smoothstep(2.6, 5.8, Math.hypot(x * 0.72, z + 0.8));
+  return (drift + creekDip + pathDip) * cabinFlat;
+}
+
+{
+  const g = new THREE.PlaneGeometry(110, 110, 220, 220);
+  g.rotateX(-Math.PI / 2);
+  const pos = g.attributes.position;
+  const cols = new Float32Array(pos.count * 3);
+  const cSnow = new THREE.Color(0xd2e6ff);
+  const cBank = new THREE.Color(0x7fb0e8);
+  for (let i = 0; i < pos.count; i++) {
+    const x = pos.getX(i), z = pos.getZ(i);
+    const y = groundY(x, z);
+    pos.setY(i, y);
+    const bankMix = smoothstep(-0.35, 0.12, y);
+    const c = cBank.clone().lerp(cSnow, bankMix);
+    cols[i * 3] = c.r; cols[i * 3 + 1] = c.g; cols[i * 3 + 2] = c.b;
+  }
+  g.setAttribute("color", new THREE.BufferAttribute(cols, 3));
+  g.computeVertexNormals();
+  const ground = new THREE.Mesh(
+    g,
+    new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.84 })
+  );
+  ground.receiveShadow = true;
+  scene.add(ground);
+
+  const iceGeo = new THREE.PlaneGeometry(38, 3.0, 48, 8);
+  iceGeo.rotateX(-Math.PI / 2);
+  const ip = iceGeo.attributes.position;
+  for (let i = 0; i < ip.count; i++) {
+    const x = ip.getX(i), z = ip.getZ(i);
+    ip.setZ(i, z + 6.6 + 0.55 * Math.sin(x * 0.25));
+    ip.setY(i, -0.24);
+  }
+  iceGeo.computeVertexNormals();
+  const ice = new THREE.Mesh(
+    iceGeo,
+    new THREE.MeshStandardMaterial({ color: 0x4580c2, roughness: 0.18, metalness: 0.12 })
+  );
+  ice.receiveShadow = true;
+  scene.add(ice);
+}
+
+// === 6. ARCHED STONE FOOTBRIDGE (angled 3/4 at z ≈ 6.6, x ≈ 0.72 matching f_13 & f_19!) ===
+{
+  const bridge = new THREE.Group();
+  bridge.position.set(0.68, -0.08, 6.65);
+  bridge.rotation.y = 0.44;
+  scene.add(bridge);
+
+  const stoneMat = new THREE.MeshStandardMaterial({ color: 0x3b567a, roughness: 0.88 });
+  const darkStoneMat = new THREE.MeshStandardMaterial({ color: 0x243954, roughness: 0.92 });
+  const span = 3.05;
+  const width = 1.68;
+  const steps = 16;
+
+  for (let i = 0; i < steps; i++) {
+    const f = i / (steps - 1) - 0.5;
+    const z = f * span;
+    const archY = 0.46 * (1 - 4 * f * f);
+    const tilt = -Math.atan(-8 * 0.46 * f / span);
+    const slab = new THREE.Mesh(new THREE.BoxGeometry(width, 0.22, span / steps + 0.06), darkStoneMat);
+    slab.position.set(0, archY, z);
+    slab.rotation.x = -tilt;
+    slab.castShadow = slab.receiveShadow = true;
+    bridge.add(slab);
+
+    const deckSnow = new THREE.Mesh(new THREE.BoxGeometry(width * 0.92, 0.06, span / steps + 0.06), snowMat);
+    deckSnow.position.set(0, archY + 0.12, z);
+    deckSnow.rotation.x = -tilt;
+    deckSnow.receiveShadow = true;
+    bridge.add(deckSnow);
+  }
+
+  for (const sx of [-width / 2 - 0.11, width / 2 + 0.11]) {
+    for (let i = 0; i < steps; i++) {
+      const f = i / (steps - 1) - 0.5;
+      const z = f * span;
+      const archY = 0.46 * (1 - 4 * f * f);
+      const tilt = Math.atan(-8 * 0.46 * f / span);
+      const block = new THREE.Mesh(
+        new THREE.BoxGeometry(0.24 + R(-0.02, 0.02), 0.54 + R(-0.02, 0.02), span / steps + 0.05),
+        i % 2 ? stoneMat : darkStoneMat
+      );
+      block.position.set(sx, archY + 0.26, z);
+      block.rotation.x = tilt;
+      block.castShadow = block.receiveShadow = true;
+      bridge.add(block);
+
+      const snowCap = new THREE.Mesh(new THREE.SphereGeometry(0.18, 10, 8), snowMat);
+      snowCap.position.set(sx, archY + 0.56, z);
+      snowCap.scale.set(1.12, 0.52, 1.95);
+      snowCap.castShadow = snowCap.receiveShadow = true;
+      bridge.add(snowCap);
+    }
+  }
+}
+
+// === 7. LUSH SNOW-LADEN PINE TREES & HERO FOREGROUND BRANCHES ===
+const needleGeo = new THREE.ConeGeometry(0.01, 0.16, 4);
+needleGeo.translate(0, 0.09, 0);
+const needleMat = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.72 });
+// Smooth sphere geometry for snow cushions (zero faceted dark polygons when close up!)
+const pillowGeo = new THREE.SphereGeometry(1, 10, 8);
+
+// Dedicated fine-needle + silky snow mesh ONLY for close-up hero branches (matches f_07 delicate needles!)
+const heroNeedleGeo = new THREE.CylinderGeometry(0.0026, 0.006, 0.13, 3);
+heroNeedleGeo.translate(0, 0.055, 0);
+const heroSnowGeo = new THREE.SphereGeometry(1, 16, 12);
+const heroSnowMat = new THREE.MeshStandardMaterial({
+  color: 0xf4f9ff,
+  emissive: 0x3a6494,
+  emissiveIntensity: 0.18,
+  roughness: 0.85,
+});
+const heroNeedles = [];
+const heroNeedleCols = [];
+const heroSnowPillows = [];
+const needles = [];
+const needleCols = [];
+const snowPillows = [];
+const foliage = [];
+const foliageCols = [];
+const M = new THREE.Matrix4();
+const Q = new THREE.Quaternion();
+const S = new THREE.Vector3();
+const C = new THREE.Color();
+const up = new THREE.Vector3(0, 1, 0);
+
+// Trees the camera brushes past get finer, denser needles (their needles are seen one by one)
+let NEAR = false;
+const PATH_XZ = [[1.2, 33.0], [-0.4, 30.6], [-2.3, 27.6], [-0.6, 24.4], [1.6, 22.4], [2.7, 20.2], [1.4, 17.4], [-0.25, 14.8], [0.26, 11.4]];
+function addBranch(origin, dir, len, density, depth = 0, isHero = false) {
+  const steps = Math.max(4, Math.round(len * density));
+  const side = new THREE.Vector3().crossVectors(dir, up);
+  if (side.lengthSq() < 0.001) side.set(1, 0, 0);
+  side.normalize();
+
+  for (let i = 0; i < steps; i++) {
+    const f = i / steps;
+    const droop = -0.32 * f * f * len;
+    const at = new THREE.Vector3().copy(origin).addScaledVector(dir, f * len);
+    at.y += droop;
+
+    // Snow lies along the branch except near the tip; where it lies, the needles are pressed flat
+    // and splay out sideways and down from under it instead of standing up through it.
+    const snowy = f < (depth ? 0.62 : NEAR ? 0.66 : 0.78) && rnd() < (isHero ? (depth ? 0.25 : 0.5) : depth ? (NEAR ? 0.3 : 0.5) : NEAR ? 0.6 : 0.82);
+    const ring = isHero ? (depth ? 16 : 14) : NEAR ? 15 : 7;
+    for (let k = 0; k < ring; k++) {
+      const a = (k / ring) * Math.PI * 2 + R(-0.35, 0.35);
+      const lift = snowy ? -0.1 - Math.abs(Math.sin(a)) * 0.28 : Math.sin(a) * 0.3 - 0.2;
+      const nd = new THREE.Vector3()
+        .addScaledVector(dir, 0.85)
+        .addScaledVector(side, Math.cos(a) * 0.9)
+        .addScaledVector(up, lift)
+        .normalize();
+      Q.setFromUnitVectors(up, nd);
+      const sc = (1 - f * 0.34) * R(0.8, 1.15) * (isHero ? 1.15 : depth ? 0.8 : 0.95);
+      M.compose(at, Q, NEAR && !isHero ? S.set(sc * 0.5, sc * 0.92, sc * 0.5) : S.set(sc * 0.85, sc, sc * 0.85));
+      if (isHero) {
+        heroNeedles.push(M.clone());
+        C.setHSL(R(0.3, 0.38), R(0.35, 0.5), R(0.22, 0.32));
+        heroNeedleCols.push(C.clone());
+      } else {
+        needles.push(M.clone());
+        const frosty = snowy && Math.abs(Math.cos(a)) > 0.8 && rnd() < 0.35; // tips peeking out of the snow catch frost
+        C.setHSL(frosty ? 0.56 : R(0.47, 0.53), frosty ? 0.25 : R(0.4, 0.6), frosty ? 0.5 : R(0.1, 0.19));
+        needleCols.push(C.clone());
+      }
+    }
+
+    // A dark-green body under the needles, so a branch reads as dense foliage, not a few spikes
+    if (!isHero && !NEAR) {
+      const fr = (1 - f * 0.5) * (depth ? 0.05 : 0.065);
+      const slope = -0.64 * f * len / Math.max(0.4, len);
+      const bdir = new THREE.Vector3(dir.x, dir.y + slope, dir.z).normalize();
+      Q.setFromUnitVectors(new THREE.Vector3(0, 0, 1), bdir);
+      M.compose(new THREE.Vector3(at.x, at.y - fr * 0.15, at.z), Q, S.set(fr * R(1.3, 1.6), fr * 0.5, fr * R(1.6, 1.9)));
+      foliage.push(M.clone());
+      C.setHSL(R(0.47, 0.52), R(0.35, 0.5), R(0.045, 0.075));
+      foliageCols.push(C.clone());
+    }
+
+    if (!depth && i > 0 && i < steps - 1) {
+      for (const sgn of [-1, 1]) {
+        if (rnd() < 0.2) continue;
+        const td = new THREE.Vector3()
+          .addScaledVector(dir, 0.7)
+          .addScaledVector(side, sgn * 0.72)
+          .normalize();
+        td.y -= 0.1;
+        td.normalize();
+        addBranch(at, td, (0.36 * (1 - f) + 0.12) * Math.min(len, 1.4), density * 1.0, 1, isHero);
+      }
+    }
+
+    if (snowy) {
+      const r = R(0.075, 0.095) * (1 - f * 0.45) * (isHero ? (depth ? 0.6 : 0.8) : depth ? 0.75 : NEAR ? 0.85 : 1.1);
+      const slope = -0.64 * f * len / Math.max(0.4, len);
+      const bdir = new THREE.Vector3(dir.x, dir.y + slope, dir.z).normalize();
+      Q.setFromUnitVectors(new THREE.Vector3(0, 0, 1), bdir);
+      const snowPos = new THREE.Vector3(at.x, at.y + r * 0.55, at.z).addScaledVector(side, R(-0.01, 0.01));
+      M.compose(snowPos, Q, S.set(r * R(1.25, 1.55), r * R(0.45, 0.6), r * R(2.2, 2.8)));
+      if (isHero) heroSnowPillows.push(M.clone());
+      else snowPillows.push(M.clone());
+    }
+  }
+}
+
+function addPine(x, z, h, dens = 8) {
+  NEAR = PATH_XZ.some(([px, pz]) => Math.hypot(x - px, z - pz) < 4.2);
+  const y0 = groundY(x, z) - 0.15;
+  const trunkH = h * 0.88;
+  const trunk = new THREE.Mesh(
+    new THREE.CylinderGeometry(0.03 * (h / 4), 0.15 * (h / 4), trunkH, 7),
+    new THREE.MeshStandardMaterial({ color: 0x162234, roughness: 0.95 })
+  );
+  trunk.position.set(x, y0 + trunkH / 2, z);
+  trunk.castShadow = true;
+  scene.add(trunk);
+
+  const tiers = Math.round(h * 3.1);
+  for (let t = 0; t < tiers; t++) {
+    const f = t / tiers;
+    const y = y0 + 0.45 + f * (h - 0.55);
+    const len = (1 - f) * h * 0.34 + 0.16;
+    const n = Math.round(R(6, 9));
+    for (let b = 0; b < n; b++) {
+      const a = (b / n) * Math.PI * 2 + R(0, 0.8) + t * 0.9;
+      const dir = new THREE.Vector3(Math.cos(a), R(-0.14, 0.04), Math.sin(a)).normalize();
+      addBranch(new THREE.Vector3(x, y, z), dir, len, dens);
+    }
+  }
+}
+
+// Forest layout:
+// - At t=0.0s, tree [1.35, 19.2] hides the cabin while camera starts at (+2.1, 24.5) angled right
+// - Camera weaves RIGHT around [1.35, 19.2], yaws LEFT toward [-2.8, 15.2] / [-5.2, 12.6],
+//   swoops past hero branch at z=14.8, then banks RIGHT into the clearing!
+const forestSpots = [
+  // Opening weave trees (z=14..23) with clear ~2.0m tunnel along the S-curve flight path
+  [0.2, 20.0, 6.2, 9], [-2.9, 21.4, 5.8, 8], [5.9, 19.4, 6.0, 8],
+  [0.3, 27.2, 6.4, 9], [-5.0, 29.5, 6.2, 8], [3.7, 30.2, 6.0, 8], [-4.7, 24.6, 6.0, 8], [4.5, 24.0, 6.3, 8], [0.9, 35.5, 6.5, 6],
+  [-3.65, 15.4, 6.4, 8], [-5.8, 12.6, 6.6, 8], [3.35, 15.2, 5.6, 8], [5.6, 16.0, 6.2, 8],
+  [-7.5, 16.5, 6.5, 7], [-7.8, 9.8, 6.8, 7], [7.5, 21.0, 6.2, 7], [-5.6, 18.8, 6.2, 7],
+  // Left & right framing trees for the cabin reveal (f_13, f_19)
+  [-4.9, 10.6, 5.8, 9], [4.9, 10.2, 5.6, 9],
+  [-6.2, 6.8, 6.4, 8], [6.4, 6.5, 6.2, 8],
+  // Cozy small pines flanking cabin porch without blocking side windows (f_19)
+  [-2.05, 1.55, 2.25, 11], [2.15, 1.5, 2.45, 11], [-3.95, 3.6, 2.1, 10],
+  // Midground pines behind & beside cabin (keeping moon corridor x ~ -8..-2 clear!)
+  [-6.8, 0.8, 6.0, 8], [6.6, 0.6, 6.3, 8],
+  [-8.6, -3.5, 7.2, 7], [7.2, -3.0, 7.4, 7],
+  [0.2, -7.2, 7.6, 6], [4.8, -6.5, 8.0, 6],
+  [-10.8, -1.0, 7.5, 6], [10.8, -0.5, 7.6, 6],
+  [-11.2, 5.5, 6.8, 6], [11.2, 5.0, 6.5, 6],
+];
+for (const [x, z, h, d] of forestSpots) addPine(x, z, h, d);
+// Fill the forest the opening shot looks into (left of and behind the start), clear of the flight tunnel
+{
+  const knots = [[1.2, 33.0], [-0.4, 30.6], [-2.3, 27.6], [-0.6, 24.4], [1.6, 22.4], [2.7, 20.2], [1.4, 17.4], [-0.25, 14.8], [0.26, 11.4]];
+  const tunnel = []; for (let i = 0; i < knots.length - 1; i++) for (let k = 0; k < 4; k++) { const f = k / 4; tunnel.push([knots[i][0] + (knots[i + 1][0] - knots[i][0]) * f, knots[i][1] + (knots[i + 1][1] - knots[i][1]) * f]); }
+  const clear = (x, z) => tunnel.every(([px, pz]) => Math.hypot(x - px, z - pz) > 3.2) && forestSpots.every(([fx, fz]) => Math.hypot(x - fx, z - fz) > 2.2);
+  // Keep the cabin hidden until the hero branch: stand a tree on every sight line from the path
+  // (before it reaches z 17) to the cabin, a few metres out from the camera.
+  const CAB = [0, -1.2];
+  const segDist = (px, pz, ax, az, bx, bz) => { const vx = bx - ax, vz = bz - az, w = ((px - ax) * vx + (pz - az) * vz) / (vx * vx + vz * vz); const f = Math.max(0, Math.min(1, w)); return Math.hypot(px - (ax + vx * f), pz - (az + vz * f)); };
+  let blockers = 0;
+  for (const [cx, cz] of tunnel) {
+    if (cz < 15.9) continue;
+    for (const ox of [-1.2, -0.6, 0, 0.6, 1.2]) {            // three rays: the cabin's left, centre and right
+      const tx = CAB[0] + ox * 3.2, tz = CAB[1];
+      const blocked = forestSpots.some(([fx, fz, h]) => h > 3 && fz > 12.5 && fz < cz - 1.5 && segDist(fx, fz, cx, cz, tx, tz) < 0.9);
+      if (blocked) continue;
+      const L = Math.hypot(tx - cx, tz - cz);
+      for (let d = 4.2; d <= 8.5; d += 0.6) {
+        const x = cx + (tx - cx) * d / L, z = cz + (tz - cz) * d / L;
+        if (z < 13.4) break;
+        if (!tunnel.every(([px, pz]) => Math.hypot(x - px, z - pz) > 2.5)) continue;
+        if (!forestSpots.every(([fx, fz]) => Math.hypot(x - fx, z - fz) > 1.6)) continue;
+        addPine(x, z, R(5.8, 7.0), 8); forestSpots.push([x, z, 6, 8]); blockers++; break;
+      }
+    }
+  }
+  window.blockers = blockers;
+  let placed = 0;
+  for (let i = 0; i < 900 && placed < 70; i++) {
+    const x = R(-24, 20), z = R(15, 44);
+    if (x > -3 && z < 17) continue;
+    if (!clear(x, z)) continue;
+    addPine(x, z, R(5.6, 7.4), Math.hypot(x - 1, z - 22) < 9 ? 7 : 5);
+    forestSpots.push([x, z, 0, 0]); placed++;
+  }
+}
+
+// Distant forest backdrop (keep moon corridor clear!)
+for (let i = 0; i < 46; i++) {
+  const x = R(-28, 28);
+  const z = R(-24, -8);
+  if (x > -10 && x < -1) continue;
+  addPine(x, z, R(6.0, 10.2), 4);
+}
+
+// Foreground boughs the camera brushes past: grown from the trunks of the trees beside the path, as
+// ordinary branches of those trees, reaching out to where the camera passes (the droop is aimed for)
+function bough(tx, tz, y0, tip) {
+  const o = new THREE.Vector3(tx, y0, tz), t = new THREE.Vector3(...tip);
+  const len = o.distanceTo(t);
+  const d = t.clone().sub(o); d.y += 0.32 * len; d.normalize();
+  NEAR = true;
+  addBranch(o, d, len, 12);
+}
+bough(-3.65, 15.4, 2.35, [-1.11, 2.03, 15.33]);
+bough(-3.65, 15.4, 1.95, [-1.12, 1.54, 15.04]);
+bough(-3.65, 15.4, 2.7, [-1.11, 2.38, 14.81]);
+bough(4.5, 24.0, 1.7, [2.43, 1.35, 22.1]);
+
+{
+  const im = new THREE.InstancedMesh(needleGeo, needleMat, needles.length);
+  for (let i = 0; i < needles.length; i++) {
+    im.setMatrixAt(i, needles[i]);
+    im.setColorAt(i, needleCols[i]);
+  }
+  im.castShadow = true;
+  im.receiveShadow = true;
+  scene.add(im);
+
+  const fm = new THREE.InstancedMesh(pillowGeo, new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.9 }), foliage.length);
+  for (let i = 0; i < foliage.length; i++) { fm.setMatrixAt(i, foliage[i]); fm.setColorAt(i, foliageCols[i]); }
+  fm.castShadow = true;
+  fm.receiveShadow = true;
+  scene.add(fm);
+
+  const sm = new THREE.InstancedMesh(pillowGeo, snowMat, snowPillows.length);
+  for (let i = 0; i < snowPillows.length; i++) sm.setMatrixAt(i, snowPillows[i]);
+  sm.castShadow = true;
+  sm.receiveShadow = true;
+  scene.add(sm);
+
+  const him = new THREE.InstancedMesh(heroNeedleGeo, needleMat, heroNeedles.length);
+  for (let i = 0; i < heroNeedles.length; i++) {
+    him.setMatrixAt(i, heroNeedles[i]);
+    him.setColorAt(i, heroNeedleCols[i]);
+  }
+  scene.add(him);
+
+  const hsm = new THREE.InstancedMesh(heroSnowGeo, heroSnowMat, heroSnowPillows.length);
+  for (let i = 0; i < heroSnowPillows.length; i++) hsm.setMatrixAt(i, heroSnowPillows[i]);
+  scene.add(hsm);
+
+  window.counts = { blockers: window.blockers, needles: needles.length, snowPillows: snowPillows.length, heroNeedles: heroNeedles.length };
+}
+
+// === 8. THE COZY LOG CABIN (wider proportions matching f_13, f_19, f_22, e_10..e_16) ===
+const cabin = new THREE.Group();
+cabin.position.set(0, 0, -0.8);
+scene.add(cabin);
+
+const logTex = (() => {
+  const c = document.createElement("canvas");
+  c.width = 512; c.height = 128;
+  const ctx = c.getContext("2d");
+  ctx.fillStyle = "#6e3e1b";
+  ctx.fillRect(0, 0, 512, 128);
+  for (let i = 0; i < 120; i++) {
+    ctx.strokeStyle = `rgba(${rnd() < 0.5 ? "26,12,4" : "195,130,72"}, ${R(0.08, 0.26)})`;
+    ctx.lineWidth = R(1, 3.5);
+    ctx.beginPath();
+    const y = R(0, 128);
+    ctx.moveTo(0, y);
+    for (let x = 0; x <= 512; x += 32) ctx.lineTo(x, y + 4 * Math.sin(x / R(45, 95) + i));
+    ctx.stroke();
+  }
+  for (let i = 0; i < 6; i++) {
+    ctx.fillStyle = "rgba(30, 14, 5, 0.35)";
+    ctx.beginPath();
+    ctx.ellipse(R(30, 480), R(18, 110), R(14, 24), R(5, 9), 0, 0, Math.PI * 2);
+    ctx.fill();
+  }
+  const t = new THREE.CanvasTexture(c);
+  t.colorSpace = THREE.SRGBColorSpace;
+  t.wrapS = t.wrapT = THREE.RepeatWrapping;
+  return t;
+})();
+
+const logMat = new THREE.MeshStandardMaterial({
+  color: 0x73421e,
+  map: logTex,
+  bumpMap: logTex,
+  bumpScale: 0.018,
+  roughness: 0.74,
+});
+const trimMat = new THREE.MeshStandardMaterial({ color: 0x522d12, roughness: 0.78 });
+const fasciaMat = new THREE.MeshStandardMaterial({ color: 0x16314a, roughness: 0.8 });
+// A warm room seen through the glass: a lamp-lit gradient, curtains at the sides, a shelf and a
+// silhouette or two, crossed by glazing bars. Kept below white so it reads as a room, not a lamp.
+function roomTex(kind) {
+  const W2 = 256, H2 = 256, c = document.createElement("canvas"); c.width = W2; c.height = H2;
+  const x = c.getContext("2d");
+  const g = x.createRadialGradient(W2 * R(0.35, 0.65), H2 * 0.3, 10, W2 / 2, H2 * 0.45, W2 * 0.75);
+  g.addColorStop(0, "#ffe3a6"); g.addColorStop(0.45, "#f3a54f"); g.addColorStop(1, "#8a3d14");
+  x.fillStyle = g; x.fillRect(0, 0, W2, H2);
+  // back wall shelf with books, a picture frame
+  x.fillStyle = "rgba(90,40,12,.55)"; x.fillRect(0, H2 * 0.58, W2, 8);
+  for (let i = 0; i < 9; i++) { x.fillStyle = `rgba(${R(80, 160) | 0},${R(30, 70) | 0},${R(10, 40) | 0},.6)`; x.fillRect(W2 * 0.12 + i * 12, H2 * 0.58 - R(18, 30), 9, 30); }
+  x.strokeStyle = "rgba(110,55,18,.55)"; x.lineWidth = 5; x.strokeRect(W2 * 0.58, H2 * 0.2, 60, 46);
+  if (kind === "tree") { x.fillStyle = "rgba(40,70,30,.75)"; x.beginPath(); x.moveTo(W2 * 0.7, H2 * 0.35); x.lineTo(W2 * 0.88, H2); x.lineTo(W2 * 0.52, H2); x.fill();
+    for (let i = 0; i < 14; i++) { x.fillStyle = ["#ffd66b", "#ff6b5b", "#9be8ff"][i % 3]; x.beginPath(); x.arc(W2 * R(0.58, 0.82), H2 * R(0.5, 0.95), 3, 0, 7); x.fill(); } }
+  // curtains
+  for (const [x0, dir] of [[0, 1], [W2, -1]]) {
+    const cg = x.createLinearGradient(x0, 0, x0 + dir * 60, 0);
+    cg.addColorStop(0, "rgba(120,22,28,.95)"); cg.addColorStop(0.7, "rgba(170,40,40,.8)"); cg.addColorStop(1, "rgba(170,40,40,0)");
+    x.fillStyle = cg; x.fillRect(Math.min(x0, x0 + dir * 60), 0, 60, H2);
+    for (let k = 0; k < 4; k++) { x.fillStyle = "rgba(60,8,10,.25)"; x.fillRect(x0 + dir * (8 + k * 12) - 2, 0, 3, H2); }
+  }
+  // the lower edge darker (sill shadow), a little frost in the corners
+  const sg = x.createLinearGradient(0, H2 * 0.7, 0, H2); sg.addColorStop(0, "rgba(40,15,5,0)"); sg.addColorStop(1, "rgba(40,15,5,.55)");
+  x.fillStyle = sg; x.fillRect(0, 0, W2, H2);
+  for (const [fx, fy] of [[0, 0], [W2, 0], [0, H2], [W2, H2]]) { const fg = x.createRadialGradient(fx, fy, 0, fx, fy, 70); fg.addColorStop(0, "rgba(230,240,255,.55)"); fg.addColorStop(1, "rgba(230,240,255,0)"); x.fillStyle = fg; x.fillRect(0, 0, W2, H2); }
+  // glazing bars
+  x.fillStyle = "rgba(55,25,8,.95)"; x.fillRect(W2 / 2 - 4, 0, 8, H2); x.fillRect(0, H2 * 0.48 - 4, W2, 8);
+  const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; return t;
+}
+const roomMats = ["plain", "tree", "plain"].map((k) => new THREE.MeshBasicMaterial({ map: roomTex(k), color: new THREE.Color(1, 1, 1).multiplyScalar(1.05), fog: false }));
+let roomPick = 0;
+const glassGlowMat = roomMats[0];
+// ShapeGeometry UVs are in shape units; map them to 0..1 over the pane
+function fitUV(geo) {
+  geo.computeBoundingBox(); const bb = geo.boundingBox, uv = geo.attributes.uv, p = geo.attributes.position;
+  for (let i = 0; i < uv.count; i++) uv.setXY(i, (p.getX(i) - bb.min.x) / (bb.max.x - bb.min.x), (p.getY(i) - bb.min.y) / (bb.max.y - bb.min.y));
+  uv.needsUpdate = true; return geo;
+}
+const glassCoreMat = new THREE.MeshBasicMaterial({
+  color: new THREE.Color(1.0, 0.97, 0.84).multiplyScalar(1.65),
+  fog: false,
+});
+
+function addHLog(x1, x2, y, z, r = 0.12, mat = logMat) {
+  const len = x2 - x1;
+  if (len <= 0.02) return;
+  const rr = r * R(0.9, 1.1);
+  const g = new THREE.CylinderGeometry(rr * R(0.94, 1), rr, len, 14);
+  g.rotateZ(Math.PI / 2);
+  if (mat === logMat) { mat = logMat.clone(); mat.color.offsetHSL(R(-0.012, 0.012), R(-0.08, 0.05), R(-0.05, 0.04)); mat.map = logTex.clone(); mat.map.offset.set(rnd(), 0); mat.map.needsUpdate = true; }
+  const m = new THREE.Mesh(g, mat);
+  m.position.set((x1 + x2) / 2, y, z);
+  m.castShadow = m.receiveShadow = true;
+  cabin.add(m);
+}
+function addZLog(x, y, z1, z2, r = 0.12, mat = logMat) {
+  const len = z2 - z1;
+  const g = new THREE.CylinderGeometry(r, r, len, 12);
+  g.rotateX(Math.PI / 2);
+  const m = new THREE.Mesh(g, mat);
+  m.position.set(x, y, (z1 + z2) / 2);
+  m.castShadow = m.receiveShadow = true;
+  cabin.add(m);
+}
+
+// Stone foundation & porch deck (wider 8.6m cabin!)
+{
+  const found = new THREE.Mesh(new THREE.BoxGeometry(8.8, 0.36, 5.4), new THREE.MeshStandardMaterial({ color: 0x2d415c, roughness: 0.9 }));
+  found.position.set(0, 0.15, -2.6);
+  found.receiveShadow = true;
+  cabin.add(found);
+
+  const porchDeck = new THREE.Mesh(new THREE.BoxGeometry(8.3, 0.24, 2.0), new THREE.MeshStandardMaterial({ color: 0x522e14, roughness: 0.85 }));
+  porchDeck.position.set(0, 0.1, 0.95);
+  porchDeck.receiveShadow = true;
+  cabin.add(porchDeck);
+
+  for (let s = 0; s < 3; s++) {
+    const step = new THREE.Mesh(new THREE.BoxGeometry(2.5, 0.08, 0.26), new THREE.MeshStandardMaterial({ color: 0x633a1c, roughness: 0.85 }));
+    step.position.set(0, 0.16 - s * 0.07, 1.98 + s * 0.22);
+    step.receiveShadow = true;
+    cabin.add(step);
+  }
+}
+
+// Front stacked log wall (x in [-4.35, +4.35]) with clean cutouts for:
+// - Center entrance: x in [-1.06, 1.06], y in [0.18, 2.26]
+// - Left/Right 2-pane windows: x in [±2.45, ±3.65], y in [0.78, 1.76]
+// - 4 Upper gable arched windows: outer x=±2.22 (y 2.74..3.52), inner x=±0.82 (y 2.86..3.88)
+const wallLeft = -4.35, wallRight = 4.35;
+const logStep = 0.22;
+for (let row = 0; row < 22; row++) {
+  const y = 0.28 + row * logStep;
+  let minX = wallLeft, maxX = wallRight;
+  if (y > 2.68) {
+    const shrink = (y - 2.68) * (4.35 / 2.28);
+    minX = wallLeft + shrink;
+    maxX = wallRight - shrink;
+  }
+  if (maxX - minX < 0.25) continue;
+
+  const holes = [];
+  if (y >= 0.15 && y <= 2.26) holes.push([-1.12, 1.12]);
+  if (y >= 0.76 && y <= 1.76) { holes.push([-3.65, -2.45]); holes.push([2.45, 3.65]); }
+  if (y >= 2.70 && y <= 3.54) { holes.push([-2.50, -1.94]); holes.push([1.94, 2.50]); }
+  if (y >= 2.82 && y <= 3.92) { holes.push([-1.12, -0.52]); holes.push([0.52, 1.12]); }
+  holes.sort((a, b) => a[0] - b[0]);
+
+  let cur = minX;
+  for (const [hx1, hx2] of holes) {
+    const s1 = Math.max(cur, minX), s2 = Math.min(hx1, maxX);
+    if (s2 - s1 > 0.08) addHLog(s1, s2, y, 0, 0.12);
+    cur = Math.max(cur, hx2);
+  }
+  if (maxX - cur > 0.08) addHLog(cur, maxX, y, 0, 0.12);
+}
+
+for (let row = 0; row < 12; row++) {
+  const y = 0.28 + row * logStep;
+  addZLog(-4.22, y, -5.1, 0.18, 0.12);
+  addZLog(4.22, y, -5.1, 0.18, 0.12);
+}
+
+function addArchedWindow(x, yBot, w, h, z = -0.02) {
+  const r = w / 2;
+  const rectH = h - r;
+  const shape = new THREE.Shape();
+  shape.moveTo(-r, 0);
+  shape.lineTo(-r, rectH);
+  shape.absarc(0, rectH, r, Math.PI, 0, true);
+  shape.lineTo(r, 0);
+  shape.closePath();
+
+  const pane = new THREE.Mesh(fitUV(new THREE.ShapeGeometry(shape, 16)), roomMats[roomPick++ % 3]);
+  pane.position.set(x, yBot, z);
+  cabin.add(pane);
+
+  const frameShape = new THREE.Shape();
+  const fw = r + 0.07;
+  frameShape.moveTo(-fw, -0.06);
+  frameShape.lineTo(-fw, rectH);
+  frameShape.absarc(0, rectH, fw, Math.PI, 0, true);
+  frameShape.lineTo(fw, -0.06);
+  frameShape.closePath();
+  frameShape.holes.push(shape);
+  const frame = new THREE.Mesh(new THREE.ExtrudeGeometry(frameShape, { depth: 0.16, bevelEnabled: false }), trimMat);
+  frame.position.set(x, yBot, z - 0.04);
+  cabin.add(frame);
+}
+
+// 4 Upper gable arched windows (f_19, f_22)
+addArchedWindow(-2.22, 2.74, 0.50, 0.78);
+addArchedWindow(2.22, 2.74, 0.50, 0.78);
+addArchedWindow(-0.82, 2.86, 0.56, 1.00);
+addArchedWindow(0.82, 2.86, 0.56, 1.00);
+
+// 2 Lower 2-pane rectangular glowing windows (f_22)
+for (const wx of [-3.05, 3.05]) {
+  const pane = new THREE.Mesh(new THREE.PlaneGeometry(1.16, 0.94), roomMats[wx < 0 ? 1 : 2]);
+  pane.position.set(wx, 1.26, -0.02);
+  cabin.add(pane);
+  const fTop = new THREE.Mesh(new THREE.BoxGeometry(1.28, 0.09, 0.18), trimMat); fTop.position.set(wx, 1.75, 0.02); cabin.add(fTop);
+  const fBot = new THREE.Mesh(new THREE.BoxGeometry(1.32, 0.09, 0.2), trimMat); fBot.position.set(wx, 0.77, 0.02); cabin.add(fBot);
+  const fMid = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.98, 0.12), trimMat); fMid.position.set(wx, 1.26, 0.03); cabin.add(fMid);
+  for (const dx of [-0.6, 0.6]) {
+    const fS = new THREE.Mesh(new THREE.BoxGeometry(0.09, 0.98, 0.18), trimMat);
+    fS.position.set(wx + dx, 1.26, 0.02);
+    cabin.add(fS);
+  }
+}
+
+// === GRAND ARCHED GLASS ENTRANCE + SIDELIGHTS + LUMINOUS INTERIOR (e_11..e_16) ===
+{
+  const innerMat = new THREE.MeshBasicMaterial({ map: roomTex("tree"), color: new THREE.Color(1.0, 0.92, 0.8).multiplyScalar(1.15), fog: false });
+  const backGlow = new THREE.Mesh(new THREE.PlaneGeometry(3.4, 3.2), glassCoreMat);
+  backGlow.position.set(0, 1.35, -2.2);
+  cabin.add(backGlow);
+
+  const sideWallMat = new THREE.MeshStandardMaterial({ color: 0x8f4e1c, emissive: 0x452006, emissiveIntensity: 0.65, roughness: 0.65 });
+  for (const sx of [-1.25, 1.25]) {
+    const sw = new THREE.Mesh(new THREE.PlaneGeometry(2.4, 2.8), sideWallMat);
+    sw.position.set(sx, 1.35, -1.1);
+    sw.rotation.y = sx < 0 ? Math.PI / 2 : -Math.PI / 2;
+    cabin.add(sw);
+  }
+
+  const archW = 0.92, archR = archW / 2, archRectH = 1.62;
+  const doorHole = new THREE.Path();
+  doorHole.moveTo(-archR, 0);
+  doorHole.lineTo(-archR, archRectH);
+  doorHole.absarc(0, archRectH, archR, Math.PI, 0, true);
+  doorHole.lineTo(archR, 0);
+  doorHole.closePath();
+
+  const headerPanel = new THREE.Shape();
+  headerPanel.moveTo(-1.15, 0);
+  headerPanel.lineTo(-1.15, 2.18);
+  headerPanel.lineTo(1.15, 2.18);
+  headerPanel.lineTo(1.15, 0);
+  headerPanel.closePath();
+  headerPanel.holes.push(doorHole);
+
+  for (const sx of [-0.79, 0.79]) {
+    const sideHole = new THREE.Path();
+    sideHole.moveTo(sx - 0.19, 0.04);
+    sideHole.lineTo(sx - 0.19, 1.96);
+    sideHole.lineTo(sx + 0.19, 1.96);
+    sideHole.lineTo(sx + 0.19, 0.04);
+    sideHole.closePath();
+    headerPanel.holes.push(sideHole);
+  }
+
+  const entryMat = new THREE.MeshStandardMaterial({ color: 0x6b3c19, roughness: 0.65 });
+  const entryFrame = new THREE.Mesh(
+    new THREE.ExtrudeGeometry(headerPanel, { depth: 0.22, bevelEnabled: true, bevelThickness: 0.015, bevelSize: 0.015 }),
+    entryMat
+  );
+  entryFrame.position.set(0, 0.22, -0.09);
+  entryFrame.castShadow = entryFrame.receiveShadow = true;
+  cabin.add(entryFrame);
+
+  // Vertical trim jambs sealing the log-wall seam cleanly on both sides
+  for (const jx of [-1.16, 1.16]) {
+    const jamb = new THREE.Mesh(new THREE.BoxGeometry(0.14, 2.24, 0.30), entryMat);
+    jamb.position.set(jx, 1.32, 0.02);
+    cabin.add(jamb);
+  }
+
+  const archGlassGeo = new THREE.ShapeGeometry((() => {
+    const s = new THREE.Shape();
+    s.moveTo(-archR, 0); s.lineTo(-archR, archRectH);
+    s.absarc(0, archRectH, archR, Math.PI, 0, true);
+    s.lineTo(archR, 0); s.closePath();
+    return s;
+  })(), 16);
+  const doorGlass = new THREE.Mesh(fitUV(archGlassGeo), innerMat);
+  doorGlass.position.set(0, 0.22, -0.03);
+  cabin.add(doorGlass);
+
+  for (const sx of [-0.79, 0.79]) {
+    const sg = new THREE.Mesh(new THREE.PlaneGeometry(0.38, 1.92), innerMat);
+    sg.position.set(sx, 1.22, -0.03);
+    cabin.add(sg);
+  }
+}
+
+// === MAIN ROOF + PORCH GABLE ROOF + EXPOSED LOG RAFTERS + SNOW ===
+{
+  const roofSlope = Math.atan2(2.35, 4.95);
+  const roofLen = 5.45;
+  const roofDepth = 6.0;
+
+  for (const sgn of [-1, 1]) {
+    const rDeck = new THREE.Mesh(new THREE.BoxGeometry(roofLen, 0.16, roofDepth), fasciaMat);
+    rDeck.position.set(sgn * 2.38, 3.74, -2.5);
+    rDeck.rotation.z = -sgn * roofSlope;
+    rDeck.castShadow = rDeck.receiveShadow = true;
+    cabin.add(rDeck);
+
+    const rSnow = new THREE.Mesh(new THREE.BoxGeometry(roofLen + 0.12, 0.22, roofDepth + 0.14), snowMat);
+    rSnow.position.set(sgn * 2.40, 3.90, -2.5);
+    rSnow.rotation.z = -sgn * roofSlope;
+    rSnow.castShadow = rSnow.receiveShadow = true;
+    cabin.add(rSnow);
+  }
+
+  // Projecting front porch gable (z from -0.2 to +1.95)
+  const pSlope = Math.atan2(1.15, 1.95);
+  const pLen = 2.35;
+  const pDepth = 2.25;
+  for (const sgn of [-1, 1]) {
+    const pUnder = new THREE.Mesh(
+      new THREE.BoxGeometry(pLen, 0.14, pDepth),
+      new THREE.MeshStandardMaterial({ color: 0x9b5d26, map: logTex, emissive: 0x402006, emissiveIntensity: 0.48, roughness: 0.7 })
+    );
+    pUnder.position.set(sgn * 0.96, 2.94, 0.88);
+    pUnder.rotation.z = -sgn * pSlope;
+    pUnder.castShadow = pUnder.receiveShadow = true;
+    cabin.add(pUnder);
+
+    const pFascia = new THREE.Mesh(new THREE.BoxGeometry(pLen + 0.08, 0.1, pDepth + 0.06), fasciaMat);
+    pFascia.position.set(sgn * 0.97, 3.02, 0.9);
+    pFascia.rotation.z = -sgn * pSlope;
+    cabin.add(pFascia);
+
+    const pSnow = new THREE.Mesh(new THREE.BoxGeometry(pLen + 0.14, 0.18, pDepth + 0.16), snowMat);
+    pSnow.position.set(sgn * 0.98, 3.12, 0.9);
+    pSnow.rotation.z = -sgn * pSlope;
+    pSnow.castShadow = pSnow.receiveShadow = true;
+    cabin.add(pSnow);
+
+    addZLog(sgn * 1.65, 2.52, -0.1, 2.08, 0.09);
+    addZLog(sgn * 0.85, 2.98, -0.1, 2.08, 0.09);
+  }
+  addZLog(0, 3.48, -0.1, 2.12, 0.11);
+  addHLog(-1.35, 1.35, 2.50, 1.82, 0.11);
+  for (const ky of [2.72, 2.96, 3.20]) {
+    const kpost = new THREE.Mesh(new THREE.CylinderGeometry(0.09, 0.09, 0.28, 10), logMat);
+    kpost.rotation.x = Math.PI / 2;
+    kpost.position.set(0, ky, 1.82);
+    cabin.add(kpost);
+  }
+
+  // Turned Lathe Porch Columns
+  const colPts = [
+    new THREE.Vector2(0.14, 0.0), new THREE.Vector2(0.14, 0.22),
+    new THREE.Vector2(0.09, 0.30), new THREE.Vector2(0.12, 0.55),
+    new THREE.Vector2(0.08, 0.72), new THREE.Vector2(0.13, 1.05),
+    new THREE.Vector2(0.08, 1.25), new THREE.Vector2(0.12, 1.65),
+    new THREE.Vector2(0.09, 1.95), new THREE.Vector2(0.13, 2.15),
+    new THREE.Vector2(0.14, 2.36),
+  ];
+  const colGeo = new THREE.LatheGeometry(colPts, 14);
+  const colMat = new THREE.MeshStandardMaterial({ color: 0x8a5228, map: logTex, roughness: 0.68 });
+  for (const cx of [-1.35, 1.35, -4.05, 4.05]) {
+    const col = new THREE.Mesh(colGeo, colMat);
+    col.position.set(cx, 0.16, 1.82);
+    col.castShadow = col.receiveShadow = true;
+    cabin.add(col);
+  }
+
+  // Porch Railings & Carved Balusters
+  for (const sgn of [-1, 1]) {
+    const railTop = new THREE.Mesh(new THREE.BoxGeometry(2.65, 0.07, 0.12), trimMat);
+    railTop.position.set(sgn * 2.7, 0.92, 1.82);
+    cabin.add(railTop);
+    const railBot = new THREE.Mesh(new THREE.BoxGeometry(2.65, 0.06, 0.1), trimMat);
+    railBot.position.set(sgn * 2.7, 0.28, 1.82);
+    cabin.add(railBot);
+    for (let b = 0; b < 10; b++) {
+      const bx = sgn * (1.56 + b * 0.25);
+      const bal = new THREE.Mesh(new THREE.BoxGeometry(0.09, 0.62, 0.05), trimMat);
+      bal.position.set(bx, 0.6, 1.82);
+      cabin.add(bal);
+    }
+  }
+
+  // Stone Chimney
+  const chim = new THREE.Mesh(new THREE.BoxGeometry(0.68, 2.1, 0.68), new THREE.MeshStandardMaterial({ color: 0x263a54, roughness: 0.9 }));
+  chim.position.set(-0.25, 5.15, -2.5);
+  cabin.add(chim);
+  const chimSnow = new THREE.Mesh(new THREE.SphereGeometry(0.38, 10, 8), snowMat);
+  chimSnow.position.set(-0.25, 6.22, -2.5);
+  chimSnow.scale.set(1.2, 0.42, 1.2);
+  cabin.add(chimSnow);
+}
+
+// Balanced Warm Amber Porch & Cabin Lights (rich golden wood without blowing out snow!)
+const porchCeilingLight = new THREE.PointLight(0xffa436, 7.2, 6.8, 1.7);
+porchCeilingLight.position.set(0, 2.65, 1.0);
+cabin.add(porchCeilingLight);
+
+const doorwayLight = new THREE.PointLight(0xffba5c, 6.2, 7.5, 1.7);
+doorwayLight.position.set(0, 1.4, 0.72);
+cabin.add(doorwayLight);
+
+// Soft warm bounce illuminating the front of the porch columns & horizontal header beam (e_10..e_12)
+const porchFrontFill = new THREE.PointLight(0xffb454, 4.8, 6.2, 1.5);
+porchFrontFill.position.set(0, 1.75, 2.85);
+cabin.add(porchFrontFill);
+
+for (const wx of [-3.05, 3.05]) {
+  const wLight = new THREE.PointLight(0xffaa42, 2.4, 4.2, 1.7);
+  wLight.position.set(wx, 1.26, 0.65);
+  cabin.add(wLight);
+}
+
+for (const ex of [-2.8, 2.8]) {
+  const eaveLight = new THREE.PointLight(0xff9c33, 4.2, 5.2, 1.7);
+  eaveLight.position.set(ex, 2.55, 0.9);
+  cabin.add(eaveLight);
+}
+
+// === 9. PROPS: VINTAGE STREET LANTERNS, MAILBOX, SNOWMAN ===
+const ironMat = new THREE.MeshStandardMaterial({ color: 0x152030, roughness: 0.55, metalness: 0.5 });
+for (const lx of [-1.25, 1.25]) {
+  const lz = 3.0;
+  const ly = groundY(lx, lz);
+  const post = new THREE.Mesh(new THREE.CylinderGeometry(0.035, 0.055, 1.48, 8), ironMat);
+  post.position.set(lx, ly + 0.74, lz);
+  post.castShadow = true;
+  scene.add(post);
+
+  const head = new THREE.Mesh(
+    new THREE.CylinderGeometry(0.14, 0.09, 0.24, 6),
+    new THREE.MeshBasicMaterial({ color: new THREE.Color(1.0, 0.94, 0.75).multiplyScalar(1.45), fog: false })
+  );
+  head.position.set(lx, ly + 1.58, lz);
+  scene.add(head);
+
+  const cap = new THREE.Mesh(new THREE.ConeGeometry(0.18, 0.14, 6), ironMat);
+  cap.position.set(lx, ly + 1.74, lz);
+  scene.add(cap);
+
+  const lLight = new THREE.PointLight(0xffbe68, 2.6, 4.2, 1.8);
+  lLight.position.set(lx, ly + 1.58, lz);
+  scene.add(lLight);
+}
+
+// Snow-topped Mailbox (right of bridge, f_19)
+{
+  const mx = 2.05, mz = 4.9, my = groundY(mx, mz);
+  const box = new THREE.Mesh(new THREE.BoxGeometry(0.32, 0.58, 0.34), new THREE.MeshStandardMaterial({ color: 0x4b243b, roughness: 0.7 }));
+  box.position.set(mx, my + 0.32, mz);
+  box.castShadow = true;
+  scene.add(box);
+  const msnow = new THREE.Mesh(new THREE.SphereGeometry(0.24, 10, 8), snowMat);
+  msnow.position.set(mx, my + 0.64, mz);
+  msnow.scale.set(1.1, 0.55, 1.15);
+  scene.add(msnow);
+}
+
+// Cute Snowman (right clearing, f_19)
+{
+  const sx = 3.55, sz = 3.85, sy = groundY(sx, sz);
+  const sm = new THREE.Group();
+  sm.position.set(sx, sy, sz);
+  scene.add(sm);
+  const b1 = new THREE.Mesh(new THREE.SphereGeometry(0.24, 14, 12), snowMat); b1.position.y = 0.2; sm.add(b1);
+  const b2 = new THREE.Mesh(new THREE.SphereGeometry(0.18, 14, 12), snowMat); b2.position.y = 0.52; sm.add(b2);
+  const b3 = new THREE.Mesh(new THREE.SphereGeometry(0.13, 14, 12), snowMat); b3.position.y = 0.77; sm.add(b3);
+  const hat = new THREE.Mesh(new THREE.CylinderGeometry(0.09, 0.12, 0.16, 10), new THREE.MeshStandardMaterial({ color: 0x1e3554, roughness: 0.85 }));
+  hat.position.y = 0.9; sm.add(hat);
+  const scarf = new THREE.Mesh(new THREE.TorusGeometry(0.12, 0.032, 8, 16), new THREE.MeshStandardMaterial({ color: 0xa82432, roughness: 0.8 }));
+  scarf.rotation.x = Math.PI / 2; scarf.position.y = 0.66; sm.add(scarf);
+}
+
+// === 10. FALLING SNOW & FOREGROUND BOKEH FLAKES ===
+const flakeCount = 4200;
+const fPos = new Float32Array(flakeCount * 3);
+const fSeed = [];
+for (let i = 0; i < flakeCount; i++) {
+  fSeed.push([R(-15, 15), R(0, 10), R(-4, 25), R(0.45, 1.15), R(0, 6.28)]);
+}
+const fGeo = new THREE.BufferGeometry();
+fGeo.setAttribute("position", new THREE.BufferAttribute(fPos, 3));
+
+const bokehFlakeCount = 340;
+const bfPos = new Float32Array(bokehFlakeCount * 3);
+const bfSeed = [];
+for (let i = 0; i < bokehFlakeCount; i++) {
+  bfSeed.push([R(-7, 7), R(0.2, 6.5), R(-2, 23), R(0.35, 0.85), R(0, 6.28)]);
+}
+const bfGeo = new THREE.BufferGeometry();
+bfGeo.setAttribute("position", new THREE.BufferAttribute(bfPos, 3));
+
+function makeSnowSprite(softEdge) {
+  const c = document.createElement("canvas");
+  c.width = c.height = 64;
+  const x = c.getContext("2d");
+  const g = x.createRadialGradient(32, 32, 0, 32, 32, 32);
+  g.addColorStop(0, "rgba(255,255,255,1)");
+  g.addColorStop(softEdge, "rgba(240,248,255,0.62)");
+  g.addColorStop(1, "rgba(220,240,255,0)");
+  x.fillStyle = g;
+  x.fillRect(0, 0, 64, 64);
+  return new THREE.CanvasTexture(c);
+}
+
+scene.add(new THREE.Points(fGeo, new THREE.PointsMaterial({
+  size: 0.055,
+  map: makeSnowSprite(0.35),
+  transparent: true,
+  depthWrite: false,
+  color: 0xf4f9ff,
+  opacity: 0.85,
+})));
+
+scene.add(new THREE.Points(bfGeo, new THREE.PointsMaterial({
+  size: 0.22,
+  map: makeSnowSprite(0.55),
+  transparent: true,
+  depthWrite: false,
+  color: 0xffffff,
+  opacity: 0.42,
+})));
+
+const smokeCount = 24;
+const smokeSprites = [];
+const smokeTex = makeSnowSprite(0.3);
+for (let i = 0; i < smokeCount; i++) {
+  const sp = new THREE.Sprite(new THREE.SpriteMaterial({
+    map: smokeTex,
+    color: 0x9ac0e8,
+    transparent: true,
+    opacity: 0.22,
+    depthWrite: false,
+  }));
+  scene.add(sp);
+  smokeSprites.push({ sp, phase: i / smokeCount, drift: R(-0.15, 0.25) });
+}
+
+// === 11. POST-PROCESSING: REFINED DEPTH OF FIELD, TIGHT BLOOM, WARM END TRANSITION ===
+const composer = new EffectComposer(renderer);
+composer.addPass(new RenderPass(scene, camera));
+const bokeh = new BokehPass(scene, camera, { focus: 9.0, aperture: 0.0007, maxblur: 0.007 });
+composer.addPass(bokeh);
+composer.addPass(new UnrealBloomPass(new THREE.Vector2(W, H), 0.26, 0.30, 1.05));
+composer.addPass(new OutputPass());
+
+const finishPass = new ShaderPass({
+  uniforms: {
+    tDiffuse: { value: null },
+    uGlow: { value: 0.0 },
+  },
+  vertexShader: `varying vec2 vUv; void main() { vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }`,
+  fragmentShader: `
+    uniform sampler2D tDiffuse;
+    uniform float uGlow;
+    varying vec2 vUv;
+    void main() {
+      vec4 c = texture2D(tDiffuse, vUv);
+      float d = distance(vUv, vec2(0.5));
+      c.rgb *= mix(smoothstep(0.92, 0.28, d) * 0.22 + 0.78, 1.0, uGlow);
+      vec3 warmCream = vec3(0.96, 0.97, 0.88);
+      c.rgb = mix(c.rgb, warmCream, uGlow);
+      gl_FragColor = c;
+    }
+  `,
+});
+composer.addPass(finishPass);
+
+// === 12. CINEMATIC S-CURVE CAMERA SPLINE + DYNAMIC SPEED + BANKING ROLL ===
+// Uniformly spaced knots so posCurve.getPoint(s) and lookCurve.getPoint(s) stay locked 1-to-1!
+const posCurve = new THREE.CatmullRomCurve3([
+  new THREE.Vector3( 1.2, 2.05, 33.0), // deep in the forest
+  new THREE.Vector3(-0.4, 2.05, 30.6),
+  new THREE.Vector3(-2.3, 2.00, 27.6), // swing LEFT round the first tree (0.3, 27.2)
+  new THREE.Vector3(-0.6, 2.00, 24.4),
+  new THREE.Vector3( 1.6, 2.00, 22.4),
+  new THREE.Vector3( 2.7, 2.02, 20.2), // swing RIGHT round the second tree (0.2, 20.0)
+  new THREE.Vector3( 1.4, 2.02, 17.4),
+  new THREE.Vector3(-0.25, 2.00, 14.8), // past the glowing hero branch: the cabin is found
+  new THREE.Vector3( 0.26, 1.92, 11.4),
+  new THREE.Vector3( 0.24, 1.76,  8.2),
+  new THREE.Vector3( 0.06, 1.60,  5.0),
+  new THREE.Vector3( 0.00, 1.52,  2.1),
+  new THREE.Vector3( 0.00, 1.40, -1.25),
+]);
+
+const lookCurve = new THREE.CatmullRomCurve3([
+  new THREE.Vector3( 7.6, 2.25, 13.5),  // knot 0: angled +26° right (cabin hidden behind trees)
+  new THREE.Vector3(-3.5, 2.20, 11.5),  // knot 1: turning gaze strongly left while carving around tree
+  new THREE.Vector3(-13.8, 2.15, 8.2),  // knot 2: looking ~58° left into snowy pines (moon sweeps to top-right!)
+  new THREE.Vector3(-6.8, 2.06,  4.0),  // knot 3: swinging back rightward past hero branch
+  new THREE.Vector3(-0.45, 1.96, -0.8), // knot 4: sweeping reveal — cabin enters from right, moon returns upper-left!
+  new THREE.Vector3(-0.12, 1.84, -1.0), // knot 5: full cozy cabin + bridge + moon
+  new THREE.Vector3( 0.00, 1.68, -1.2), // knot 6: porch & lanterns
+  new THREE.Vector3( 0.00, 1.50, -1.6), // knot 7: porch rafters + arched door
+  new THREE.Vector3( 0.00, 1.38, -3.5), // knot 8: straight into warm glow
+]);
+
+// --- Camera direction, decoupled from the path: an angle off the cabin's direction (yaw) ---
+// Starts looking left into the trees (cabin hidden off to the right), digs further left while
+// creeping up to the first tree, then whips right past the hero branch so the cabin slides in
+// from the right edge, overshoots a touch and settles.
+const DEG = Math.PI / 180;
+function cr1(keys, t) {
+  // 1-D Catmull-Rom through [time, value] keys, clamped at the ends
+  if (t <= keys[0][0]) return keys[0][1];
+  const n = keys.length - 1;
+  if (t >= keys[n][0]) return keys[n][1];
+  let i = 0; while (t > keys[i + 1][0]) i++;
+  const [t1, p1] = keys[i], [t2, p2] = keys[i + 1];
+  const p0 = (keys[i - 1] ?? keys[i])[1], p3 = (keys[i + 2] ?? keys[i + 1])[1];
+  const t0 = (keys[i - 1] ?? [t1 - (t2 - t1)])[0], t3 = (keys[i + 2] ?? [t2 + (t2 - t1)])[0];
+  const m1 = (p2 - p0) / (t2 - t0) * (t2 - t1), m2 = (p3 - p1) / (t3 - t1) * (t2 - t1);
+  const u = (t - t1) / (t2 - t1), u2 = u * u, u3 = u2 * u;
+  return (2 * u3 - 3 * u2 + 1) * p1 + (u3 - 2 * u2 + u) * m1 + (-2 * u3 + 3 * u2) * p2 + (u3 - u2) * m2;
+}
+const YAW = [[0, 0], [3.5, 14], [4.2, 6], [4.8, -1.5], [5.3, 0], [7.6, 0]];
+const PITCH = [[0, 5], [1.4, 2], [2.8, -1], [4.4, 0], [7.6, -1]];
+
+// Pacing by time: a slow creep into the trees, a fast swoop past the hero branch,
+// a breath as the cabin is revealed, then a rush through the door.
+const DUR = 7.6;
+const N_SPEED = 600;
+const sTable = new Float32Array(N_SPEED + 1);
+{
+  const g = (t, c, w) => Math.exp(-Math.pow((t - c) / w, 2));
+  const v = (t) => 0.5 + 0.75 * g(t, 1.05, 0.45) + 0.8 * g(t, 2.55, 0.45) + 1.4 * g(t, 3.7, 0.4) - 0.28 * g(t, 4.75, 0.45) + 2.6 * Math.pow(smoothstep(5.8, 7.6, t), 1.7);
+  let acc = 0;
+  for (let i = 0; i <= N_SPEED; i++) { sTable[i] = acc; if (i < N_SPEED) acc += Math.max(0.05, v(((i + 0.5) / N_SPEED) * DUR)); }
+  for (let i = 0; i <= N_SPEED; i++) sTable[i] /= acc;
+}
+function dynamicS(u) {
+  const f = clamp(u) * N_SPEED;
+  const i = Math.min(N_SPEED - 1, Math.floor(f));
+  return THREE.MathUtils.lerp(sTable[i], sTable[i + 1], f - i);
+}
+
+window.DUR = DUR;
+const CABIN = new THREE.Vector3(0, 1.5, -1.2);
+const PATH_LEN = posCurve.getLength();
+const aimAt = (t) => {
+  const sA = dynamicS(t / DUR);
+  const pos = posCurve.getPointAt(sA);
+  // look a little ahead along the path, swung further into each turn, so dodging reads as turning
+  const ahead = posCurve.getPointAt(Math.min(1, sA + 2.6 / PATH_LEN));
+  const heading = Math.atan2(ahead.x - pos.x, -(ahead.z - pos.z));
+  const cabinYaw = Math.atan2(CABIN.x - pos.x, -(CABIN.z - pos.z));
+  const found = smoothstep(3.5, 4.7, t);
+  const yaw = THREE.MathUtils.lerp(heading * 1.45, cabinYaw + cr1(YAW, t) * DEG, found);
+  const dist = Math.max(2, pos.distanceTo(CABIN));
+  const toDoor = smoothstep(6.0, 7.0, t);
+  const dir = new THREE.Vector3(Math.sin(yaw), 0, -Math.cos(yaw));
+  const look = pos.clone().addScaledVector(dir, dist);
+  look.y = pos.y + Math.tan(cr1(PITCH, t) * DEG) * dist;
+  look.lerp(new THREE.Vector3(0, pos.y - 0.08, pos.z - 6), toDoor);
+  return { pos, look, yaw };
+};
+window.camAt = (t) => { const { pos, yaw } = aimAt(t); return [pos.x.toFixed(2), pos.z.toFixed(2), (yaw / DEG).toFixed(0)]; };
+
+const camLight = new THREE.PointLight(0xffc27a, 0, 4.6, 1.5);
+camLight.position.set(0.15, 0.25, -0.35);
+camera.add(camLight); scene.add(camera);
+window.renderAt = (t) => {
+  camLight.intensity = 11 * (1 - smoothstep(4.1, 5.2, t));
+  const u = clamp(t / DUR);
+  const { pos: camPos, look: lookAt, yaw } = aimAt(t);
+  // bank into the turn: roll follows how fast the view is swinging
+  const yawRate = (aimAt(Math.min(DUR, t + 0.05)).yaw - aimAt(Math.max(0, t - 0.05)).yaw) / 0.1; // rad/s
+  const bankRad = THREE.MathUtils.clamp(-yawRate * 0.09, -0.2, 0.2) * (1 - smoothstep(5.6, 6.4, t));
+  camera.up.set(Math.sin(bankRad), Math.cos(bankRad), 0);
+  camera.position.copy(camPos);
+  camera.lookAt(lookAt);
+
+  // Shallow DoF during the hero branch flyby (u ~ 0.16..0.40)
+  const heroDof = Math.exp(-Math.pow((camPos.z - 14.8) / 2.2, 2));
+  bokeh.uniforms.focus.value = heroDof > 0.1
+    ? THREE.MathUtils.lerp(9.5, Math.max(1.2, camPos.z + 0.8), 1 - heroDof)
+    : Math.max(1.2, camPos.z + 0.8);
+  bokeh.uniforms.aperture.value = 0.00012 + heroDof * 0.0014;
+  bokeh.uniforms.maxblur.value = heroDof * 0.012; bokeh.enabled = heroDof > 0.02;
+
+  finishPass.uniforms.uGlow.value = smoothstep(6.98, 7.54, t);
+
+  for (let i = 0; i < flakeCount; i++) {
+    const [x, y, z, v, ph] = fSeed[i];
+    fPos[i * 3] = x + 0.28 * Math.sin(t * 0.9 + ph) + t * 0.14;
+    fPos[i * 3 + 1] = ((y - t * v) % 10 + 10) % 10;
+    fPos[i * 3 + 2] = z + 0.18 * Math.cos(t * 0.7 + ph);
+  }
+  fGeo.attributes.position.needsUpdate = true;
+
+  for (let i = 0; i < bokehFlakeCount; i++) {
+    const [x, y, z, v, ph] = bfSeed[i];
+    bfPos[i * 3] = x + 0.35 * Math.sin(t * 0.75 + ph) + t * 0.12;
+    bfPos[i * 3 + 1] = ((y - t * v * 0.85) % 6.5 + 6.5) % 6.5;
+    bfPos[i * 3 + 2] = z + 0.2 * Math.cos(t * 0.55 + ph);
+  }
+  bfGeo.attributes.position.needsUpdate = true;
+
+  for (const sItem of smokeSprites) {
+    const p = (sItem.phase + t * 0.18) % 1;
+    sItem.sp.position.set(
+      -0.25 + p * 0.85 + Math.sin(p * 6 + t) * 0.12,
+      6.2 + p * 3.2,
+      -3.3 + sItem.drift * p
+    );
+    const sc = 0.45 + p * 1.4;
+    sItem.sp.scale.set(sc, sc, 1);
+    sItem.sp.material.opacity = Math.sin(p * Math.PI) * 0.26;
+  }
+
+  composer.render();
+  return true;
+};
+
+window.renderAt(0);
+window.ready = true;
+</script>
+</body>
+</html>

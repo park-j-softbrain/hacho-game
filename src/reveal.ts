@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from "preact/hooks";
 import type { TableRow, View } from "../shared/game";
 import { serverNow } from "./net";
 import { play } from "./sound";
+import { isNight } from "./ui";
 
 // The projector's reveal, played as a little show when it happens live:
 // a second of silence, then the answer line swings in, then the results (the
@@ -67,8 +68,10 @@ export function useScreenSounds(view: View | null, stage: Stage, live: boolean, 
     const online = view.tables.filter((t) => t.online).length;
     if (p.phase !== undefined) {
       if (view.phase === "howto" && view.howto !== undefined) {
-        if (p.phase !== "howto") play(view.howto === 1 ? "howto_start" : "slide");
-        else if (view.howto !== p.howto) play("slide");
+        // from the lobby the opening film plays its own sound instead (Screen.tsx Opening)
+        if (p.phase !== "howto") {
+          if (!(p.phase === "lobby" && view.howto === 1 && isNight())) play(view.howto === 1 ? "howto_start" : "slide");
+        } else if (view.howto !== p.howto) play("slide");
         // slides 2–4 play their own sounds as their example acts out (Screen.tsx HowtoDemo)
       }
       if (view.phase === "kickoff" && p.phase !== "kickoff") play("kickoff");
