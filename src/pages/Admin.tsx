@@ -25,6 +25,7 @@ import { Dial, Ends, Shown, fmt, fmtOn } from "../Dial";
 import { colorEnds } from "../../shared/color";
 import { storage, useGame } from "../net";
 import { SCREEN_SOUNDS, useSoundRelay } from "../sound";
+import * as bgm from "../music";
 import { Banner, Center, Countdown, Logo, PHASE_LABEL } from "../ui";
 
 export const ADMIN_KEY = "adminKey";
@@ -141,6 +142,75 @@ function Login({ onLogin }: { onLogin: (k: string) => void }) {
 
 type Send = ReturnType<typeof useGame>["send"];
 
+// BGM: music files from this PC, played here and turned down under the game's sounds.
+function Music() {
+  const m = bgm.useMusic();
+  const pick = useRef<HTMLInputElement>(null);
+  const now = m.tracks[m.at];
+  return (
+    <section class="card bgm">
+      <b class="bgm-label">BGM</b>
+      {m.tracks.length ? (
+        <>
+          <button class="secondary small" onClick={bgm.prev} aria-label="前の曲">⏮</button>
+          {m.playing ? (
+            <button class="small" onClick={bgm.pause}>一時停止</button>
+          ) : (
+            <button class="small" onClick={bgm.play}>再生</button>
+          )}
+          <button class="secondary small" onClick={bgm.next} aria-label="次の曲">⏭</button>
+          <select
+            class="bgm-track"
+            value={m.at}
+            onChange={(e) => bgm.playAt(Number((e.target as HTMLSelectElement).value))}
+          >
+            {m.tracks.map((t, i) => (
+              <option value={i}>
+                {i + 1}. {t.name}
+              </option>
+            ))}
+          </select>
+          {m.ducked && m.playing && <span class="chip chip-small">効果音中は小さく</span>}
+        </>
+      ) : (
+        <span class="bgm-hint">このPCの音楽ファイルを選ぶと、ここで順番に流します（ファイルはアップロードされません）</span>
+      )}
+      <label class="bgm-vol">
+        音量
+        <input
+          type="range"
+          min={0.05}
+          max={1}
+          step={0.05}
+          value={m.volume}
+          onInput={(e) => bgm.setVolume(Number((e.target as HTMLInputElement).value))}
+        />
+      </label>
+      <button class="secondary small" onClick={() => pick.current?.click()}>
+        {m.tracks.length ? "曲を追加" : "曲を選ぶ"}
+      </button>
+      <input
+        ref={pick}
+        type="file"
+        accept="audio/*"
+        multiple
+        hidden
+        onChange={(e) => {
+          const input = e.target as HTMLInputElement;
+          if (input.files?.length) bgm.addFiles(input.files);
+          input.value = "";
+        }}
+      />
+      {m.tracks.length > 0 && (
+        <button class="link" onClick={() => confirm("曲のリストを空にします。よろしいですか？") && bgm.clearTracks()}>
+          リストを空にする
+        </button>
+      )}
+      {now && !m.playing && <span class="bgm-hint">停止中</span>}
+    </section>
+  );
+}
+
 function Console({ k, onLogout }: { k: string; onLogout: () => void }) {
   const { view, status, fatal, error, send } = useGame(
     `role=admin&k=${encodeURIComponent(k)}`,
@@ -209,6 +279,7 @@ function Console({ k, onLogout }: { k: string; onLogout: () => void }) {
           </button>
         </nav>
       </header>
+      <Music />
       <div class="admin-grid">
         <div class="admin-main">
           <Controls view={view} send={send} />

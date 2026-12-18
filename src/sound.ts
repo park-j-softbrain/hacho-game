@@ -69,6 +69,30 @@ let muted = (() => {
 
 const notify = () => listeners.forEach((f) => f());
 
+// What plays, said to anyone listening (the admin window's music ducks under it), in this
+// window and in the others on this PC. Said whether or not this window can play it.
+export type SfxEvent = { t: "play"; name: Sfx } | { t: "loop"; on: boolean };
+const sfxListeners = new Set<(e: SfxEvent) => void>();
+let sfxChannel: BroadcastChannel | null | undefined;
+function announce(e: SfxEvent) {
+  sfxListeners.forEach((f) => f(e));
+  if (sfxChannel === undefined) sfxChannel = typeof BroadcastChannel === "undefined" ? null : new BroadcastChannel("hacho-sfx");
+  sfxChannel?.postMessage(e);
+}
+export function onSfx(f: (e: SfxEvent) => void) {
+  sfxListeners.add(f);
+  const ch = typeof BroadcastChannel === "undefined" ? null : new BroadcastChannel("hacho-sfx");
+  if (ch) ch.onmessage = (m: MessageEvent<SfxEvent>) => f(m.data);
+  return () => {
+    sfxListeners.delete(f);
+    ch?.close();
+  };
+}
+
+// A sound's length once it has loaded here; a guess until then.
+const seconds = new Map<Sfx, number>();
+export const sfxSeconds = (name: Sfx) => seconds.get(name) ?? 2.5;
+
 function load(name: Sfx): Promise<AudioBuffer | null> {
   let p = buffers.get(name);
   if (!p) {
@@ -76,6 +100,7 @@ function load(name: Sfx): Promise<AudioBuffer | null> {
     p = fetch(`/sfx/${name}.mp3`)
       .then((r) => (r.ok ? r.arrayBuffer() : Promise.reject(new Error(String(r.status)))))
       .then((b) => c.decodeAudioData(b))
+      .then((buf) => (seconds.set(name, buf.duration), buf))
       .catch(() => null); // a missing sound just stays silent
     buffers.set(name, p);
   }
@@ -101,6 +126,7 @@ const running = () => !!ctx && ctx.state === "running";
 // Mute is decided here, by the page the sound belongs to.
 export function play(name: Sfx, rate = 1) {
   if (muted) return;
+  announce({ t: "play", name });
   if (running()) playHere(name, rate);
   else relayTo()?.postMessage({ t: "play", to: relayTo.id, name, rate } satisfies Msg);
 }
@@ -125,10 +151,13 @@ function playHere(name: Sfx, rate: number) {
 const LOOPS: Partial<Record<Sfx, [number, number]>> = { podium_roll: [4, 10], podium_roll1: [4.5, 13.5], sp_roll: [3.936, 8.856] };
 let looping: { name: Sfx; stop: () => void } | null = null;
 let loopRelay = ""; // the admin window playing the loop for us, if any
+let loopSaid = false; // told the music a loop is on (even one nobody could play)
 
 export function startLoop(name: Sfx) {
   stopLoop();
   if (muted) return;
+  announce({ t: "loop", on: true });
+  loopSaid = true;
   if (running()) loopHere(name);
   else {
     const ch = relayTo();
@@ -140,6 +169,8 @@ export function startLoop(name: Sfx) {
 
 // fade: seconds to fade out over (a stop into the next sound wants it short)
 export function stopLoop(fade = 0.04) {
+  if (loopSaid) announce({ t: "loop", on: false });
+  loopSaid = false;
   stopLoopHere(fade);
   if (loopRelay) {
     screenChannel?.postMessage({ t: "loopStop", to: loopRelay, fade } satisfies Msg);

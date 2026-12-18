@@ -5319,3 +5319,42 @@ label.check {
   width: min(30vw, 22vh);
   margin: 0 auto;
 }
+
+/* Admin BGM bar */
+.bgm {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 12px;
+  margin: 12px 5px 0 0;
+  padding: 10px 18px;
+  border-radius: 24px;
+}
+.bgm-label {
+  font-size: 1.05rem;
+  letter-spacing: 0.06em;
+}
+.bgm-track {
+  max-width: min(420px, 60vw);
+  font: inherit;
+  padding: 0.35em 0.6em;
+  border: 2.5px solid var(--blue);
+  border-radius: 12px;
+  background: var(--paper);
+  color: inherit;
+}
+.bgm-hint {
+  opacity: 0.75;
+  font-size: 0.9em;
+}
+.bgm-vol {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-weight: 700;
+}
+.bgm-vol input {
+  padding: 0;
+  border: 0;
+  width: 120px;
+}
