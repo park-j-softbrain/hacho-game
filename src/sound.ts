@@ -31,6 +31,11 @@ export type Sfx =
   | "sp_question" // 特別賞 2: the question card, then bells on the 正解
   | "sp_roll" // 特別賞 3: a timpani roll and rising celesta while stardust gathers; loops until stopped
   | "sp_win" // 特別賞: the orb bursts into the winner with brass, bells and a celesta run
+  | "shima_title" // 島耕作特別賞 1 (Shima.tsx): a whip and taiko into 「ドンッ!!」 on a dark chord, then a rumble
+  | "shima_answer" // 島耕作特別賞 2: taiko, then a stab as the 正解 lands
+  | "shima_roll" // 島耕作特別賞 3: a low rumble and a taiko figure; loops until stopped
+  | "shima_call" // 島耕作特別賞: the call-up panel, his line, the table's name
+  | "shima_baban" // 島耕作特別賞: 「ババーン！」, a big chord and a gong
   | "hp_down"
   | "hp_low"
   | "podium_down" // 表彰式: the lights going down
@@ -53,6 +58,7 @@ export const SCREEN_SOUNDS: readonly Sfx[] = [
   "sp_lead", "sp_title", "sp_question", "sp_roll", "sp_win", "bot_fly",
   "podium_down", "podium_up", "podium_roll", "podium_roll1", "podium_hit3", "podium_hit2", "podium_hit1",
   "opening",
+  "shima_title", "shima_answer", "shima_roll", "shima_call", "shima_baban",
 ];
 
 const VOLUME: Partial<Record<Sfx, number>> = { tick: 0.5, join: 0.6, hp_low: 0.7 };
@@ -150,7 +156,7 @@ function playHere(name: Sfx, rate: number) {
 
 // The drumrolls run until the admin stops them: their files loop over these seconds (the same numbers
 // as SFX_LOOPS in scripts/sfx/synth.js). One loop plays at a time.
-const LOOPS: Partial<Record<Sfx, [number, number]>> = { podium_roll: [4, 10], podium_roll1: [4.5, 13.5], sp_roll: [3.936, 8.856] };
+const LOOPS: Partial<Record<Sfx, [number, number]>> = { podium_roll: [4, 10], podium_roll1: [4.5, 13.5], sp_roll: [3.936, 8.856], shima_roll: [2, 6] };
 let looping: { name: Sfx; stop: () => void } | null = null;
 let loopRelay = ""; // the admin window playing the loop for us, if any
 let loopSaid = false; // told the music a loop is on (even one nobody could play)

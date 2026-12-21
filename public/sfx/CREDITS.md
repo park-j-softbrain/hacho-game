@@ -36,6 +36,11 @@ sound there and run the script again rather than editing the MP3.
 | sp_title.mp3 | 特別賞 1: a harp glissando, a celesta note per letter, a bell, a harp pair with the prize |
 | sp_question.mp3 | 特別賞 2: a swish and harp chord for the card, bells for the 正解 |
 | sp_win.mp3 | 特別賞, the winner: timpani, cymbal and brass, then bells and a celesta run under the name |
+| shima_title.mp3 | 島耕作特別賞, the title: a whip and taiko into 「ドンッ!!」 on a dark orchestral stab, then a low rumble |
+| shima_answer.mp3 | 島耕作特別賞, the question: taiko, then a stab as the 正解 lands |
+| shima_roll.mp3 | 島耕作特別賞, the drumroll: a low rumble and a taiko figure; loops |
+| shima_call.mp3 | 島耕作特別賞, the call-up: a sour stab, a clapper under his line, a big chord on the table's name |
+| shima_baban.mp3 | 島耕作特別賞, 「ババーン！」: taiko pickups, a big chord and a gong |
 | sp_roll.mp3 | 特別賞 3: a timpani roll and climbing celesta over 3.9 s, then a steady roll with a shimmer that loops (3.936–8.856 s) until the admin stops it |
 | podium_down.mp3 | 表彰式: the room's lights going down |
 | podium_up.mp3 | 表彰式: the lights coming back up before the next place |

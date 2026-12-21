@@ -15,7 +15,7 @@ import "./shima.css";
 
 type Scene = "title" | "question" | "drum" | "win";
 const sceneOf = (step: number): Scene => (step <= 1 ? "title" : step === 2 ? "question" : "win");
-const SOUND: Record<Exclude<Scene, "drum">, Sfx> = { title: "podium_hit2", question: "question_start", win: "podium_hit3" };
+const SOUND: Record<Exclude<Scene, "drum">, Sfx> = { title: "shima_title", question: "shima_answer", win: "shima_call" };
 const WIN_SECOND = 3.4; // seconds from the call-up panel to the 「ババーン！」 one
 
 // confetti in the 「ババーン！」 panel: [left %, delay s, duration s, turn deg, tone]
@@ -44,7 +44,7 @@ export function Shima({ aw, from }: { aw: AwardView; from: number }) {
       timers.current = [];
       setScene(s);
       setLive(true);
-      if (s === "drum") return startLoop("podium_roll1");
+      if (s === "drum") return startLoop("shima_roll");
       stopLoop(0.03);
       play(SOUND[s]);
       if (s === "win") {
@@ -52,7 +52,7 @@ export function Shima({ aw, from }: { aw: AwardView; from: number }) {
         timers.current.push(
           window.setTimeout(() => {
             setBeat(1);
-            play("pittari_b");
+            play("shima_baban");
           }, WIN_SECOND * 1000),
         );
       }

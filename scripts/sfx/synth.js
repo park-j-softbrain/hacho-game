@@ -179,8 +179,121 @@
       }
   };
 
+  // ---- 島耕作特別賞 (the 劇画 set): taiko, an orchestra's saw stab, a low rumble, a gong ----
+  const taiko = (t, v = 0.8, f = 78) => {
+    tone({ t, f, f2: f * 0.55, dur: 0.7, glide: 0.25, vol: v });
+    noise({ t, dur: 0.14, vol: v * 0.45, ft: "lowpass", f: 500 });
+  };
+  const odaiko = (t, v = 1) => {
+    tone({ t, f: 52, f2: 31, dur: 1.8, glide: 0.6, vol: v });
+    tone({ t, f: 104, f2: 60, dur: 0.5, vol: v * 0.3 });
+    noise({ t, dur: 0.35, vol: v * 0.4, ft: "lowpass", f: 240 });
+  };
+  const clack = (t, v = 0.5) => {
+    noise({ t, dur: 0.06, vol: v, f: 2600, q: 9 });
+    tone({ t, f: 1850, dur: 0.05, vol: v * 0.35, type: "triangle" });
+  };
+  const whip = (t, v = 0.45) => noise({ t, dur: 0.1, vol: v, ft: "highpass", f: 2500, f2: 9000 });
+  const swoosh = (t, dur = 0.5, v = 0.25) => noise({ t, dur, vol: v, a: dur * 0.85, f: 300, f2: 3500, q: 1.5 });
+  const crash = (t, v = 0.25, dur = 2.4) => noise({ t, dur, vol: v, ft: "highpass", f: 5200 });
+  const stab = (t, notes, v = 0.05, dur = 0.5, lp = 3800) => {
+    for (const m of notes) for (const d of [1, 1.005, 0.995]) tone({ t, f: N(m) * d, dur, vol: v, type: "sawtooth", lp, lp2: 700, a: 0.012, hold: dur * 0.3 });
+  };
+  const gong = (t, v = 0.35, dur = 4.5) => {
+    [1, 1.48, 2.11, 2.63, 3.17, 4.24].forEach((r, i) => tone({ t, f: 92 * r * (1 + (i % 2) * 0.004), dur: dur * (1 - i * 0.1), vol: v / (1 + i * 0.6), a: 0.02 + i * 0.03 }));
+    noise({ t, dur: dur * 0.6, vol: v * 0.25, a: 0.25, ft: "lowpass", f: 900 });
+  };
+  // ゴゴゴ: brown noise under 160 Hz, shaking 11 times a second, over a 41 Hz hum. For the loop, the hum and
+  // the shake go round a whole number of times in 4 s.
+  const rumble = (t, dur, v = 0.5) => {
+    const at0 = T0 + t;
+    const buf = ctx.createBuffer(1, Math.ceil(RATE * dur), RATE);
+    const d = buf.getChannelData(0);
+    let y = 0;
+    for (let i = 0; i < d.length; i++) d[i] = y = y * 0.985 + (rnd() * 2 - 1) * 0.15;
+    const src = ctx.createBufferSource();
+    src.buffer = buf;
+    const f = ctx.createBiquadFilter();
+    f.type = "lowpass";
+    f.frequency.value = 160;
+    const g = ctx.createGain();
+    g.gain.setValueAtTime(0, at0);
+    g.gain.linearRampToValueAtTime(v, at0 + 0.4);
+    g.gain.setValueAtTime(v, at0 + dur - 0.3);
+    g.gain.linearRampToValueAtTime(0, at0 + dur);
+    const trem = ctx.createGain();
+    trem.gain.value = 0.6;
+    const l = ctx.createOscillator();
+    l.frequency.value = 11;
+    const lg = ctx.createGain();
+    lg.gain.value = 0.4;
+    l.connect(lg);
+    lg.connect(trem.gain);
+    src.connect(f);
+    f.connect(trem);
+    trem.connect(g);
+    g.connect(dest);
+    src.start(at0);
+    src.stop(at0 + dur);
+    l.start(at0);
+    l.stop(at0 + dur);
+    tone({ t, f: 41, dur, vol: v * 0.35, a: 0.4, hold: dur - 0.8 });
+  };
+
   // name → [length in seconds, what to play]
   const SOUNDS = {
+    // 島耕作特別賞, on Shima.tsx's timeline (shima.css): the title panel slams in (0), the title box (0.6 s),
+    // ドンッ!! (1 s) on a dark chord, then the rumble
+    shima_title: [3.6, () => {
+      swoosh(0, 0.4, 0.3);
+      whip(0.35);
+      taiko(0.6, 0.7);
+      stab(0.6, [38, 45, 50], 0.035, 0.25);
+      odaiko(1);
+      taiko(1, 0.8, 62);
+      stab(1, [26, 38, 45, 50, 53, 60], 0.04, 1.6, 3000);
+      crash(1, 0.22, 2.6);
+      rumble(1.3, 1.8, 0.35);
+    }],
+    // the question panel (0), then the 正解 panel slides in and its answer lands at 1.7 s, on A major
+    shima_answer: [3.4, () => {
+      taiko(0, 0.5);
+      swoosh(0.9, 0.35, 0.22);
+      whip(1.6, 0.35);
+      taiko(1.7, 0.8);
+      stab(1.7, [45, 52, 57, 61, 64], 0.04, 1.2);
+      crash(1.7, 0.16, 1.8);
+    }],
+    // the drumroll: the rumble, a low D and a taiko figure every 2 s; 2–6 s loops (SFX_LOOPS)
+    shima_roll: [8, () => {
+      rumble(0, 8.4, 0.55);
+      tone({ f: 147 / 4, dur: 8.4, vol: 0.12, type: "sawtooth", lp: 220, a: 0.5, hold: 7.4 });
+      for (let b = 0; b < 8; b += 2) [0, 0.5, 1, 1.25, 1.5, 1.625, 1.75, 1.875].forEach((d, i) => taiko(b + d, 0.35 + i * 0.05, 74));
+    }],
+    // the call-up panel slams in on a sour chord (0), his first line (0.7 s), then the table's name in the
+    // second balloon (2 s) on D major; shima_baban follows at WIN_SECOND
+    shima_call: [4.4, () => {
+      odaiko(0, 0.9);
+      stab(0, [26, 33, 39], 0.045, 1.4, 2200);
+      crash(0, 0.15, 1.6);
+      clack(0.7, 0.45);
+      swoosh(1.55, 0.45, 0.25);
+      odaiko(2);
+      taiko(2, 0.8, 66);
+      stab(2, [38, 50, 54, 57, 62], 0.042, 1.5);
+      crash(2, 0.24, 2.4);
+    }],
+    // 「ババーン！」: two taiko and two pickups, then the big A major chord and a gong
+    shima_baban: [5.2, () => {
+      taiko(0, 0.8);
+      taiko(0.12, 0.85, 70);
+      stab(0, [50, 54, 57], 0.035, 0.22);
+      stab(0.24, [55, 59, 62], 0.035, 0.22);
+      odaiko(0.48);
+      stab(0.48, [33, 45, 57, 61, 64, 69], 0.04, 2.4);
+      gong(0.48, 0.3);
+      crash(0.48, 0.3, 3.2);
+    }],
     // 特別賞 1, on the timeline of Finale.tsx's CUES.title: a harp glissando under the shooting star, a
     // celesta note as each letter of 特別賞 lands (0.85 / 0.97 / 1.09 s), a bell under the line below
     // (1.6 s) and a harp pair with the prize (2.1 s)
@@ -420,7 +533,7 @@
 
   window.SFX_NAMES = Object.keys(SOUNDS);
   // the looping sounds' loop points, in seconds; src/sound.ts keeps the same numbers
-  window.SFX_LOOPS = { podium_roll: [4, 10], podium_roll1: [4.5, 13.5], sp_roll: [3.936, 8.856] };
+  window.SFX_LOOPS = { podium_roll: [4, 10], podium_roll1: [4.5, 13.5], sp_roll: [3.936, 8.856], shima_roll: [2, 6] };
   window.renderSfx = async (name) => {
     const [len, play] = SOUNDS[name];
     ctx = new OfflineAudioContext(1, Math.ceil(RATE * len), RATE);
@@ -428,7 +541,7 @@
     T0 = 0;
     dest = ctx.destination;
     // the 特別賞 sounds stack many voices: a compressor keeps their peaks in
-    if (name.startsWith("sp_") || name.startsWith("podium_")) {
+    if (name.startsWith("sp_") || name.startsWith("podium_") || name.startsWith("shima_")) {
       const comp = ctx.createDynamicsCompressor();
       comp.threshold.value = -10;
       comp.ratio.value = 8;
@@ -437,6 +550,24 @@
       comp.connect(g);
       g.connect(ctx.destination);
       dest = comp;
+    }
+    // the 島耕作特別賞's set sits in a hall: a short reverb, from the same seeded noise every time
+    if (name.startsWith("shima_")) {
+      const dry = dest;
+      const len = Math.ceil(RATE * 2.2);
+      const ir = ctx.createBuffer(1, len, RATE);
+      const d = ir.getChannelData(0);
+      for (let i = 0; i < len; i++) d[i] = (rnd() * 2 - 1) * (1 - i / len) ** 3;
+      const verb = ctx.createConvolver();
+      verb.buffer = ir;
+      const wet = ctx.createGain();
+      wet.gain.value = 0.22;
+      const bus = ctx.createGain();
+      bus.connect(dry);
+      bus.connect(verb);
+      verb.connect(wet);
+      wet.connect(dry);
+      dest = bus;
     }
     play();
     return wav(await ctx.startRendering());

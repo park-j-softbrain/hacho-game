@@ -35,6 +35,11 @@ const LEVEL = {
   podium_hit2: ["lufs", -16],
   podium_hit1: ["lufs", -15],
   sp_win: ["lufs", -16],
+  shima_title: ["lufs", -16],
+  shima_answer: ["lufs", -17],
+  shima_roll: ["lufs", -19],
+  shima_call: ["lufs", -16],
+  shima_baban: ["lufs", -15],
 };
 
 const wait = (ms) => new Promise((r) => setTimeout(r, ms));
