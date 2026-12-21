@@ -681,7 +681,7 @@ const HOLD_MS = 5000;
 function PhoneFinale({ view }: { view: View }) {
   const me = view.me!;
   const f = view.finale!;
-  const done = f.total > 0 && f.shown >= f.total && !(f.drumming && !view.special); // 特別賞's drumroll isn't the podium's
+  const done = f.total > 0 && f.shown >= f.total && !(f.drumming && !view.special && !view.shima); // 特別賞's drumroll isn't the podium's
   const [held, setHeld] = useState(false);
   const wasDone = useRef(done);
   useEffect(() => {

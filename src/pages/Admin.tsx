@@ -9,6 +9,8 @@ import {
   type Question,
   type QuestionInput,
   type View,
+  type Award,
+  AWARD_NAME,
   answerShown,
   arrivalOrder,
   formatStep,
@@ -26,6 +28,7 @@ import { colorEnds } from "../../shared/color";
 import { storage, useGame } from "../net";
 import { SCREEN_SOUNDS, useSoundRelay } from "../sound";
 import * as bgm from "../music";
+import { type ArtKey, saveArt, useArt } from "../art";
 import { Banner, Center, Countdown, Logo, PHASE_LABEL } from "../ui";
 
 export const ADMIN_KEY = "adminKey";
@@ -211,6 +214,55 @@ function Music() {
   );
 }
 
+// The 島耕作特別賞's pictures: files from this PC, kept in this browser only (src/art.ts). The projector
+// shows them when it is open in this same browser; without them, those panels play with words only.
+const ART_PICKS: { key: ArtKey; label: string }[] = [
+  { key: "shima-title", label: "タイトル（横長 16:9）" },
+  { key: "shima-call", label: "受賞発表（縦長 3:4）" },
+];
+
+function ShimaArt() {
+  return (
+    <section class="card bgm">
+      <b class="bgm-label">島耕作特別賞の絵</b>
+      {ART_PICKS.map((p) => (
+        <ArtPick key={p.key} k={p.key} label={p.label} />
+      ))}
+      <span class="bgm-hint">白い背景に人物だけの絵。このPCのこのブラウザにだけ保存され、プロジェクターの画面もこのブラウザで開いたときだけ映ります</span>
+    </section>
+  );
+}
+
+function ArtPick({ k, label }: { k: ArtKey; label: string }) {
+  const url = useArt(k);
+  const pick = useRef<HTMLInputElement>(null);
+  return (
+    <span class="art-pick">
+      {label}
+      {url ? <img class="art-thumb" src={url} alt={`${label}の絵`} /> : <span class="bgm-hint">未選択</span>}
+      <button class="secondary small" onClick={() => pick.current?.click()}>
+        {url ? "変える" : "選ぶ"}
+      </button>
+      <input
+        ref={pick}
+        type="file"
+        accept="image/*"
+        hidden
+        onChange={(e) => {
+          const input = e.target as HTMLInputElement;
+          if (input.files?.[0]) saveArt(k, input.files[0]);
+          input.value = "";
+        }}
+      />
+      {url && (
+        <button class="link" onClick={() => confirm(`${label}の絵を外します。よろしいですか？`) && saveArt(k, null)}>
+          外す
+        </button>
+      )}
+    </span>
+  );
+}
+
 function Console({ k, onLogout }: { k: string; onLogout: () => void }) {
   const { view, status, fatal, error, send } = useGame(
     `role=admin&k=${encodeURIComponent(k)}`,
@@ -280,6 +332,7 @@ function Console({ k, onLogout }: { k: string; onLogout: () => void }) {
         </nav>
       </header>
       <Music />
+      <ShimaArt />
       <div class="admin-grid">
         <div class="admin-main">
           <Controls view={view} send={send} />
@@ -442,7 +495,7 @@ function FinaleButtons({ view, send }: { view: View; send: Send }) {
   const next = f.places[f.shown];
   const ties = f.places.filter((p) => p.tables.length > 1);
   const missing = f.places.length > 0 ? [3, 2].filter((r) => !f.places.some((p) => p.rank === r)) : [];
-  const podiumDrum = f.drumming && !(view.admin!.special?.step ?? 0);
+  const podiumDrum = f.drumming && !(view.admin!.special?.step ?? 0) && !(view.admin!.shima?.step ?? 0);
   return (
     <>
       {podiumDrum ? (
@@ -468,7 +521,8 @@ function FinaleButtons({ view, send }: { view: View; send: Send }) {
       {f.shown === 0 && missing.length > 0 && (
         <span class="muted">同点のため、{missing.join("・")}位はいません</span>
       )}
-      <SpecialControls view={view} send={send} podiumDone={!next && !podiumDrum} />
+      <SpecialControls view={view} send={send} kind="shima" podiumDone={!next && !podiumDrum} />
+      <SpecialControls view={view} send={send} kind="special" podiumDone={!next && !podiumDrum && shimaDone(view)} />
     </>
   );
 }
@@ -476,18 +530,27 @@ function FinaleButtons({ view, send }: { view: View; send: Send }) {
 // 特別賞, after the podium: 特別賞を発表 (the title), 問題と正解, then the winner. The winner can only be
 // one table, so a tie is flagged here and the tied tables get ± buttons that move their miss for the
 // 特別賞 only (the totals stay as they are).
-const SPECIAL_BUTTONS = ["特別賞を発表", "特別賞：問題と正解を表示", "特別賞：ドラムロールを始める"];
+// The 島耕作特別賞 comes first, the same way; the 特別賞 waits until it is out (or was never marked or played).
+const buttons = (name: string) => [`${name}を発表`, `${name}：問題と正解を表示`, `${name}：ドラムロールを始める`];
+const shimaDone = (view: View) => {
+  const sh = view.admin!.shima;
+  return !sh || sh.rows.length === 0 || (sh.step >= 3 && !view.finale!.drumming);
+};
 
-function SpecialControls({ view, send, podiumDone }: { view: View; send: Send; podiumDone: boolean }) {
-  const sp = view.admin!.special;
+function SpecialControls({ view, send, podiumDone, kind }: { view: View; send: Send; podiumDone: boolean; kind: Award }) {
+  const sp = view.admin![kind];
+  const name = AWARD_NAME[kind];
+  const SPECIAL_BUTTONS = buttons(name);
   // Nothing marked (or the mark went with a re-import): say so, or the 特別賞 just never comes up.
   if (!sp)
-    return (
+    return kind === "shima" ? (
+      <span class="muted">島耕作特別賞の問題は選ばれていません（選ばなければ、1位のあとはそのまま特別賞です）</span>
+    ) : (
       <p class="finale-tie">
         ⚠ 特別賞の問題が選ばれていません。問題一覧のカードの「☆ 特別賞の問題にする」で選ぶと、1位のあとに特別賞を発表できます
       </p>
     );
-  if (sp.rows.length === 0) return <span class="muted">特別賞の問題がまだ出題されていません</span>;
+  if (sp.rows.length === 0) return <span class="muted">{name}の問題がまだ出題されていません</span>;
   const top = sp.rows[0];
   const tied = new Set(sp.tie ?? []);
   const shownRows = sp.rows.filter((r, i) => i < 3 || tied.has(r.n));
@@ -495,25 +558,25 @@ function SpecialControls({ view, send, podiumDone }: { view: View; send: Send; p
     <div class="special-admin">
       {sp.step === SPECIAL_BUTTONS.length && view.finale!.drumming && (
         <button class="primary drum-stop" onClick={() => send({ t: "drumStop" })}>
-          特別賞：ドラムロールを止める（受賞チームを発表）
+          {name}：ドラムロールを止める（受賞チームを発表）
         </button>
       )}
       {podiumDone && sp.step < SPECIAL_BUTTONS.length && (
         <button
           class="primary"
           disabled={sp.step === SPECIAL_BUTTONS.length - 1 && !!sp.tie}
-          onClick={() => send({ t: "specialNext" })}
+          onClick={() => send({ t: "specialNext", kind })}
         >
           {SPECIAL_BUTTONS[sp.step]}
         </button>
       )}
-      {sp.step >= SPECIAL_BUTTONS.length && !view.finale!.drumming && <span class="muted">特別賞：{top.name} を発表しました</span>}
+      {sp.step >= SPECIAL_BUTTONS.length && !view.finale!.drumming && <span class="muted">{name}：{top.name} を発表しました</span>}
       {sp.tie ? (
         <p class="finale-tie">
-          ⚠ 特別賞が同点です（{sp.tie.map((n) => `テーブル${n}`).join("・")}、ズレ {top.missText}）。特別賞は1チームだけなので、± で1チームのズレを動かしてください（合計の点数は変わりません）
+          ⚠ {name}が同点です（{sp.tie.map((n) => `テーブル${n}`).join("・")}、ズレ {top.missText}）。{name}は1チームだけなので、± で1チームのズレを動かしてください（合計の点数は変わりません）
         </p>
       ) : (
-        <span class="muted">特別賞は {top.name}（ズレ {top.missText}）</span>
+        <span class="muted">{name}は {top.name}（ズレ {top.missText}）</span>
       )}
       <table class="admin-table special-table">
         <tbody>
@@ -525,10 +588,10 @@ function SpecialControls({ view, send, podiumDone }: { view: View; send: Send; p
               <td>
                 {(tied.has(r.n) || r.adjust !== 0) && (
                   <>
-                    <button class="secondary stepper-btn" aria-label={`${r.name}のズレを減らす`} onClick={() => send({ t: "specialAdjust", n: r.n, delta: -sp.step1 })}>
+                    <button class="secondary stepper-btn" aria-label={`${r.name}のズレを減らす`} onClick={() => send({ t: "specialAdjust", n: r.n, delta: -sp.step1, kind })}>
                       −
                     </button>
-                    <button class="secondary stepper-btn" aria-label={`${r.name}のズレを増やす`} onClick={() => send({ t: "specialAdjust", n: r.n, delta: sp.step1 })}>
+                    <button class="secondary stepper-btn" aria-label={`${r.name}のズレを増やす`} onClick={() => send({ t: "specialAdjust", n: r.n, delta: sp.step1, kind })}>
                       +
                     </button>
                     {r.adjust !== 0 && <span class="muted">（調整 {r.adjust > 0 ? "+" : ""}{r.adjust}）</span>}
@@ -864,6 +927,7 @@ function Questions({ view, send }: { view: View; send: Send }) {
               <p class="question-prompt">{q.prompt}</p>
               {q.practice && <p class="small">練習問題：点数には入りません。番号は次の問題から Q1 です</p>}
               {q.special && <p class="small special-badge">★ 特別賞の問題：この問題でいちばん近かったチームに、1位のあとで特別賞を発表します</p>}
+              {q.shima && <p class="small special-badge">★ 島耕作特別賞の問題：この問題でいちばん近かったチームに、1位のあと、特別賞の前に発表します</p>}
               {isFree(q) ? (
                 <p class="question-meta">
                   自由回答・正解 <b class="display">{answerShown(q.answer!)}</b>・{q.seconds}秒・正解で−{q.avg ? "全テーブルの合計の平均" : `${q.worth}点`}
@@ -887,12 +951,20 @@ function Questions({ view, send }: { view: View; send: Send }) {
               >
                 {q.done || live ? "もう一度" : "出題"}
               </button>
-              {!isFree(q) && !q.practice && (
+              {!isFree(q) && !q.practice && !q.shima && (
                 <button
                   class="link special-toggle"
                   onClick={() => send({ t: "special", id: q.special ? null : q.id })}
                 >
                   {q.special ? "★ 特別賞をやめる" : "☆ 特別賞の問題にする"}
+                </button>
+              )}
+              {!isFree(q) && !q.practice && !q.special && (
+                <button
+                  class="link special-toggle"
+                  onClick={() => send({ t: "special", id: q.shima ? null : q.id, kind: "shima" })}
+                >
+                  {q.shima ? "★ 島耕作特別賞をやめる" : "☆ 島耕作特別賞の問題にする"}
                 </button>
               )}
               {log.length > 0 && (

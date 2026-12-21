@@ -1222,3 +1222,44 @@ describe("特別賞", () => {
     expect(scoreOf(s, 1)).toBe(scoreOf(special({ 1: 75, 2: 76, 3: 90 }), 1)); // the totals don't move
   });
 });
+
+describe("島耕作特別賞", () => {
+  // Q[0] is the 島耕作特別賞 question and Q[1] the 特別賞 one; three tables answer both.
+  function both(): GameState {
+    const s = initialState(Q);
+    s.tableCount = 3;
+    applyAdmin(s, { t: "special", id: s.questions[0].id, kind: "shima" }, 0);
+    applyAdmin(s, { t: "special", id: s.questions[1].id }, 0);
+    for (const [i, answers] of [[0, { 1: 70, 2: 76, 3: 90 }], [1, { 1: 1, 2: 9, 3: 9 }]] as const) {
+      applyAdmin(s, { t: "start", qid: s.questions[i].id }, 0);
+      for (const [n, v] of Object.entries(answers)) applyTable(s, Number(n), { t: "submit", v }, 100);
+      applyAdmin(s, { t: "reveal" }, 200);
+    }
+    applyAdmin(s, { t: "finale" }, 500);
+    for (let i = 0; i < podium(s).length; i++) place(s, 500);
+    return s;
+  }
+  const next = (s: GameState, kind?: "shima") => applyAdmin(s, { t: "specialNext", kind }, 600);
+
+  it("can't be on the 特別賞's question", () => {
+    const s = initialState(Q);
+    applyAdmin(s, { t: "special", id: s.questions[0].id }, 0);
+    expect(applyAdmin(s, { t: "special", id: s.questions[0].id, kind: "shima" }, 0)).toBeTruthy();
+    expect(s.questions[0].shima).toBeUndefined();
+  });
+
+  it("comes before the 特別賞, which waits for it", () => {
+    const s = both();
+    expect(next(s)).toBeTruthy(); // the 特別賞 can't start first
+    next(s, "shima");
+    next(s, "shima");
+    next(s, "shima");
+    expect(buildView(s, { role: "screen" }, new Set(), 600).shima).toMatchObject({ step: 3, drumming: true, prize: "" });
+    applyAdmin(s, { t: "drumStop" }, 600 + DRUM_MIN_MS);
+    expect(buildView(s, { role: "screen" }, new Set(), 600).shima!.winner!.n).toBe(2);
+    expect(buildView(s, { role: "screen" }, new Set(), 600).special).toBeUndefined();
+    expect(next(s)).toBeUndefined();
+    expect(next(s, "shima")).toBeTruthy(); // done
+    expect(buildView(s, { role: "screen" }, new Set(), 600).special).toMatchObject({ step: 1 });
+  });
+});

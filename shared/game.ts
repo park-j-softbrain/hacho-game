@@ -25,6 +25,9 @@ export type Question = {
   // 特別賞の問題: counts like any other, and its closest table also wins the 特別賞, announced after 1位.
   // At most one question has it; the admin can move it to another question at any time.
   special?: boolean;
+  // 島耕作特別賞の問題: the same, for the 島耕作特別賞, announced after 1位 and before the 特別賞. Never the
+  // same question as the 特別賞.
+  shima?: boolean;
 };
 
 export function isFree(q: { answer?: string }): boolean {
@@ -308,6 +311,8 @@ export type GameState = {
   // Added to a table's miss on the 特別賞 question (in its own units) for the 特別賞 only: the admin's way
   // to break a tie, since the 特別賞 must go to one table.
   specialAdjust?: Record<number, number>;
+  shimaStep?: number; // the 島耕作特別賞's specialStep
+  shimaAdjust?: Record<number, number>; // the 島耕作特別賞's specialAdjust
   prize?: string; // 特別賞の賞品, shown on the projector
   // When the drumroll for the podium place now out (or the 特別賞 winner, at specialStep 3) began; missing
   // when no drumroll is going. The roll runs until the admin stops it, and only then is the place named.
@@ -322,7 +327,7 @@ export const DRUM_MIN_MS = 4000;
 
 // Podium places whose tables are named: the one being drummed in doesn't count yet.
 export function placesNamed(s: GameState): number {
-  return (s.shown ?? 0) - (s.drum != null && !(s.specialStep ?? 0) ? 1 : 0);
+  return (s.shown ?? 0) - (s.drum != null && !(s.specialStep ?? 0) && !(s.shimaStep ?? 0) ? 1 : 0);
 }
 
 export const STATE_VERSION = 3;
@@ -549,19 +554,26 @@ export function extremes(r: RoundResult): { best: Extreme; worst: Extreme } | nu
 // The tables that answered the 特別賞 question, closest first, by their needle's miss in the question's
 // units (finer than points, which are rounded) plus the admin's tie-break adjustment.
 export type SpecialRow = { n: number; name: string; miss: number; adjust: number };
+// The two awards after the podium, in the order they are announced: the 島耕作特別賞, then the 特別賞.
+// Each has its own question mark, steps and tie-break adjustments.
+export type Award = "shima" | "special";
+export const AWARD_NAME: Record<Award, string> = { shima: "島耕作特別賞", special: "特別賞" };
+const STEP_KEY = { shima: "shimaStep", special: "specialStep" } as const;
+const ADJUST_KEY = { shima: "shimaAdjust", special: "specialAdjust" } as const;
+export const awardStep = (s: GameState, k: Award) => s[STEP_KEY[k]] ?? 0;
 
-export function specialQuestion(s: GameState): Question | null {
-  return s.questions.find((q) => q.special) ?? null;
+export function specialQuestion(s: GameState, k: Award = "special"): Question | null {
+  return s.questions.find((q) => q[k]) ?? null;
 }
 
-export function specialRows(s: GameState): SpecialRow[] {
-  const q = specialQuestion(s);
+export function specialRows(s: GameState, k: Award = "special"): SpecialRow[] {
+  const q = specialQuestion(s, k);
   const r = q && s.results[q.id];
   if (!q || !r || isFree(q)) return [];
   return Object.entries(r.answers)
-    .map(([k, v]) => {
-      const n = Number(k);
-      const adjust = s.specialAdjust?.[n] ?? 0;
+    .map(([k2, v]) => {
+      const n = Number(k2);
+      const adjust = s[ADJUST_KEY[k]]?.[n] ?? 0;
       return { n, name: nameOf(s, n), miss: round6(Math.abs(v - q.target) + adjust), adjust };
     })
     .sort((a, b) => a.miss - b.miss || a.n - b.n);
@@ -621,9 +633,9 @@ export type AdminMsg =
   | { t: "kickoff" } // 「ここから本番！」
   | { t: "finale" } // the "全問終了" screen; phones wait for the results
   | { t: "finaleNext" } // the next podium place
-  | { t: "special"; id: string | null } // make this question the 特別賞 question (null: none)
-  | { t: "specialNext" } // 特別賞: the next step, after the podium
-  | { t: "specialAdjust"; n: number; delta: number } // tie-break: change a table's 特別賞 miss
+  | { t: "special"; id: string | null; kind?: Award } // make this question the 特別賞 (or 島耕作特別賞) question (null: none)
+  | { t: "specialNext"; kind?: Award } // 特別賞 (or 島耕作特別賞): the next step, after the podium
+  | { t: "specialAdjust"; n: number; delta: number; kind?: Award } // tie-break: change a table's 特別賞 miss
   | { t: "drumStop" } // stop the drumroll and name the place (or the 特別賞 winner)
   | { t: "addTime"; seconds: number }
   | { t: "settings"; title?: string; tableCount?: number; hideTotals?: boolean; prize?: string }
@@ -742,31 +754,43 @@ export function applyAdmin(s: GameState, m: AdminMsg, now: number): string | und
       s.phase = "finale";
       s.shown = 0;
       s.specialStep = 0;
+      s.shimaStep = 0;
       delete s.drum;
       return;
     case "special": {
+      const k = m.kind ?? "special";
+      const name = AWARD_NAME[k];
       if (m.id === null) {
-        for (const q of s.questions) delete q.special;
-        s.specialStep = 0;
+        for (const q of s.questions) delete q[k];
+        s[STEP_KEY[k]] = 0;
         return;
       }
       const q = s.questions.find((x) => x.id === m.id);
       if (!q) return "問題が見つかりません";
-      if (isFree(q)) return "特別賞はダイヤルで答える問題にしてください";
-      if (q.practice) return "練習問題は特別賞にできません";
-      for (const x of s.questions) delete x.special;
-      q.special = true;
+      if (isFree(q)) return `${name}はダイヤルで答える問題にしてください`;
+      if (q.practice) return `練習問題は${name}にできません`;
+      const other: Award = k === "special" ? "shima" : "special";
+      if (q[other]) return `この問題はもう${AWARD_NAME[other]}の問題です`;
+      for (const x of s.questions) delete x[k];
+      q[k] = true;
       return;
     }
     case "specialNext": {
+      const k = m.kind ?? "special";
+      const name = AWARD_NAME[k];
       if (s.drum != null) return "ドラムロール中です。先に「ドラムロールを止める」を押してください";
       if (s.phase !== "finale" || placesNamed(s) < podium(s).length) return "1位を発表したあとに発表できます";
-      const rows = specialRows(s);
-      if (rows.length === 0) return "特別賞の問題がまだ出題されていません";
-      if ((s.specialStep ?? 0) >= SPECIAL_STEPS) return "特別賞は発表しました";
-      if ((s.specialStep ?? 0) === SPECIAL_STEPS - 1 && specialTie(rows)) return "特別賞が同点です。調整してから発表してください";
-      s.specialStep = (s.specialStep ?? 0) + 1;
-      if (s.specialStep === SPECIAL_STEPS) s.drum = now;
+      // the 島耕作特別賞 comes first: once the 特別賞 has started, it's too late for it
+      if (k === "shima" && awardStep(s, "special") > 0) return "特別賞を始めたあとは、島耕作特別賞は発表できません";
+      if (k === "special" && specialRows(s, "shima").length > 0 && awardStep(s, "shima") < SPECIAL_STEPS)
+        return "先に島耕作特別賞を発表してください";
+      const rows = specialRows(s, k);
+      if (rows.length === 0) return `${name}の問題がまだ出題されていません`;
+      const step = awardStep(s, k);
+      if (step >= SPECIAL_STEPS) return `${name}は発表しました`;
+      if (step === SPECIAL_STEPS - 1 && specialTie(rows)) return `${name}が同点です。調整してから発表してください`;
+      s[STEP_KEY[k]] = step + 1;
+      if (step + 1 === SPECIAL_STEPS) s.drum = now;
       return;
     }
     case "drumStop": {
@@ -778,11 +802,12 @@ export function applyAdmin(s: GameState, m: AdminMsg, now: number): string | und
     case "specialAdjust": {
       if (!tableNumbers(s).includes(m.n)) return "そのテーブルはありません";
       if (typeof m.delta !== "number" || !Number.isFinite(m.delta)) return "数字が読み取れませんでした";
-      const adjust = { ...(s.specialAdjust ?? {}) };
+      const key = ADJUST_KEY[m.kind ?? "special"];
+      const adjust = { ...(s[key] ?? {}) };
       const v = round6((adjust[m.n] ?? 0) + m.delta);
       if (v === 0) delete adjust[m.n];
       else adjust[m.n] = v;
-      s.specialAdjust = adjust;
+      s[key] = adjust;
       return;
     }
     case "finaleNext": {
@@ -850,6 +875,7 @@ export function applyAdmin(s: GameState, m: AdminMsg, now: number): string | und
       if (!fresh.practice) delete old.practice;
       if (!fresh.avg) delete old.avg;
       if (old.special && (isFree(old) || old.practice)) delete old.special;
+      if (old.shima && (isFree(old) || old.practice)) delete old.shima;
       // A question that was already revealed is scored again against its new answer.
       const r = s.results[old.id];
       if (r) {
@@ -899,6 +925,8 @@ export function applyAdmin(s: GameState, m: AdminMsg, now: number): string | und
         shown: 0,
         specialStep: 0,
         specialAdjust: {},
+        shimaStep: 0,
+        shimaAdjust: {},
       } satisfies Partial<GameState>);
       return;
   }
@@ -1136,14 +1164,8 @@ export type View = {
   // ranks: the places there are (3位 is missing when two tables share 2位), for the empty steps
   finale?: { total: number; shown: number; places: Place[]; drumming: boolean; ranks: number[] };
   // 特別賞 on the projector, once the admin has started it after the podium
-  special?: {
-    step: number; // 1 title, 2 question, 3 winner
-    prompt: string;
-    target: string; // the 正解 as text: "15,960日"
-    prize: string;
-    winner?: { n: number; name: string; miss: string }; // step 3, once its drumroll has stopped
-    drumming: boolean; // step 3, while the drumroll runs
-  };
+  special?: AwardView;
+  shima?: AwardView; // the 島耕作特別賞, the same way
   admin?: {
     questions: (Question & { done: boolean })[];
     tableCount: number;
@@ -1154,10 +1176,22 @@ export type View = {
     prize: string;
     // the 特別賞 question's closest tables (all of them, closest first), whether the first ones are tied,
     // and how far the announcement has gone
-    special: { qid: string; step: number; step1: number; rows: (SpecialRow & { missText: string })[]; tie: number[] | null } | null;
+    special: AdminAward | null;
+    shima: AdminAward | null; // the 島耕作特別賞's, the same way
     average: number; // every table's total averaged, leaving out the current question: what an avg free question would take off now
   };
 };
+
+// 特別賞 (or 島耕作特別賞) on the projector, once the admin has started it after the podium
+export type AwardView = {
+  step: number; // 1 title, 2 question, 3 winner
+  prompt: string;
+  target: string; // the 正解 as text: "15,960日"
+  prize: string;
+  winner?: { n: number; name: string; miss: string }; // step 3, once its drumroll has stopped
+  drumming: boolean; // step 3, while the drumroll runs
+};
+export type AdminAward = { qid: string; step: number; step1: number; rows: (SpecialRow & { missText: string })[]; tie: number[] | null };
 
 export type Board = {
   lastQNo: number | null; // question number of the latest revealed question
@@ -1293,19 +1327,21 @@ export function buildView(s: GameState, viewer: Viewer, online: Set<number>, now
     const named = Math.min(placesNamed(s), places.length);
     const out = places.slice(0, shown).map((p, i) => (i < named ? p : { rank: p.rank, tables: p.tables.map(() => ({ n: 0, name: "", score: 0 })) }));
     view.finale = { total: places.length, shown, places: viewer.role === "admin" ? places : out, drumming: s.drum != null, ranks: places.map((p) => p.rank) };
-    const sq = specialQuestion(s);
-    const step = Math.min(s.specialStep ?? 0, SPECIAL_STEPS);
-    const rows = specialRows(s);
-    if (sq && step > 0 && rows.length > 0) {
+    for (const k of ["shima", "special"] as const) {
+      const sq = specialQuestion(s, k);
+      const step = Math.min(awardStep(s, k), SPECIAL_STEPS);
+      const rows = specialRows(s, k);
+      if (!sq || step === 0 || rows.length === 0) continue;
       const sc = scaleOf(sq);
-      view.special = {
+      const v: AwardView = {
         step,
         prompt: sq.prompt,
         target: formatValue(sq.target, sc.unit),
-        prize: s.prize ?? DEFAULT_PRIZE,
+        prize: k === "special" ? (s.prize ?? DEFAULT_PRIZE) : "",
         drumming: step >= 3 && s.drum != null,
       };
-      if (step >= 3 && s.drum == null) view.special.winner = { n: rows[0].n, name: rows[0].name, miss: formatStep(rows[0].miss, sc.unit) };
+      if (step >= 3 && s.drum == null) v.winner = { n: rows[0].n, name: rows[0].name, miss: formatStep(rows[0].miss, sc.unit) };
+      view[k] = v;
     }
   }
   if (viewer.role === "table") {
@@ -1329,19 +1365,20 @@ export function buildView(s: GameState, viewer: Viewer, online: Set<number>, now
       tokens: viewer.tokens,
       results: s.results,
       prize: s.prize ?? DEFAULT_PRIZE,
-      special: adminSpecial(s),
+      special: adminSpecial(s, "special"),
+      shima: adminSpecial(s, "shima"),
       average: averageTotal(s, s.qid ?? undefined),
     };
   }
   return view;
 }
 
-function adminSpecial(s: GameState): NonNullable<View["admin"]>["special"] {
-  const q = specialQuestion(s);
+function adminSpecial(s: GameState, k: Award): AdminAward | null {
+  const q = specialQuestion(s, k);
   if (!q) return null;
   const unit = scaleOf(q).unit;
-  const rows = specialRows(s).map((r) => ({ ...r, missText: formatStep(r.miss, unit) }));
-  return { qid: q.id, step: Math.min(s.specialStep ?? 0, SPECIAL_STEPS), step1: scaleOf(q).step, rows, tie: specialTie(rows) };
+  const rows = specialRows(s, k).map((r) => ({ ...r, missText: formatStep(r.miss, unit) }));
+  return { qid: q.id, step: Math.min(awardStep(s, k), SPECIAL_STEPS), step1: scaleOf(q).step, rows, tie: specialTie(rows) };
 }
 
 // A band of 途中経過 as text: 「トップ〜+20点」 or 「+20〜+40点」.

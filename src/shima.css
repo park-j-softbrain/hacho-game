@@ -1,0 +1,266 @@
+/* 島耕作特別賞 (Shima.tsx): a black-and-white 劇画 page over the whole window. */
+.sh {
+  position: fixed;
+  inset: 0;
+  z-index: 4;
+  overflow: hidden;
+  background: #fff radial-gradient(circle, #000 32%, transparent 34%) 0 0 / 10px 10px;
+  color: #000;
+  font-family: "Dela Gothic One", "Hiragino Kaku Gothic StdN", "Yu Gothic", sans-serif;
+  animation: fade-in 0.4s both;
+}
+.sh::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: rgba(255, 255, 255, 0.72);
+}
+.sh-lines {
+  position: absolute;
+  inset: -40%;
+  background: repeating-conic-gradient(from 0deg at 50% 50%, #000 0 0.6deg, transparent 0.6deg 2.1deg, #000 2.1deg 2.4deg, transparent 2.4deg 4.6deg);
+  -webkit-mask: radial-gradient(circle, transparent 18%, #000 48%);
+  mask: radial-gradient(circle, transparent 18%, #000 48%);
+}
+.sh.live > .sh-lines { animation: sh-zoom 0.5s both; }
+.sh-stage {
+  position: absolute;
+  inset: 3vh 3vw;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 2.5vw;
+}
+
+/* a panel: drawn here, with the admin's picture (him on white) multiplied over its white */
+.sh-panel {
+  position: relative;
+  overflow: hidden;
+  background: #fff;
+  border: 0.6vh solid #000;
+  box-shadow: 0 0 0 0.6vh #fff, 0 2vh 5vh rgba(0, 0, 0, 0.45);
+  container-type: inline-size;
+  flex: none;
+}
+.sh-wide { width: min(94vw, 82vh * 16 / 9); aspect-ratio: 16 / 9; }
+.sh-tall { height: 92vh; aspect-ratio: 3 / 4; }
+.sh-art {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  mix-blend-mode: multiply;
+}
+/* the title's speed lines stay on the empty left, off him */
+.sh-lines-left {
+  inset: -30% 20% -30% -60%;
+  -webkit-mask: radial-gradient(circle at 60% 50%, transparent 14%, #000 42%), linear-gradient(90deg, #000 55%, transparent 80%);
+  -webkit-mask-composite: source-in;
+  mask: radial-gradient(circle at 60% 50%, transparent 14%, #000 42%) intersect, linear-gradient(90deg, #000 55%, transparent 80%);
+}
+.sh-titlebox {
+  position: absolute;
+  left: 5cqw;
+  top: 50%;
+  translate: 0 -50%;
+  background: #fff;
+  border: 0.5cqw solid #000;
+  padding: 1.4cqw 3cqw;
+  font-size: 7.4cqw;
+  line-height: 1.1;
+  text-align: center;
+  transform: skew(-6deg);
+  box-shadow: 0.9cqw 0.9cqw 0 #000;
+}
+.sh-titlebox small { display: block; font-size: 2.8cqw; }
+
+/* the call-up's balloons, in the empty upper part of the panel */
+.sh-bal {
+  position: absolute;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: #fff;
+  border: 0.5cqw solid #000;
+  border-radius: 50%;
+  color: #000;
+  font-family: "Hiragino Mincho ProN", "Yu Mincho", serif;
+  font-weight: 700;
+}
+.sh-bal::after {
+  content: "";
+  position: absolute;
+  width: 6cqw;
+  height: 6cqw;
+  background: #fff;
+  border: solid #000;
+  border-width: 0 0 0.5cqw 0.5cqw;
+}
+.sh-bal1 {
+  right: 4cqw;
+  top: 3cqw;
+  width: 30cqw;
+  height: 58cqw;
+  writing-mode: vertical-rl;
+  font-size: 5.2cqw;
+  line-height: 1.55;
+  letter-spacing: 0.04em;
+}
+.sh-bal1::after { left: -2.4cqw; bottom: 16cqw; rotate: 20deg; border-radius: 0 0 0 100%; }
+.sh-bal2 {
+  left: 6cqw;
+  top: 4cqw;
+  width: 40cqw;
+  height: 28cqw;
+  text-align: center;
+  font-size: 6cqw;
+  line-height: 1.3;
+  white-space: nowrap;
+}
+.sh-bal2::after { left: 22cqw; bottom: -3cqw; rotate: -40deg; border-radius: 0 0 0 100%; }
+.sh-bal2 b { color: #c8102e; display: inline-block; }
+
+/* the 「ババーン！」 panel */
+.sh-baban-panel { display: flex; align-items: center; justify-content: center; }
+.sh-baban-panel .sh-lines { inset: -50%; }
+.sh-oval {
+  position: relative;
+  width: 86cqw;
+  height: 52cqw;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  background: #fff;
+  border: 0.8cqw solid #000;
+  border-radius: 50%;
+  padding: 0 8cqw;
+}
+.sh-oval small { font-size: 5.4cqw; }
+.sh-name {
+  margin: 0;
+  max-width: 100%;
+  font-size: 11cqw;
+  line-height: 1.15;
+  white-space: nowrap;
+  color: #c8102e;
+}
+.sh-bit {
+  position: absolute;
+  top: -6%;
+  width: 2.4cqw;
+  height: 4cqw;
+  background: #222;
+  animation: sh-fall linear infinite both;
+}
+.sh-bit.c1 { background: #888; width: 1.6cqw; }
+.sh-bit.c2 { background: #fff; border: 0.3cqw solid #000; }
+@keyframes sh-fall { from { translate: 0 0; } to { translate: 6cqw 140cqw; rotate: 540deg; } }
+
+.sh-sfx {
+  position: absolute;
+  margin: 0;
+  color: #fff;
+  -webkit-text-stroke: 0.9vh #000;
+  paint-order: stroke;
+  transform: skew(-12deg) rotate(-8deg);
+  pointer-events: none;
+}
+.sh-gogo { left: 3cqw; top: 3cqw; font-size: 7cqw; -webkit-text-stroke-width: 0.5cqw; }
+.sh-don { left: 40cqw; bottom: 3cqw; font-size: 9cqw; -webkit-text-stroke-width: 0.6cqw; transform: skew(-12deg) rotate(8deg); }
+.sh-baban { left: 6cqw; top: 6cqw; font-size: 15cqw; -webkit-text-stroke-width: 1cqw; }
+.sh-rumble { left: 50%; top: 18vh; translate: -50% 0; font-size: 15vh; white-space: nowrap; }
+.sh-drum {
+  position: relative;
+  margin: 0;
+  background: #fff;
+  border: 0.8vh solid #000;
+  padding: 2vh 4vw;
+  font-size: 11vh;
+  transform: skew(-6deg);
+}
+.sh-note {
+  position: absolute;
+  left: 6cqw;
+  top: 70%;
+  margin: 0;
+  background: #000;
+  color: #fff;
+  padding: 0.6cqw 1.6cqw;
+  font: 900 2cqw/1.4 "Hiragino Kaku Gothic StdN", "Yu Gothic", sans-serif;
+}
+.sh-miss {
+  position: absolute;
+  right: 3cqw;
+  bottom: 3cqw;
+  margin: 0;
+  background: #000;
+  color: #fff;
+  padding: 1cqw 3cqw;
+  font-size: 5cqw;
+}
+
+/* the question: two panels, the 正解 one coming in late */
+.sh-qa { gap: 2vw; }
+.sh-box {
+  position: relative;
+  height: 86vh;
+  background: #fff;
+  border: 0.8vh solid #000;
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+}
+.sh-q { flex: 1.4; padding: 6vh 4vw; }
+.sh-a { flex: 1; align-items: center; }
+.sh-a .sh-lines { inset: -60%; }
+.sh-a span, .sh-a b { position: relative; background: #fff; padding: 0 1.5vw; }
+.sh-a span { font-size: 5vh; }
+.sh-a b { font-size: 14vh; line-height: 1.1; transform: skew(-8deg); }
+.sh-chip {
+  align-self: flex-start;
+  background: #000;
+  color: #fff;
+  padding: 0.6vh 1.4vw;
+  font-size: 3.4vh;
+  margin-bottom: 3vh;
+}
+.sh-prompt {
+  margin: 0;
+  flex: 1;
+  font: 900 7vh/1.45 "Hiragino Kaku Gothic StdN", "Yu Gothic", sans-serif;
+  display: flex;
+  align-items: center;
+}
+
+/* the show, only when the scene comes in live */
+.sh.live .sh-in { animation: sh-slam 0.45s both cubic-bezier(0.2, 1.4, 0.4, 1); }
+.sh.live .sh-in2 { animation: sh-slam 0.4s both cubic-bezier(0.2, 1.6, 0.4, 1); }
+.sh.live .sh-gogo { animation: sh-shake 0.1s 10 both, fade-in 0.2s both; }
+.sh.live .sh-don { animation: sh-punch 0.3s 1s both cubic-bezier(0.2, 1.8, 0.5, 1); }
+.sh.live .sh-note { animation: fade-in 0.6s 1.4s both; }
+.sh.live .sh-q { animation: sh-from-left 0.45s both; }
+.sh.live .sh-a { animation: sh-from-right 0.45s 1.2s both; }
+.sh.live .sh-a b { animation: sh-punch 0.4s 1.7s both cubic-bezier(0.2, 1.8, 0.5, 1); }
+.sh.live .sh-rumble { animation: sh-shake 0.08s infinite; }
+.sh.live .sh-drum { animation: sh-punch 0.4s 0.2s both cubic-bezier(0.2, 1.8, 0.5, 1); }
+.sh.live .sh-bal1 { animation: sh-punch 0.35s 0.7s both cubic-bezier(0.2, 1.6, 0.5, 1); }
+.sh.live .sh-bal2 { animation: sh-punch 0.35s 2s both cubic-bezier(0.2, 1.6, 0.5, 1); }
+.sh.live .sh-titlebox { animation: sh-punch 0.4s 0.6s both cubic-bezier(0.2, 1.8, 0.5, 1); }
+.sh.live .sh-oval { animation: sh-punch 0.4s 0.35s both cubic-bezier(0.2, 1.8, 0.5, 1); }
+.sh.live .sh-bal2 b { animation: sh-punch 0.45s 2.1s both cubic-bezier(0.2, 1.8, 0.5, 1); }
+.sh.live .sh-baban { animation: sh-punch 0.3s 0.2s both cubic-bezier(0.2, 1.8, 0.5, 1); }
+.sh.live .sh-miss { animation: fade-in 0.6s 1s both; }
+
+@keyframes sh-zoom { from { scale: 2.2; opacity: 0; } to { scale: 1; opacity: 1; } }
+@keyframes sh-slam { from { scale: 1.6; opacity: 0; rotate: -4deg; } to { scale: 1; opacity: 1; rotate: 0deg; } }
+@keyframes sh-punch { from { scale: 2.4; opacity: 0; } to { scale: 1; opacity: 1; } }
+@keyframes sh-shake { 0%, 100% { translate: 0 0; } 50% { translate: 0.6vw -0.5vh; } }
+@keyframes sh-from-left { from { translate: -120% 0; } to { translate: 0 0; } }
+@keyframes sh-from-right { from { translate: 120% 0; } to { translate: 0 0; } }
+
+@media (prefers-reduced-motion: reduce) {
+  .sh *, .sh { animation: none !important; }
+}

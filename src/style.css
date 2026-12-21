@@ -5284,3 +5284,7 @@ label.check {
   border: 0;
   width: 120px;
 }
+
+/* 島耕作特別賞's pictures, in the admin's BGM row */
+.art-pick { display: inline-flex; align-items: center; gap: 6px; }
+.art-thumb { height: 40px; width: auto; border: 1px solid var(--line, #ccc); border-radius: 4px; background: #fff; }

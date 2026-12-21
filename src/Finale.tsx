@@ -6,6 +6,7 @@ import { GOLD, MAGIC, Magic } from "./Magic";
 import { Rig } from "./Spotlight";
 import { type Sfx, play, startLoop, stopLoop } from "./sound";
 import { Mascot } from "./Mascot";
+import { Shima } from "./Shima";
 import { isNight } from "./ui";
 
 // The projector's final results, as a stage show. The admin's first press for a place dims the room and
@@ -19,8 +20,10 @@ import { isNight } from "./ui";
 export function Finale({ view }: { view: View }) {
   // the 特別賞 step, and the podium, as they were when this page opened: only what comes after plays its show
   const from = useRef(view.special?.step ?? 0);
+  const fromShima = useRef(view.shima?.step ?? 0);
   const opened = useRef(view.finale!.shown);
   if (view.special) return <Special sp={view.special} from={from.current} />;
+  if (view.shima) return <Shima aw={view.shima} from={fromShima.current} />;
   if (view.finale!.shown === 0) return <FinaleWait />;
   return <Podium view={view} live={view.finale!.shown > opened.current} />;
 }

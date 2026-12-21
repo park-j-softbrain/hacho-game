@@ -1,0 +1,172 @@
+import { useEffect, useRef, useState } from "preact/hooks";
+import type { AwardView } from "../shared/game";
+import { type ArtKey, useArt } from "./art";
+import { useFitText } from "./fit";
+import { type Sfx, play, startLoop, stopLoop } from "./sound";
+import "./shima.css";
+
+// The 島耕作特別賞, after 1位 and before the 特別賞, as a black-and-white 劇画 page: the title panel slams in
+// with speed lines, the question and its 正解 in two panels, a rumbling drumroll until the admin stops it,
+// then the panel where he calls the winning table up, and a 「ババーン！」 panel with its name.
+// The admin picks two pictures on this PC (src/art.ts): the title's (16:9, him on the right, the left empty)
+// and the call-up's (3:4, him at the lower left). Both are just him on white: the panels' frames, speed
+// lines, lettering and balloons are drawn here, so there is one set of effects. Without a picture the panel
+// plays with its words only.
+
+type Scene = "title" | "question" | "drum" | "win";
+const sceneOf = (step: number): Scene => (step <= 1 ? "title" : step === 2 ? "question" : "win");
+const SOUND: Record<Exclude<Scene, "drum">, Sfx> = { title: "podium_hit2", question: "question_start", win: "podium_hit3" };
+const WIN_SECOND = 3.4; // seconds from the call-up panel to the 「ババーン！」 one
+
+// confetti in the 「ババーン！」 panel: [left %, delay s, duration s, turn deg, tone]
+const BITS = Array.from({ length: 28 }, (_, i) => [(i * 37) % 100, (i % 7) * 0.35, 2.6 + (i % 5) * 0.5, (i * 53) % 360, i % 3] as const);
+
+export function Shima({ aw, from }: { aw: AwardView; from: number }) {
+  const seen = useRef(from);
+  const timers = useRef<number[]>([]);
+  const [scene, setScene] = useState<Scene>(aw.step >= 3 && aw.drumming ? "drum" : sceneOf(aw.step));
+  const [beat, setBeat] = useState(1); // win: 0 the call-up panel, 1 with the 「ババーン！」 panel too
+  const [live, setLive] = useState(false); // this scene plays its show (not at rest)
+
+  useEffect(
+    () => () => {
+      timers.current.forEach(clearTimeout);
+      stopLoop();
+    },
+    [],
+  );
+
+  useEffect(() => {
+    const before = seen.current;
+    seen.current = aw.step;
+    const run = (s: Scene) => {
+      timers.current.forEach(clearTimeout);
+      timers.current = [];
+      setScene(s);
+      setLive(true);
+      if (s === "drum") return startLoop("podium_roll1");
+      stopLoop(0.03);
+      play(SOUND[s]);
+      if (s === "win") {
+        setBeat(0);
+        timers.current.push(
+          window.setTimeout(() => {
+            setBeat(1);
+            play("pittari_b");
+          }, WIN_SECOND * 1000),
+        );
+      }
+    };
+    if (aw.step >= 3 && aw.drumming) {
+      if (scene !== "drum" || before < 3) run("drum");
+      return;
+    }
+    if (aw.step >= 3 && scene === "drum") return run("win");
+    if (aw.step <= before) {
+      setScene(sceneOf(aw.step));
+      setBeat(1);
+      setLive(false);
+      return;
+    }
+    run(sceneOf(aw.step));
+  }, [aw.step, aw.drumming]);
+
+  const w = aw.winner;
+  return (
+    <div class={`sh${live ? " live" : ""}`} aria-live="polite">
+      <i class="sh-lines" aria-hidden="true" />
+      {scene === "title" && (
+        <div class="sh-stage" key="title">
+          <div class="sh-panel sh-wide sh-in">
+            <i class="sh-lines sh-lines-left" aria-hidden="true" />
+            <Art k="shima-title" />
+            <p class="sh-sfx sh-gogo" aria-hidden="true">ゴゴゴゴ</p>
+            <div class="sh-titlebox">
+              <small>そして――</small>島耕作特別賞
+            </div>
+            <p class="sh-sfx sh-don" aria-hidden="true">ドンッ!!</p>
+            <p class="sh-note">この1問だけで、いちばん近かったチームに</p>
+          </div>
+        </div>
+      )}
+      {scene === "question" && (
+        <div class="sh-stage sh-qa" key="question">
+          <div class="sh-box sh-q">
+            <span class="sh-chip">島耕作特別賞の問題</span>
+            <Prompt text={aw.prompt} />
+          </div>
+          <div class="sh-box sh-a">
+            <i class="sh-lines" aria-hidden="true" />
+            <span>正解</span>
+            <b>{aw.target}</b>
+          </div>
+        </div>
+      )}
+      {scene === "drum" && (
+        <div class="sh-stage" key="drum">
+          <p class="sh-sfx sh-rumble" aria-hidden="true">ゴゴゴゴゴ</p>
+          <p class="sh-drum">島耕作特別賞は……</p>
+        </div>
+      )}
+      {scene === "win" && w && (
+        <div class="sh-stage sh-win" key="win">
+          <div class="sh-panel sh-tall sh-in">
+            <Art k="shima-call" />
+            <div class="sh-bal sh-bal1">
+              <span>今すぐ特別賞を<br />受け取りに来てくれ</span>
+            </div>
+            <div class="sh-bal sh-bal2">
+              <span>
+                <b style={{ fontSize: `${Math.min(5.2, 22 / short(w).length)}cqw` }}>{short(w)}</b>
+                <br />だ
+              </span>
+            </div>
+          </div>
+          {beat > 0 && (
+            <div class="sh-panel sh-tall sh-in2 sh-baban-panel">
+              <i class="sh-lines" aria-hidden="true" />
+              {BITS.map(([x, d, t, r, c]) => (
+                <i class={`sh-bit c${c}`} style={{ left: `${x}%`, animationDelay: `${d}s`, animationDuration: `${t}s`, rotate: `${r}deg` }} aria-hidden="true" />
+              ))}
+              <p class="sh-sfx sh-baban" aria-hidden="true">ババーン！</p>
+              <div class="sh-oval">
+                <small>受賞は……</small>
+                <Name name={`${w.name}！`} />
+              </div>
+              <p class="sh-miss">ズレ {w.miss}</p>
+            </div>
+          )}
+        </div>
+      )}
+    </div>
+  );
+}
+
+// The table as the call-up balloon can hold it: a long name gives way to its number (the next panel has it
+// in full).
+const short = (w: { n: number; name: string }) => (w.name.length <= 8 ? w.name : `テーブル${w.n}`);
+
+// The admin's picture for this panel, laid over the panel's white: multiply lets the panel's own lines show
+// through the picture's white background.
+function Art({ k }: { k: ArtKey }) {
+  const url = useArt(k);
+  return url ? <img class="sh-art" src={url} alt="" /> : null;
+}
+
+function Prompt({ text }: { text: string }) {
+  const fit = useFitText<HTMLParagraphElement>(text, "height");
+  return (
+    <p class="sh-prompt" ref={fit}>
+      {text}
+    </p>
+  );
+}
+
+function Name({ name }: { name: string }) {
+  const fit = useFitText<HTMLParagraphElement>(name);
+  return (
+    <p class="sh-name" ref={fit}>
+      {name}
+    </p>
+  );
+}
