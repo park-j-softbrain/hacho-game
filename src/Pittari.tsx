@@ -7,7 +7,7 @@ import { useEffect, useRef } from "preact/hooks";
 // useScreenSounds at the same moment.
 // When the reveal happens live it all plays; a page opened later shows only A's stamp, at rest.
 
-// pittari_b opens with a snare roll; the banner comes in on the hit
+// pittari_b opens with galloping wood blocks; the banner comes in on the hit
 export const PITTARI_B_LEAD_MS = 900;
 // when the card and the marker light up, after the effect starts
 export const PITTARI_GLOW_MS = [300, PITTARI_B_LEAD_MS + 2000] as const;

@@ -18,14 +18,14 @@ export type Sfx =
   | "join"
   | "needle_sweep"
   | "correct"
-  | "miss" // nobody came close: a slide whistle, a joke for the room rather than a failure
+  | "miss" // nobody came close: slipping hooves and a thump into the snow, a joke for the room rather than a failure
   | "howto_start"
   | "slide"
   | "howto_points"
   | "kickoff"
   | "pittari_a" // EXCELLENT: the closest table within 1 point but not on the 正解
   | "pittari_b" // ぴったり: a needle on the 正解
-  | "gap_show" // 途中経過: the axis, a patter as the dots land, a timpani roll into the top band at 3.3 s
+  | "gap_show" // 途中経過: a wind-up toy as the axis grows, a xylophone as the dots land, a longer wind-up into the top band at 3.3 s
   | "sp_lead" // 特別賞 0: a hush under 「…ですが、」, then a sting with 「まだ終わりません！」
   | "sp_title" // 特別賞 1: a harp glissando and a celesta note per letter of 特別賞
   | "sp_question" // 特別賞 2: the question card, then bells on the 正解
@@ -60,7 +60,7 @@ export const SCREEN_SOUNDS: readonly Sfx[] = [
   "shima_title", "shima_answer", "shima_roll", "shima_call", "shima_baban",
 ];
 
-const VOLUME: Partial<Record<Sfx, number>> = { tick: 0.5, join: 0.6, hp_low: 0.7 };
+const VOLUME: Partial<Record<Sfx, number>> = { join: 0.6 };
 const KEY = "sound-on";
 
 let ctx: AudioContext | null = null;

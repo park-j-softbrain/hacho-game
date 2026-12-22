@@ -353,7 +353,8 @@ a:hover {
   transform-origin: 100px 100px; /* the dial's hub */
 }
 
-/* The reveal: the answer line swings in from the left end and settles. Matches SWEEP_MS in Screen.tsx. */
+/* The reveal: the answer line swings in from the left end and settles. Matches SWEEP_MS in reveal.ts.
+   The clicks of needle_sweep.mp3 are placed on this easing: change it in scripts/sfx/make-needle.mjs too, and run that. */
 .target-sweep {
   animation: target-sweep 2s cubic-bezier(0.2, 0.7, 0.25, 1) both;
 }

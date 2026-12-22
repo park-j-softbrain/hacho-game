@@ -1,25 +1,19 @@
 # Sound effects
 
-All files are CC0 (public domain), found through Openverse and hosted on Freesound.
+These files are CC0 (public domain), found through Openverse and hosted on Freesound.
 They were trimmed, loudness-normalized and converted to mono MP3. No attribution
 is required; the sources are listed here so they can be found again.
 
 | File | Original | Creator | Source |
 |---|---|---|---|
-| question_start.mp3 | jingle1 | soneproject | https://freesound.org/people/soneproject/sounds/255100 |
-| tick.mp3 | clock-tick-01.flac | pbimal | https://freesound.org/people/pbimal/sounds/534094 |
-| time_up.mp3 | Desk Bell 1.wav | NicholasJudy567 | https://freesound.org/people/NicholasJudy567/sounds/672186 |
 | submit.mp3 | UI Button Click | benzix2 | https://freesound.org/people/benzix2/sounds/467951 |
 | join.mp3 | [UI Sound] Approval - High Pitched Bell Synth | GabFitzgerald | https://freesound.org/people/GabFitzgerald/sounds/625174 |
 | needle_sweep.mp3 | Wheel Spin Click Slow Down.wav | pooky1 | https://freesound.org/people/pooky1/sounds/398235 |
-| correct.mp3 | Correct.wav | bwg2020 | https://freesound.org/people/bwg2020/sounds/456161 |
-| hp_low.mp3 | Bleeper 1 | magnuswaker | https://freesound.org/people/magnuswaker/sounds/522162 |
-| hp_down.mp3 | High Score Fill - Descending Fastest | TheAtomicBrain | https://freesound.org/people/TheAtomicBrain/sounds/194181 |
 
 ## Made for this game
 
-These are synthesized by `scripts/sfx/synth.js` (marimba, bell, swish and whistle
-voices from plain oscillators and noise) and rendered to MP3 by
+These are synthesized by `scripts/sfx/synth.js` (marimba, bell, wood block,
+xylophone, horn and other voices from plain oscillators and noise) and rendered to MP3 by
 `node scripts/sfx/make-sfx.mjs`, which needs Google Chrome and ffmpeg. Change a
 sound there and run the script again rather than editing the MP3.
 
@@ -28,10 +22,16 @@ sound there and run the script again rather than editing the MP3.
 | howto_start.mp3 | あそびかた 1 appears |
 | slide.mp3 | an あそびかた slide turns |
 | howto_points.mp3 | あそびかた 3 shows its example points |
-| kickoff.mp3 | 「ここから本番！」 appears |
-| pittari_a.mp3 | EXCELLENT (the closest table within 1 point, not on the 正解): 「ジャ、ジャーン！」, sparkles, applause |
-| pittari_b.mp3 | ぴったり (a needle on the 正解): a snare roll into 「ジャーン！」, sparkles, applause |
-| gap_show.mp3 | 途中経過: a swish as the axis grows, a marimba patter as the dots land, a timpani roll into a gong and chord as the top band comes up |
+| question_start.mp3 | a question goes up: a wind-up toy into the number, again into the question |
+| tick.mp3 | each of the last ten seconds: a finger snap |
+| time_up.mp3 | time is up: a slap and sleigh bells dying away |
+| correct.mp3 | the closest table came within 5 points: wood blocks, a horn call, sleigh bells |
+| hp_down.mp3 | the healthbars drop: a xylophone running down |
+| hp_low.mp3 | a table is nearly out of HP: a low toy horn, twice |
+| kickoff.mp3 | 「ここから本番！」: a wood block climbs with the letters, then horns and sleigh bells |
+| pittari_a.mp3 | EXCELLENT (the closest table within 1 point, not on the 正解): 「パ、パーン！」 on toy horns, a xylophone run, applause |
+| pittari_b.mp3 | ぴったり (a needle on the 正解): galloping wood blocks into a horn call, sleigh bells, applause |
+| gap_show.mp3 | 途中経過: a wind-up toy as the axis grows, a xylophone as the dots land, a longer wind-up into toy horns as the top band comes up |
 | sp_lead.mp3 | 特別賞 0: a hush under 「…ですが、」, then timpani, cymbal and a brass sting with 「まだ終わりません！」 |
 | sp_title.mp3 | 特別賞 1: a harp glissando, a celesta note per letter, a bell, a harp pair with the prize |
 | sp_question.mp3 | 特別賞 2: a swish and harp chord for the card, bells for the 正解 |
@@ -49,5 +49,9 @@ sound there and run the script again rather than editing the MP3.
 | podium_hit2.mp3 | 2位 named: 「タ・ターン」, bells |
 | podium_hit1.mp3 | 1位 named: the dark, two heartbeats, a triplet as the lights return, the fanfare and applause |
 | bot_fly.mp3 | 1位's mascot flies down: a whoosh and a harp run, a springy pop on landing, a celesta wand chime |
-| miss.mp3 | a reveal where no table came within 5 points (replaced incorrect.mp3) |
+| miss.mp3 | a reveal where no table came within 5 points: slipping hooves, a slide, a thump into the snow |
 | opening.mp3 | the opening film into あそびかた (stereo; made by `scripts/opening/score.js`, not synth.js) |
+
+needle_sweep.mp3 is rebuilt from the clicks of the recording above (`scripts/sfx/needle_clicks.mp3`) by
+`node scripts/sfx/make-needle.mjs`, which places them where the answer line passes equal angles
+(`.target-sweep` in `src/style.css`), so changing one means changing the other.

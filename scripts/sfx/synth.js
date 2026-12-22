@@ -111,11 +111,6 @@
     }
   }
 
-  function sparkle(t) {
-    [84, 88, 91, 96, 100].forEach((m, i) => bell(m, t + i * 0.06, 0.12, 0.9));
-    for (let i = 0; i < 14; i++) tone({ f: 2400 + rnd() * 3600, t: t + 0.3 + rnd() * 1.4, dur: 0.16, vol: 0.05 });
-  }
-
   // ---- 特別賞 (the 星降る夜 set): celesta, harp, music-box bells, a soft string pad ----
   const celesta = (m, t, vol = 0.14, dur = 1.1) => {
     tone({ f: N(m), t, dur, vol });
@@ -239,6 +234,41 @@
     l.stop(at0 + dur);
     tone({ t, f: 41, dur, vol: v * 0.35, a: 0.4, hold: dur - 0.8 });
   };
+
+  // ---- the game's own sounds: sleigh and toy-workshop voices ----
+  const R = (a, b) => a + rnd() * (b - a);
+  const drum = (t, v = 0.7) => { tone({ t, f: 95, f2: 46, dur: 0.42, glide: 0.16, vol: v }); noise({ t, dur: 0.06, vol: v * 0.3, ft: "lowpass", f: 700 }); };
+  // sleigh: bells, wood blocks, a slap, soft horns
+  const jingle = (t, v = 0.2) => {
+    for (let k = 0; k < 3; k++) {
+      const u = t + k * 0.011 + rnd() * 0.006;
+      noise({ t: u, dur: 0.07, vol: v * 0.45, ft: "highpass", f: 6200 });
+      for (const f of [3310, 4270, 5230, 6120, 7350]) tone({ t: u, f: f * R(0.985, 1.015), dur: R(0.1, 0.24), vol: v * 0.13 });
+    }
+  };
+  const shake = (t, len, dt, v0, v1) => { const n = Math.round(len / dt); for (let i = 0; i < n; i++) jingle(t + i * dt, (v0 + (v1 - v0) * (i / n)) * (i % 2 ? 0.7 : 1)); };
+  const TB = [392, 466, 554, 659, 784, 932, 1109, 1318];
+  const block = (t, i, v = 0.4) => { const f = TB[i]; tone({ t, f, f2: f * 0.94, dur: 0.11, vol: v }); tone({ t, f: f * 2.42, dur: 0.035, vol: v * 0.4 }); noise({ t, dur: 0.018, vol: v * 0.5, f: f * 2.2, q: 2 }); };
+  const slap = (t, v = 0.4) => { noise({ t, dur: 0.05, vol: v, ft: "highpass", f: 1500 }); noise({ t: t + 0.014, dur: 0.12, vol: v * 0.8, f: 2300, q: 0.8 }); };
+  const horn = (t, notes, dur, v = 0.05) => { for (const m of notes) for (const d of [1, 1.003]) tone({ t, f: N(m) * d, dur, vol: v, type: "sawtooth", lp: 1700, lp2: 650, a: 0.03, hold: dur * 0.45 }); };
+  const swish = (t, dur, v, f = 700, f2 = 3600) => noise({ t, dur, vol: v, f, f2, q: 1.1, a: dur * 0.5 });
+  // times that slow down: n steps from gap g0 to g1
+  const slowing = (n, g0, g1, f) => { let t = 0; for (let i = 0; i < n; i++) { f(t, i, i / (n - 1)); t += g0 + (g1 - g0) * (i / (n - 1)) ** 1.6; } return t; };
+  // toy workshop: xylophone, plucked strings, a wind-up cog, a toy horn, an alarm bell
+  const xylo = (m, t, v = 0.3) => { tone({ t, f: N(m), dur: 0.24, vol: v, a: 0.002 }); tone({ t, f: N(m) * 3, dur: 0.09, vol: v * 0.42, a: 0.002 }); tone({ t, f: N(m) * 6.1, dur: 0.03, vol: v * 0.2, a: 0.001 }); noise({ t, dur: 0.012, vol: v * 0.35, f: 3000, q: 1 }); };
+  const pizz = (m, t, v = 0.22) => { for (const d of [1, 1.004]) tone({ t, f: N(m) * d, dur: 0.32, vol: v, type: "sawtooth", lp: 2600, lp2: 260, a: 0.003 }); };
+  const cog = (t, v = 0.25, f = 3000) => { noise({ t, dur: 0.016, vol: v, f, q: 3 }); tone({ t, f: f * 0.55, dur: 0.012, vol: v * 0.5, type: "triangle", a: 0.001 }); };
+  const wind = (t0, dur, r0, r1, v = 0.25, f0 = 2200, f1 = 3600) => { let t = 0; while (t < dur) { const k = t / dur; cog(t0 + t, v * (0.7 + 0.3 * k), f0 + (f1 - f0) * k); t += 1 / (r0 + (r1 - r0) * k); } };
+  const honk = (m, t, dur, v = 0.09, m2) => { for (const d of [1, 1.006]) tone({ t, f: N(m) * d, f2: m2 ? N(m2) * d : undefined, dur, vol: v, type: "square", lp: 1900, lp2: 1300, a: 0.012, hold: dur * 0.55, vib: 7, vibDepth: 5 }); };
+  const tap = (t, v = 0.4) => { tone({ t, f: 1250, f2: 1080, dur: 0.05, vol: v }); tone({ t, f: 260, f2: 170, dur: 0.09, vol: v * 0.8 }); noise({ t, dur: 0.012, vol: v * 0.7, f: 3600, q: 1 }); };
+  const ring = (t, len, v = 0.13) => { for (let i = 0; i < len * 21; i++) { const k = 1 - (i / (len * 21)) * 0.5; tone({ t: t + i / 21, f: i % 2 ? 2093 : 2217, dur: 0.16, vol: v * k }); tone({ t: t + i / 21, f: 4900, dur: 0.05, vol: v * 0.3 * k }); } };
+  const snap = (t, v = 0.4) => { noise({ t, dur: 0.03, vol: v, f: 2300, q: 2.5 }); tone({ t, f: 1500, f2: 1150, dur: 0.03, vol: v * 0.5 }); };
+
+  // The screen's own moments, in seconds (style.css, Pittari.tsx, GapChart.tsx)
+  const LET = Array.from({ length: 7 }, (_, i) => 0.2 + i * 0.14 + 0.16); // ここから本番！: each letter lands
+  const STAMP = 1.24; // the last letter is down, the rays open
+  const QN = 0.38, QT = 1.52, QS = 1.86; // 出題: the number, the question, the side panel
+  const BAND = 3.3; // 途中経過: the top band
 
   // name → [length in seconds, what to play]
   const SOUNDS = {
@@ -457,55 +487,47 @@
       marimba(84, 0, 0.26);
       marimba(91, 0.09, 0.26);
     }],
-    // ここから本番！: a rising swish into a cymbal and a chord
-    kickoff: [2.2, () => {
-      noise({ f: 300, f2: 6000, dur: 0.75, vol: 0.22, q: 2, a: 0.6 });
-      noise({ t: 0.72, dur: 1.3, vol: 0.3, ft: "highpass", f: 4500 });
-      [72, 76, 79, 84].forEach((m) => bell(m, 0.72, 0.1, 1.6));
-      tone({ f: 110, f2: 50, t: 0.72, dur: 0.5, vol: 0.7 });
+    // ---- the game's own sounds, made to be heard over the BGM ----
+    // ここから本番！: a wood block climbs as each letter lands, then a slap, horns and sleigh bells with the rays
+    kickoff: [3.4, () => {
+      LET.forEach((t, i) => { block(t, i, 0.36); drum(t, 0.22 + i * 0.03); if (i % 2 === 0) jingle(t, 0.14); });
+      slap(STAMP, 0.5); drum(STAMP, 0.85); horn(STAMP, [55, 60, 64, 67], 0.3, 0.05); horn(STAMP + 0.3, [60, 64, 67, 72], 1.3, 0.055); drum(STAMP + 0.3, 0.6); shake(STAMP, 1.5, 0.075, 0.36, 0.06);
     }],
-    // ぴったり, first turn: 「ジャ、ジャーン！」, then sparkles and applause
-    pittari_a: [3.4, () => {
-      hit(0);
-      brass(0, 0.18, 0.035, [60, 64, 67, 72]);
-      hit(0.24);
-      brass(0.24, 1.6, 0.04, [60, 64, 67, 72, 76]);
-      sparkle(0.5);
-      applause(0.45, 2.6);
+    // time is up: a slap, sleigh bells dying away, two last blocks
+    time_up: [1.5, () => { slap(0, 0.5); drum(0, 0.6); shake(0.05, 0.75, 0.06, 0.34, 0.08); block(0.95, 2, 0.2); block(1.08, 0, 0.2); }],
+    // the closest table came within CLOSE points: wood blocks up, a horn call, sleigh bells
+    correct: [2, () => { [2, 4, 5].forEach((b, i) => block(i * 0.1, b, 0.36)); block(0.3, 7, 0.45); drum(0.3, 0.5); horn(0, [67], 0.13, 0.05); horn(0.15, [67], 0.13, 0.05); horn(0.3, [60, 67, 72, 76], 0.95, 0.05); shake(0.3, 0.95, 0.08, 0.32, 0.06); }],
+    // ぴったり: wood blocks gallop into the banner at PITTARI_B_LEAD_MS (0.9 s), a horn call, sleigh bells, applause
+    pittari_b: [4.6, () => {
+      let t = 0; for (let i = 0; i < 12; i++) { block(t, 1 + Math.floor(i / 2), 0.2 + i * 0.022); jingle(t, 0.06 + i * 0.02); t += 0.105 - i * 0.0052; }
+      slap(0.9, 0.55); drum(0.9, 1); horn(0.9, [55, 60, 64, 67, 72], 0.9, 0.055);
+      [1.85, 2.0, 2.15, 2.3].forEach((u, i) => { horn(u, [[67, 72], [67, 72], [69, 74], [71, 74]][i], 0.13, 0.045); block(u, 4 + i, 0.3); }); horn(2.45, [64, 67, 72, 76], 1.5, 0.058); drum(2.45, 0.9); slap(2.45, 0.4);
+      shake(0.9, 3.1, 0.08, 0.36, 0.05); applause(1.2, 3);
     }],
-    // ぴったり, second turn: a snare roll into 「ジャーン！」 at PITTARI_B_LEAD (0.9 s), then the same
-    pittari_b: [4.1, () => {
-      for (let i = 0; i < 26; i++) noise({ t: i * 0.034, dur: 0.05, vol: 0.05 + (0.2 * i) / 26, f: 2600, q: 0.7 });
-      hit(0.9);
-      brass(0.9, 1.7, 0.042, [60, 64, 67, 72, 76]);
-      sparkle(1.15);
-      applause(1.1, 2.6);
+    // nobody came close: the hooves slip, a slide, a thump into the snow; a joke rather than a failure
+    miss: [2.2, () => { [6, 5, 6, 4, 5, 3, 4, 2, 1].forEach((b, i) => block(i * 0.075 + (i > 5 ? (i - 5) * 0.02 : 0), b, 0.34)); noise({ t: 0.72, dur: 0.5, vol: 0.22, f: 3200, f2: 500, q: 0.9, a: 0.08 }); drum(1.2, 0.7); noise({ t: 1.2, dur: 0.24, vol: 0.45, ft: "lowpass", f: 1100 }); for (let i = 0; i < 9; i++) noise({ t: 1.24 + rnd() * 0.22, dur: 0.03, vol: 0.12, f: R(1800, 4200), q: 1.4 }); jingle(1.66, 0.12); }],
+    // a question goes up, on style.css .q-enter: a wind-up into the number, another into the question, the side panel
+    question_start: [2.5, () => { wind(0.02, 0.3, 20, 60, 0.16); drum(QN, 0.7); [48, 60, 64, 67].forEach((m) => pizz(m, QN, 0.16)); tap(QN, 0.3); wind(0.95, 0.42, 26, 46, 0.18); xylo(79, QT, 0.3); xylo(84, QT, 0.28); drum(QT, 0.3); xylo(88, QS, 0.26); xylo(91, QS, 0.26); }],
+    // EXCELLENT: 「パ、パーン！」 on toy horns, a xylophone run, applause
+    pittari_a: [3.8, () => {
+      for (const [t, d] of [[0, 0.16], [0.24, 0.6]]) { drum(t, 0.9); tap(t, 0.4); [60, 64, 67, 72].forEach((m) => honk(m, t, d, 0.05)); [84, 88, 91].forEach((m) => xylo(m, t, 0.24)); }
+      [79, 84, 88, 84, 88, 91, 88, 91, 96].forEach((m, i) => xylo(m, 0.95 + i * 0.09, 0.25)); drum(1.8, 0.7); [67, 72, 76].forEach((m) => honk(m, 1.8, 0.7, 0.05)); [84, 96].forEach((m) => xylo(m, 1.8, 0.28)); ring(0.24, 0.5, 0.06); applause(0.5, 2.7);
     }],
-    // 途中経過, on GapChart.tsx's timeline: a soft swish as the axis grows (0.4 s), a marimba patter
-    // climbing as the dots land (about 1.5–2.9 s), a timpani roll swelling into a gong, a low chord and bells
-    // as the top band comes up at GAP_BAND_AT (3.3 s)
-    gap_show: [5.6, () => {
-      noise({ t: 0.4, f: 400, f2: 3000, dur: 0.6, vol: 0.12, q: 1.2, a: 0.3 });
-      const sc = [0, 2, 4, 7, 9];
-      for (let i = 0; i < 20; i++) {
-        const k = Math.floor(i / 2) + (i % 2) * 2; // two notes per step, climbing a pentatonic
-        marimba(67 + 12 * Math.floor(k / 5) + sc[k % 5], 1.5 + i * 0.074, 0.12 + (0.06 * i) / 20);
-      }
-      for (let i = 0; i < 34; i++) {
-        const t = 2.3 + i * 0.029;
-        tone({ f: i % 2 ? 98 : 92, f2: 70, t, dur: 0.25, glide: 0.2, vol: 0.08 + (0.32 * i) / 34 });
-      }
-      [55, 62, 67].forEach((m) => tone({ f: N(m), t: 3.3, dur: 2.2, vol: 0.18 }));
-      [1, 2.4, 3.9, 5.2, 6.8].forEach((r, i) => tone({ f: N(43) * r, t: 3.3, dur: 2.2 - i * 0.3, vol: 0.22 / (i + 1) }));
-      noise({ t: 3.3, dur: 1.6, vol: 0.12, ft: "bandpass", f: 900, q: 0.6 });
-      [79, 84, 88, 91].forEach((m, i) => bell(m, 3.35 + i * 0.07, 0.08, 1.6));
+    // 途中経過, on GapChart.tsx's timeline: a wind-up as the axis grows, a xylophone patter as the dots land, a longer wind-up into the top band at GAP_BAND_AT (3.3 s)
+    gap_show: [5.4, () => {
+      wind(0.4, 0.65, 18, 44, 0.16); const sc = [72, 74, 76, 79, 81, 84, 86, 88, 91, 93]; for (let i = 0; i < 18; i++) xylo(sc[Math.min(9, Math.floor(i / 2) + (i % 2))], 1.5 + i * 0.08, 0.14 + i * 0.005);
+      wind(2.4, 0.88, 16, 60, 0.24, 1800, 4000); for (let i = 0; i < 10; i++) pizz(55 + i, 2.4 + i * 0.088, 0.07 + i * 0.01);
+      ring(BAND, 0.5, 0.09); drum(BAND, 1); [60, 64, 67, 72].forEach((m) => honk(m, BAND, 0.9, 0.055)); [84, 88, 91].forEach((m, i) => xylo(m, BAND + i * 0.07, 0.26)); xylo(96, BAND + 0.35, 0.24);
     }],
-    // nobody came close: a slide whistle down and a soft landing, a joke rather than a failure
-    miss: [1.5, () => {
-      tone({ f: 1050, f2: 330, dur: 0.95, glide: 0.85, vol: 0.22, vib: 7, vibDepth: 25 });
-      marimba(55, 0.9, 0.25);
-    }],
+    // the healthbars drop: a xylophone running down with a slowing cog
+    hp_down: [1.9, () => { slowing(13, 0.075, 0.15, (t, i) => { xylo([96, 93, 91, 88, 86, 84, 81, 79, 76, 74, 72, 69, 67][i], t, 0.2); cog(t + 0.03, 0.12, 2600 - i * 90); }); }],
+    // a table is nearly out of HP: a low toy horn, twice
+    hp_low: [0.8, () => { honk(55, 0, 0.16, 0.12); honk(55, 0.26, 0.26, 0.12, 53); }],
+    // the last ten seconds: a finger snap
+    tick: [0.2, () => snap(0, 0.5)],
   };
+
+  const ROOM = new Set(["kickoff", "time_up", "correct", "pittari_b", "miss", "question_start", "pittari_a", "gap_show", "hp_down", "hp_low", "tick"]);
 
   function wav(buf) {
     const d = buf.getChannelData(0);
@@ -539,6 +561,29 @@
     seed = 1;
     T0 = 0;
     dest = ctx.destination;
+    // the game's own sounds sit in a small wooden room
+    if (ROOM.has(name)) {
+      const comp = ctx.createDynamicsCompressor();
+      comp.threshold.value = -10;
+      comp.ratio.value = 8;
+      const out = ctx.createGain();
+      out.gain.value = 0.85;
+      comp.connect(out);
+      out.connect(ctx.destination);
+      const len = Math.ceil(RATE * 0.7);
+      const ir = ctx.createBuffer(1, len, RATE);
+      const d = ir.getChannelData(0);
+      for (let i = 0; i < len; i++) d[i] = (rnd() * 2 - 1) * (1 - i / len) ** 4;
+      const verb = ctx.createConvolver();
+      verb.buffer = ir;
+      const wet = ctx.createGain();
+      wet.gain.value = 0.16;
+      dest = ctx.createGain();
+      dest.connect(comp);
+      dest.connect(verb);
+      verb.connect(wet);
+      wet.connect(comp);
+    }
     // the 特別賞 sounds stack many voices: a compressor keeps their peaks in
     if (name.startsWith("sp_") || name.startsWith("podium_") || name.startsWith("shima_")) {
       const comp = ctx.createDynamicsCompressor();
