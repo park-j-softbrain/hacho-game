@@ -12,6 +12,8 @@ import {
   type Award,
   AWARD_NAME,
   noWinner,
+  bulkHits,
+  MAX_WORTH,
   answerShown,
   arrivalOrder,
   formatStep,
@@ -883,6 +885,56 @@ function ScoreInput({ name, score, onDone }: { name: string; score: number; onDo
   );
 }
 
+// One field of まとめて変更: sets the same 所要時間 or 配点 on every question still to be played.
+function Bulk({ what, label, unit, min, max, start, view, send }: {
+  what: "seconds" | "worth";
+  label: string;
+  unit: string;
+  min: number;
+  max: number;
+  start: number;
+  view: View;
+  send: Send;
+}) {
+  const [text, setText] = useState(String(start));
+  const [done, setDone] = useState("");
+  const busy = view.phase === "open" || view.phase === "closed";
+  const hits = view.admin!.questions.filter((q) => bulkHits(q, what, q.done || (busy && q.id === view.qid)));
+  const v = Number(text);
+  const valid = text.trim() !== "" && Number.isInteger(v) && v >= min && v <= max;
+  return (
+    <form
+      class="bulk-field"
+      onSubmit={(e) => {
+        e.preventDefault();
+        if (!confirm(`未出題の${hits.length}問の${label}を${v}${unit}にします。よろしいですか？`)) return;
+        if (send(what === "seconds" ? { t: "bulk", seconds: v } : { t: "bulk", worth: v })) setDone(`${hits.length}問を${v}${unit}にしました`);
+      }}
+    >
+      <label>
+        {label}
+        <input
+          type="number"
+          min={min}
+          max={max}
+          step={1}
+          required
+          value={text}
+          onInput={(e) => {
+            setText(e.currentTarget.value);
+            setDone("");
+          }}
+        />
+        {unit}
+      </label>
+      <button class="secondary small" type="submit" disabled={!valid || hits.length === 0}>
+        未出題の{hits.length}問に適用
+      </button>
+      {done && <span class="muted" role="status">{done}</span>}
+    </form>
+  );
+}
+
 function Questions({ view, send }: { view: View; send: Send }) {
   const admin = view.admin!;
   const busy = view.phase === "open" || view.phase === "closed";
@@ -894,6 +946,12 @@ function Questions({ view, send }: { view: View; send: Send }) {
   return (
     <section class="questions">
       <h2 class="section-title">問題一覧</h2>
+      <div class="card bulk">
+        <b>まとめて変更</b>
+        <Bulk what="seconds" label="所要時間" unit="秒" min={MIN_SECONDS} max={MAX_SECONDS} start={30} view={view} send={send} />
+        <Bulk what="worth" label="配点" unit="点" min={1} max={MAX_WORTH} start={DEFAULT_WORTH} view={view} send={send} />
+        <span class="small">まだ出題していない問題だけが変わります。配点は自由回答と練習問題には適用しません</span>
+      </div>
       <div class="question-cards">
         {admin.questions.map((q, i) => {
           const live = q.id === view.qid && view.phase !== "lobby";

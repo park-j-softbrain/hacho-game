@@ -656,11 +656,17 @@ export type AdminMsg =
   | { t: "questions"; questions: QuestionInput[] }
   | { t: "addQuestion"; question: QuestionInput }
   | { t: "updateQuestion"; id: string; question: QuestionInput }
+  | { t: "bulk"; seconds?: number; worth?: number } // set one of them on every question bulkHits picks
   | { t: "deleteQuestion"; id: string }
   | { t: "moveQuestion"; id: string; by: number } // by -1: one place up, 1: one place down
   | { t: "reset" };
 
 const CLOSED = "回答の受付は終了しました";
+
+// Whether まとめて変更 touches a question: only ones still to be played, so scores already out stay right.
+// 配点 is for counted dial questions (a free question's worth is what a right answer takes off).
+export const bulkHits = (q: Question, what: "seconds" | "worth", used: boolean) =>
+  !used && (what === "seconds" || (!isFree(q) && !q.practice));
 
 // Each apply* mutates the state and returns an error message to show the sender, or nothing.
 export function applyTable(s: GameState, n: number, m: TableMsg, now: number): string | undefined {
@@ -894,6 +900,16 @@ export function applyAdmin(s: GameState, m: AdminMsg, now: number): string | und
         if (isFree(old) && old.avg) r.minus = minus;
         else delete r.minus;
       }
+      return;
+    }
+    case "bulk": {
+      const what = m.seconds !== undefined ? "seconds" : "worth";
+      const v = m[what];
+      if (what === "seconds" ? !(Number.isInteger(v) && v! >= MIN_SECONDS && v! <= MAX_SECONDS) : !worthOk(v))
+        return what === "seconds" ? `所要時間は${MIN_SECONDS}〜${MAX_SECONDS}秒の整数にしてください` : `配点は1〜${MAX_WORTH}の整数にしてください`;
+      const hits = s.questions.filter((q) => bulkHits(q, what, !!s.results[q.id] || isLive(s, q.id)));
+      if (hits.length === 0) return "変更できる未出題の問題がありません";
+      for (const q of hits) q[what] = v!;
       return;
     }
     case "moveQuestion": {

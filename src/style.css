@@ -5288,3 +5288,20 @@ label.check {
 /* 島耕作特別賞's pictures, in the admin's BGM row */
 .art-pick { display: inline-flex; align-items: center; gap: 6px; }
 .art-thumb { height: 40px; width: auto; border: 1px solid var(--line, #ccc); border-radius: 4px; background: #fff; }
+
+/* admin: まとめて変更, above the question cards */
+.bulk {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px 24px;
+  margin-bottom: 20px;
+  padding: 12px 18px;
+}
+.bulk-field,
+.bulk-field label {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.bulk-field input { width: 6.5em; }

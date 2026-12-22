@@ -1291,3 +1291,30 @@ describe("島耕作特別賞", () => {
     expect(buildView(s, { role: "screen" }, new Set(), 600).special).toMatchObject({ step: 1 });
   });
 });
+
+describe("まとめて変更", () => {
+  const free = { prompt: "x", left: "", right: "", target: 0, answer: "a", worth: 7 };
+  it("changes only the questions still to be played, and 配点 only on counted dial ones", () => {
+    const s = initialState([Q[0], Q[1], Q[1], free, { ...Q[1], practice: true }]);
+    s.tableCount = 3;
+    const [done, live, dial, f, pr] = s.questions;
+    applyAdmin(s, { t: "special", id: dial.id }, 0);
+    applyAdmin(s, { t: "start", qid: done.id }, 0);
+    applyAdmin(s, { t: "reveal" }, 100);
+    applyAdmin(s, { t: "start", qid: live.id }, 200);
+    const before = { ...pr };
+    expect(applyAdmin(s, { t: "bulk", seconds: 30 }, 300)).toBeUndefined();
+    expect(applyAdmin(s, { t: "bulk", worth: 50 }, 300)).toBeUndefined();
+    expect([dial, f, pr].map((q) => q.seconds)).toEqual([30, 30, 30]);
+    expect([done, live].map((q) => q.seconds)).toEqual([60, 60]);
+    expect([done, live, dial, f, pr].map((q) => q.worth)).toEqual([100, 100, 50, 7, before.worth]);
+    expect(dial.special).toBe(true);
+  });
+  it("refuses values out of range", () => {
+    const s = initialState(Q);
+    expect(applyAdmin(s, { t: "bulk", seconds: 3 }, 0)).toContain("所要時間");
+    expect(applyAdmin(s, { t: "bulk", worth: 1.5 }, 0)).toContain("配点");
+    expect(applyAdmin(s, { t: "bulk" }, 0)).toBeTruthy();
+    expect(s.questions.every((q) => q.seconds === 60 && q.worth === 100)).toBe(true);
+  });
+});
