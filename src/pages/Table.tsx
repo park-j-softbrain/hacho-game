@@ -26,6 +26,7 @@ import { useFitText } from "../fit";
 import { Banner, Burst, Center, Countdown, Fit, isNight } from "../ui";
 import { Mascot } from "../Mascot";
 import { GapChart } from "../GapChart";
+import { Dim, WinnerPhone } from "../WinnerPhone";
 
 export function TablePage({ n, k }: { n: number; k: string }) {
   const { view, status, fatal, error, send } = useGame(
@@ -673,50 +674,120 @@ function GapNow({ view, onRename }: { view: View; onRename: () => void }) {
 
 const PHONE_SOUNDS = ["submit"] as const;
 
-// The phone's side of the finale: wait while the projector reveals 3位 → 1位,
-// then show this table's final place. When 1位 is named live (its drumroll stopped), hold
-// the phone's answer back until the projector's fanfare is over.
-const HOLD_MS = 5000;
+// The phone's side of the finale: wait while the projector reveals 3位 → 1位, then show this table's final
+// place. Phones are dark during every drumroll. When 1位 is named (its drumroll stopped), the winners' phones
+// light up with the projector's light, and the others stay dark until its fanfare is well over. The times are
+// seconds on Finale.tsx's timeline for 1位: a phone must never give the winner away before the projector does.
+const LIGHT_MS = 2300;
+const OTHERS_MS = 9000;
+
+// 0: everybody dark, 1: the winners are lit, 2: everybody has their screen
+const stepAt = (ms: number) => (ms < LIGHT_MS ? 0 : ms < OTHERS_MS ? 1 : 2);
 
 function PhoneFinale({ view }: { view: View }) {
   const me = view.me!;
   const f = view.finale!;
-  const done = f.total > 0 && f.shown >= f.total && !(f.drumming && !view.special && !view.shima); // 特別賞's drumroll isn't the podium's
-  const [held, setHeld] = useState(false);
-  const wasDone = useRef(done);
+  const done = f.total > 0 && f.shown >= f.total && !(f.drumming && !view.special); // 特別賞's drumroll isn't the podium's
+  const champion = done && !!f.places.find((p) => p.rank === 1)?.tables.some((t) => t.n === me.n);
+
+  // when this phone saw 1位 named, kept so that reloading in those seconds doesn't show the winner early
+  const key = `first-named-${me.n}`;
+  const since = () => Date.now() - Number(sessionStorage.getItem(key) ?? 0);
+  const [step, setStep] = useState(() => (done ? stepAt(since()) : 0));
+  const [live, setLive] = useState(false); // the light came on while this page was open
+  const waiting = useRef(!done);
   useEffect(() => {
-    if (done && !wasDone.current) {
-      setHeld(true);
-      const t = setTimeout(() => setHeld(false), HOLD_MS);
-      wasDone.current = done;
-      return () => clearTimeout(t);
+    if (!done) {
+      waiting.current = true;
+      sessionStorage.removeItem(key);
+      setStep(0);
+      setLive(false);
+      return;
     }
-    wasDone.current = done;
+    if (waiting.current) sessionStorage.setItem(key, String(Date.now()));
+    waiting.current = false;
+    const past = since();
+    setStep(stepAt(past));
+    const timers: number[] = [];
+    if (past < LIGHT_MS)
+      timers.push(
+        window.setTimeout(() => {
+          setStep(1);
+          setLive(true);
+        }, LIGHT_MS - past),
+      );
+    if (past < OTHERS_MS) timers.push(window.setTimeout(() => setStep(2), OTHERS_MS - past));
+    return () => timers.forEach(clearTimeout);
   }, [done]);
 
-  if (!done || held) {
-    return (
-      <Center>
-        {isNight() && f.shown === 0 ? (
-          <Mascot class="mascot-phone" mood="happy" say="全問終了！" />
-        ) : (
-          <Burst>
-            <span class="display">{f.shown === 0 ? "全問終了！" : "発表中"}</span>
-          </Burst>
-        )}
-        {f.shown === 0 ? (
-          <p class="big">
-            全ての問題が完了しました。
-            <br />
-            結果発表までもうしばらくお待ちください
-          </p>
-        ) : (
-          <p class="big">結果発表中です</p>
-        )}
-        <p>スクリーンをご覧ください</p>
-      </Center>
-    );
-  }
+  useEffect(() => {
+    if (live && champion) navigator.vibrate?.([300, 150, 300, 150, 900]);
+  }, [live, champion]);
+
+  useWakeLock();
+
+  const lit = champion && step > 0;
+  const dark = done ? (champion ? step === 0 : step < 2) : f.drumming;
+  return (
+    <>
+      {lit || (done && step === 2) ? <FinalRank view={view} /> : <FinaleWaiting view={view} />}
+      <Dim on={dark} />
+      {lit && <WinnerPhone n={me.n} name={me.name} enter={live} />}
+    </>
+  );
+}
+
+// The screen stays on through the ceremony, where the browser can.
+function useWakeLock() {
+  useEffect(() => {
+    let lock: WakeLockSentinel | undefined;
+    let gone = false;
+    const ask = async () => {
+      if (document.visibilityState !== "visible") return;
+      try {
+        lock = await navigator.wakeLock?.request("screen");
+        if (gone) await lock?.release();
+      } catch {
+        // refused (battery saver): the phone just sleeps as usual
+      }
+    };
+    void ask();
+    document.addEventListener("visibilitychange", ask); // the lock is dropped whenever the page is hidden
+    return () => {
+      gone = true;
+      document.removeEventListener("visibilitychange", ask);
+      void lock?.release();
+    };
+  }, []);
+}
+
+function FinaleWaiting({ view }: { view: View }) {
+  const f = view.finale!;
+  return (
+    <Center>
+      {isNight() && f.shown === 0 ? (
+        <Mascot class="mascot-phone" mood="happy" say="全問終了！" />
+      ) : (
+        <Burst>
+          <span class="display">{f.shown === 0 ? "全問終了！" : "発表中"}</span>
+        </Burst>
+      )}
+      {f.shown === 0 ? (
+        <p class="big">
+          全ての問題が完了しました。
+          <br />
+          結果発表までもうしばらくお待ちください
+        </p>
+      ) : (
+        <p class="big">結果発表中です</p>
+      )}
+      <p>スクリーンをご覧ください</p>
+    </Center>
+  );
+}
+
+function FinalRank({ view }: { view: View }) {
+  const me = view.me!;
   return (
     <Center>
       <Burst label="最終結果">

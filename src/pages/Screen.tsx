@@ -127,14 +127,14 @@ type FilmStage = "off" | "film" | "fade";
 
 // The lobby fetches the film ahead, so it starts at once and in step with its sound.
 let filmBlob: Promise<string> | null = null;
-function preloadFilm() {
+export function preloadFilm() {
   filmBlob ??= fetch(FILM_URL)
     .then((r) => (r.ok ? r.blob() : Promise.reject(new Error(String(r.status)))))
     .then((b) => URL.createObjectURL(b))
     .catch(() => FILM_URL);
 }
 
-function useOpening() {
+export function useOpening() {
   const last = useRef<{ phase?: View["phase"]; stage: FilmStage }>({ stage: "off" });
   const [, redraw] = useState(0);
   const set = (stage: FilmStage) => {
@@ -165,7 +165,7 @@ function useOpening() {
   };
 }
 
-function Opening({ fading, onEnd }: { fading: boolean; onEnd: () => void }) {
+export function Opening({ fading, onEnd }: { fading: boolean; onEnd: () => void }) {
   const ref = useRef<HTMLVideoElement>(null);
   useEffect(() => {
     let started = false;
@@ -231,7 +231,7 @@ function Lobby({ view }: { view: View }) {
   );
 }
 
-function useJoinToast(view: View): { name: string; at: number } | null {
+export function useJoinToast(view: View): { name: string; at: number } | null {
   const [toast, setToast] = useState<{ name: string; at: number } | null>(null);
   const was = useRef<Set<number> | null>(null);
   const online = view.tables.filter((t) => t.online).map((t) => t.n);
@@ -254,18 +254,18 @@ function useJoinToast(view: View): { name: string; at: number } | null {
 type Pittari = { turn: 0 | 1; live: boolean; who: string; miss: string };
 
 // The ぴったり celebration for this reveal, once its results are showing.
-function pittariOf(view: View, stage: Stage, live: boolean): Pittari | null {
+export function pittariOf(view: View, stage: Stage, live: boolean): Pittari | null {
   const r = view.result;
   if (view.phase !== "reveal" || stage !== "done" || !r || r.pittari === undefined || !r.best || view.question?.free) return null;
   const names = new Map(view.tables.map((t) => [t.n, t.name]));
   return { turn: r.pittari, live, who: whoOf(r.best, names), miss: fmt(r.best.miss) };
 }
 
-function whoOf(ex: Extreme, names: Map<number, string>): string {
+export function whoOf(ex: Extreme, names: Map<number, string>): string {
   return ex.ns.length > 3 ? `${ex.ns.length}チーム` : ex.ns.map((n) => names.get(n) ?? `テーブル${n}`).join("・");
 }
 
-function Round({ view, stage, pittari }: { view: View; stage: Stage; pittari: Pittari | null }) {
+export function Round({ view, stage, pittari }: { view: View; stage: Stage; pittari: Pittari | null }) {
   const q = view.question!;
   const intro = stage !== "done";
   const result = view.result;
@@ -370,7 +370,8 @@ const HOWTO_TITLES = ["お題が出ます", "テーブルで相談して、針�
 const CARD_OUT_MS = 300;
 const DEMO_AFTER_MS = 550; // the new card has landed
 
-function Howto({ view }: { view: View }) {
+// Demo is what acts the slides out: this page's dial, or the 3D screen's.
+export function Howto({ view, Demo = HowtoDemo }: { view: View; Demo?: typeof HowtoDemo }) {
   const step = view.howto ?? 1;
   // the slide on show: it trails `step` while the old card leaves
   const [card, setCard] = useState(step);
@@ -393,7 +394,7 @@ function Howto({ view }: { view: View }) {
         <span class="chip chip-small">お題</span>
         <h2 class="screen-prompt display print">{ex.prompt}</h2>
         <div class={`dial-box${card === 1 ? " howto-ends" : ""}`}>
-          <HowtoDemo step={card} t={leaving ? 0 : t - DEMO_AFTER_MS} />
+          <Demo step={card} t={leaving ? 0 : t - DEMO_AFTER_MS} />
           <Ends left={card === 1 ? `左のはし ${ex.left}` : ex.left} right={card === 1 ? `${ex.right} 右のはし` : ex.right} />
         </div>
       </div>
@@ -479,7 +480,7 @@ const S4_CLOCK = 200;
 const S4_CLOCK_MS = 4000;
 const S4_ROW_MS = 900;
 
-function argueAt(t: number, guess: number): number {
+export function argueAt(t: number, guess: number): number {
   let at = 0;
   for (const [a, b, ms] of ARGUE) {
     if (t < at + ms) return a + (b - a) * ease(Math.max(0, t - at) / ms);
@@ -491,18 +492,23 @@ function argueAt(t: number, guess: number): number {
 }
 const ARGUE_END = ARGUE.reduce((a, [, , ms]) => a + ms + ARGUE_PAUSE, 0) + SETTLE_MS;
 const S2_SEND = ARGUE_END + 300;
+export const HOWTO_AT = { send: S2_SEND, sweep: S3_SWEEP, gap: S3_GAP, count: S3_COUNT, clock: S4_CLOCK, clockMs: S4_CLOCK_MS };
 
-function HowtoDemo({ step, t }: { step: number; t: number }) {
-  const ex = HOWTO_EXAMPLE;
-  const sc = scaleOf(ex);
-  const frac = (v: number) => (v - sc.min) / (sc.max - sc.min);
-  const val = (f: number) => sc.min + f * (sc.max - sc.min);
+export function useHowtoCues(step: number, t: number) {
   useCues(step, t, step === 2 ? [[S2_SEND, () => play("submit")]] : step === 3 ? [[S3_SWEEP, () => play("needle_sweep")], [S3_COUNT + S3_COUNT_MS, () => play("howto_points")]] : step === 4 ? [
     [S4_CLOCK + 0.7 * S4_CLOCK_MS, () => play("tick")],
     [S4_CLOCK + 0.8 * S4_CLOCK_MS, () => play("tick")],
     [S4_CLOCK + 0.9 * S4_CLOCK_MS, () => play("tick")],
     [S4_CLOCK + S4_CLOCK_MS, () => play("time_up")],
   ] : []);
+}
+
+function HowtoDemo({ step, t }: { step: number; t: number }) {
+  const ex = HOWTO_EXAMPLE;
+  const sc = scaleOf(ex);
+  const frac = (v: number) => (v - sc.min) / (sc.max - sc.min);
+  const val = (f: number) => sc.min + f * (sc.max - sc.min);
+  useHowtoCues(step, t);
   const dial = (props: Partial<Parameters<typeof Dial>[0]>) => (
     <Dial scale={sc} label="あそびかたの例のダイヤル" drawIn={step === 1} {...props} />
   );
@@ -635,7 +641,7 @@ function HowtoBody({ step, t }: { step: number; t: number }) {
 
 // Between the practice question and Q1: from here on, points count.
 // 「ここから本番！」 stamps on a letter at a time; then the screen shakes and rays turn behind it (style.css).
-function Kickoff({ view }: { view: View }) {
+export function Kickoff({ view }: { view: View }) {
   const letters = [..."ここから本番！"];
   return (
     <div class="screen-lobby kickoff" style={{ "--letters": letters.length }}>
@@ -816,7 +822,7 @@ function Extremity({ label, ex, names, best }: { label: string; ex: Extreme; nam
 // While the totals are hidden: how far the tables are behind the top, without who is where. Anonymous dots
 // on a line and only the top band named, so nobody can read off who is 1st. Each phone marks its own band.
 // Sounds play only when the screen comes up while this page is open (the admin's 途中経過を表示).
-function GapBoard({ view }: { view: View }) {
+export function GapBoard({ view }: { view: View }) {
   const sp = view.spread!;
   const top = sp.bands[0];
   return (
@@ -857,7 +863,7 @@ function GapBoard({ view }: { view: View }) {
 
 // gap_show, made on GapChart's timeline (axis, dots, roll into the band), starts with the chart: when the
 // projector turns to 途中経過 while this page is open (the admin's 途中経過を表示), not when it opens on it.
-function useGapSounds(view: View | null) {
+export function useGapSounds(view: View | null) {
   const was = useRef<string | null>(null);
   const on = !!view && view.phase === "scores" && view.secret && !!view.spread;
   const now = view ? (on ? "gap" : view.phase) : null;
@@ -871,7 +877,7 @@ function useGapSounds(view: View | null) {
 
 // The ranking as a table of numbers: each question's miss (the latest in pink),
 // the total, and how far each table moved since the last question.
-function ScoreChart({ view, board }: { view: View; board: Board }) {
+export function ScoreChart({ view, board }: { view: View; board: Board }) {
   const rows = new Map(board.rows.map((r) => [r.n, r]));
   const tables = [...view.tables].sort((a, b) => a.rank - b.rank || a.n - b.n);
   const columns = tables.length > 12 ? 2 : 1;
@@ -953,7 +959,7 @@ function ScoreChart({ view, board }: { view: View; board: Board }) {
   );
 }
 
-function FullscreenButton() {
+export function FullscreenButton() {
   const [hidden, setHidden] = useState(false);
   if (hidden || !document.fullscreenEnabled) return null;
   return (

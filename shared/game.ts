@@ -1184,6 +1184,8 @@ export type View = {
   // 途中経過 while the totals are hidden: how far the tables are behind the top, without who is where;
   // left: main questions still to play, per: the most points one of them can make up
   spread?: Spread & { left: number; per: number };
+  // the projector: the closest tables of every question played, in order (they were all announced at the time)
+  wins?: { q: string; ns: number[] }[];
   // the finale: places revealed so far (3位 first); the admin gets every place
   // drumming: a drumroll is going (for the last place out, or for the 特別賞 winner); until it stops, the
   // last place's tables are left out for everyone but the admin
@@ -1305,6 +1307,12 @@ export function buildView(s: GameState, viewer: Viewer, online: Set<number>, now
       ...(a.at !== undefined ? { at: a.at } : {}),
     }));
     view.average = q && isFree(q) ? null : average(view.answers.map((a) => a.v));
+  }
+  if (viewer.role === "screen") {
+    view.wins = played.map((id) => {
+      const r = s.results[id], best = extremes(r)?.best;
+      return { q: id, ns: !best || (r.texts && best.miss >= 0) ? [] : best.ns }; // a free question nobody got right has no winner
+    });
   }
   if (s.phase === "reveal" && q) {
     const r = s.results[q.id];

@@ -7,6 +7,7 @@ import { Rig } from "./Spotlight";
 import { type Sfx, play, startLoop, stopLoop } from "./sound";
 import { Mascot } from "./Mascot";
 import { Shima } from "./Shima";
+import { CASTLE_LEAD, TAKEOFF } from "./three/timing";
 import { isNight } from "./ui";
 
 // The projector's final results, as a stage show. The admin's first press for a place dims the room and
@@ -434,15 +435,18 @@ const sceneOf = (step: number): Scene => (step <= 1 ? "title" : step === 2 ? "qu
 const ALL = new Set(Object.values(CUES).flatMap((c) => c.flatMap(([, keys]) => keys)));
 
 // from: the step on show when the finale page opened; steps after it play their show
-function Special({ sp, from }: { sp: SpecialView; from: number }) {
+// over: only the words and the sounds, over /screen3d's castle, which keeps the same cues; there the title comes later,
+// after a flight without words (three/timing.ts)
+export function Special({ sp, from, over }: { sp: SpecialView; from: number; over?: boolean }) {
   const cv = useRef<HTMLCanvasElement>(null);
   const magic = useRef<Magic | null>(null);
   const timers = useRef<number[]>([]);
   const seen = useRef(from);
   const [scene, setScene] = useState<Scene>(sceneOf(sp.step));
-  const [shown, setShown] = useState<Set<string>>(ALL);
+  const [shown, setShown] = useState<Set<string>>(sp.step > from ? new Set() : ALL); // empty at once, or its last words show for a frame
 
   useEffect(() => {
+    if (over) return () => { timers.current.forEach(clearTimeout); stopLoop(); };
     const m = new Magic(cv.current!);
     magic.current = m;
     addEventListener("resize", m.fit);
@@ -464,12 +468,13 @@ function Special({ sp, from }: { sp: SpecialView; from: number }) {
       setScene(s);
       setShown(new Set());
       // the title starts with the lead-in: its cues sit before 0, so everything moves along by SP_LEAD
-      const lead = s === "title" ? SP_LEAD : 0;
+      const lead = s !== "title" ? 0 : over ? CASTLE_LEAD : SP_LEAD;
       if (s === "drum") startLoop(SOUND[s]);
       else {
         stopLoop(0.03);
         if (lead) {
           play("sp_lead");
+          if (over) timers.current.push(window.setTimeout(() => play("r3_journey"), TAKEOFF * 1000 - 200));
           timers.current.push(window.setTimeout(() => play(SOUND[s]), lead * 1000));
         } else play(SOUND[s]);
       }
@@ -478,7 +483,7 @@ function Special({ sp, from }: { sp: SpecialView; from: number }) {
           window.setTimeout(() => {
             if (keys.length) setShown((x) => new Set([...x, ...keys]));
             if (fx && magic.current) fx(magic.current);
-          }, (t + lead) * 1000),
+          }, (over && t === -0.35 ? TAKEOFF + 0.9 : t < 0 ? t + SP_LEAD : t + lead) * 1000),
         );
       }
     };
@@ -503,10 +508,10 @@ function Special({ sp, from }: { sp: SpecialView; from: number }) {
   const on = (k: string) => (shown.has(k) ? " on" : "");
   const w = sp.winner;
   return (
-    <div class="mg" aria-live="polite">
-      <canvas class="mg-sky" ref={cv} aria-hidden="true" />
+    <div class={over ? "mg mg3" : "mg"} aria-live="polite">
+      {!over && <canvas class="mg-sky" ref={cv} aria-hidden="true" />}
       {scene === "title" && (
-        <div class="mg-title" key="title">
+        <div class={`mg-title${shown.has("leadOut") && !shown.has("l0") ? " flying" : ""}`} key="title">
           <div class={`mg-lead${shown.has("leadOut") ? " out" : ""}`}>
             <p class={`mg-but mg-fade${on("but")}`}>…ですが、</p>
             <p class={`mg-kick mg-gold${on("kick")}`}>まだ終わりません！</p>
@@ -535,12 +540,12 @@ function Special({ sp, from }: { sp: SpecialView; from: number }) {
       {scene === "drum" && (
         <div key="drum">
           <p class={`mg-drum mg-gold${on("dtext")}`}>特別賞は…</p>
-          <i class={`mg-orb${on("orb")}`} aria-hidden="true" />
+          {!over && <i class={`mg-orb${on("orb")}`} aria-hidden="true" />}
         </div>
       )}
       {scene === "win" && w && (
         <div class="mg-win" key="win">
-          <i class="mg-flash" aria-hidden="true" />
+          {!over && <i class="mg-flash" aria-hidden="true" />}
           <p class={`mg-win-rib mg-fade${on("rib")}`}>特別賞</p>
           <p class={`mg-no mg-fade${on("no")}`}>{w.n}</p>
           <WinnerName name={w.name} cls={`mg-fade${on("name")}`} />

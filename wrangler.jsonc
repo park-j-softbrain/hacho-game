@@ -1,6 +1,7 @@
 {
   "$schema": "node_modules/wrangler/config-schema.json",
-  "name": "hacho-game",
+  // The 3D version is its own Worker with its own game: deploying from this branch never touches the live 2D one.
+  "name": "hacho-game-3d",
   "main": "worker/index.ts",
   "compatibility_date": "2026-10-01",
   "assets": {

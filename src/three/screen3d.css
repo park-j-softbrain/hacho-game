@@ -1,0 +1,64 @@
+/* The words over the 3D projector (/screen3d). Sizes are in the projector's stage units, like /screen's. */
+@import url("https://fonts.googleapis.com/css2?family=Shippori+Mincho+B1:wght@700;800&display=swap");
+
+.world3d { position: fixed; inset: 0; z-index: 0; background: #04102a; }
+.world3d canvas { display: block; width: 100%; height: 100%; }
+html.night body:has(.world3d)::before, html.night body:has(.world3d)::after { display: none; }
+
+html.night .screen.screen3d { --serif: "Shippori Mincho B1", "Hiragino Mincho ProN", serif; --display: var(--serif); z-index: 1; color: #fff; overflow: visible; }
+html.night .screen.screen3d::before { display: none; }
+.screen3d .screen-head { position: relative; z-index: 2; }
+.screen3d .s3-title { font: 700 calc(2.6 * var(--sh)) / 1.2 var(--serif); color: #dbe7ff; text-shadow: 0 0 1em #020a1e; margin: 0; }
+.s3-chip { font: 800 calc(3 * var(--sh)) / 1.2 var(--serif); color: #ffd777; text-shadow: 0 0 0.8em #020a1e; white-space: nowrap; }
+
+.s3-prompt, .s3-lead, .s3-count, .s3-shut, .s3-toast, .s3-results { position: absolute; left: 0; right: 0; margin: 0; text-align: center; }
+.s3-prompt { top: calc(4.5 * var(--sh)); left: 13%; right: 13%; height: calc(12.5 * var(--sh)); display: grid; place-content: center; font: 800 calc(6.2 * var(--sh)) / 1.22 var(--serif); text-wrap: balance; text-shadow: 0 0.04em 0.4em #020a1e, 0 0 1em #020a1e; opacity: 0; transition: opacity 0.6s; }
+.s3-prompt.on { opacity: 1; }
+.s3-lead { top: calc(8.5 * var(--sh)); font: 800 calc(4.8 * var(--sh)) / 1.3 var(--serif); text-shadow: 0 0 0.6em #020a1e, 0 0 1.4em #020a1e; }
+.s3-count { bottom: calc(4 * var(--sh)); font: 900 calc(3.6 * var(--sh)) / 1.2 var(--font); color: #ffe9bd; text-shadow: 0 0 0.6em #020a1e, 0 0 0.6em #020a1e; }
+.s3-count b { font: 800 calc(6.4 * var(--sh)) / 1 var(--serif); color: #ffd777; }
+.s3-after { animation: s3-in 0.6s 1.4s both; }
+.s3-shut { top: calc(36 * var(--sh)); font: 800 calc(17 * var(--sh)) / 1 var(--serif); letter-spacing: 0.08em; text-indent: 0.08em; text-shadow: 0 0 0.3em #03102e; animation: s3-shut 1.2s both; pointer-events: none; }
+.s3-toast { top: calc(24 * var(--sh)); font: 800 calc(7 * var(--sh)) / 1.2 var(--serif); color: #ffd777; text-shadow: 0 0 0.5em #020a1e; animation: s3-in 0.3s both; }
+.s3-flash { position: fixed; inset: 0; background: #fff6dc; opacity: 0; animation: s3-flash 0.6s ease-out; pointer-events: none; }
+
+.s3-results { bottom: 0; padding: calc(7 * var(--sh)) calc(3 * var(--sw)) calc(3 * var(--sh)); animation: s3-in 0.5s 0.3s both; }
+/* the veil under the results runs on past the 16:9 stage to the window's edges */
+.s3-results::before { content: ""; position: absolute; z-index: -1; inset: 0 -50vw -50vh; background: linear-gradient(#020a1e00, #020a1ed0 calc(10 * var(--sh))); }
+.s3-row { display: flex; justify-content: center; align-items: flex-end; gap: calc(4 * var(--sw)); }
+.s3-one { margin: 0; display: flex; flex-direction: column; align-items: center; min-width: 0; max-width: calc(36 * var(--sw)); font: 700 calc(3 * var(--sh)) / 1.25 var(--serif); }
+.s3-one small { font: 900 calc(2.5 * var(--sh)) / 1.4 var(--font); color: #cfdcf8; }
+.s3-one b { max-width: 100%; white-space: nowrap; font: 800 calc(5 * var(--sh)) / 1.25 var(--serif); }
+.s3-one.best small { color: #ffe9bd; }
+.s3-one.best b { font-size: calc(8 * var(--sh)); line-height: 1.15; color: #ffd777; }
+.s3-comment { margin: calc(1 * var(--sh)) auto 0; max-width: calc(80 * var(--sw)); max-height: calc(8 * var(--sh)); font: 700 calc(2.7 * var(--sh)) / 1.4 var(--font); color: #e3ebff; }
+.s3-exact { margin: 0; font: 800 calc(9 * var(--sh)) / 1.1 var(--serif); color: #ffe9a8; text-shadow: 0 0 0.4em #ffae2b; animation: s3-shutin 0.5s 0.2s both; }
+.s3-results.all .s3-exact { display: none; }
+
+/* あそびかた: the 3D dial acts it out on the left, the card explains on the right */
+.screen3d .howto .ends { display: none; }
+.screen3d .howto .howto-phone { right: auto; left: 0; bottom: calc(2 * var(--sh)); width: calc(22 * var(--sw)); background: #0a1c44e6; border: 2px solid #ffd777; box-shadow: 0 1vh 4vh #020a1e; }
+.screen3d .howto .howto-phone span { color: #fff; font-size: calc(2.8 * var(--sh)); }
+.screen3d .howto .howto-phone b { background: #ffd777; color: #10214a; font-size: calc(2.5 * var(--sh)); box-shadow: 0 calc(0.5 * var(--sh)) 0 #a8741c; }
+.screen3d .howto .howto-card { background: #0a1c44e6; border-width: 2px; }
+.screen3d .howto .howto-card::before, .screen3d .howto .howto-card::after { display: none; }
+.screen3d .finale-big, .screen3d .finale-sub { text-shadow: 0 0 0.3em #020a1e, 0 0 0.8em #020a1e; }
+.screen3d .howto .practice-banner { background: #0a1c44e6; color: #fff; }
+.screen3d .howto .practice-banner b { color: #ffd777; }
+.screen3d .howto .screen-prompt { font-size: calc(7.5 * var(--sh)); text-shadow: 0 0 0.6em #020a1e; }
+
+/* /screen's panels over the world: a veil so the words keep their contrast */
+.screen3d:not(.in-round):has(.gapboard, .scoreboard, .screen-round:not(.howto))::after { content: ""; position: absolute; inset: 0; z-index: -1; background: #071634b0; }
+.screen3d:has(.gapboard, .scoreboard, .screen-round:not(.howto))::after { inset: -50vh -50vw; }
+
+.screen3d .display { font-weight: 800; }
+.screen3d .kickoff-rays { display: none; }
+
+.s3-bright { position: absolute; left: 50%; top: calc(46 * var(--sh)); translate: -50% 0; margin: 0; padding: 0.3em 1em; border-radius: 9em; background: #0a1c44e6; font: 900 calc(4 * var(--sh)) / 1.3 var(--font); animation: s3-bright 2s both; pointer-events: none; }
+@keyframes s3-bright { 0%, 70% { opacity: 1; } 100% { opacity: 0; } }
+
+@keyframes s3-in { from { opacity: 0; transform: translateY(1.5vh); } }
+@keyframes s3-shutin { from { opacity: 0; transform: scale(1.7); } }
+@keyframes s3-shut { 0% { opacity: 0; transform: scale(1.6); } 15% { opacity: 1; transform: none; } 70% { opacity: 1; } 100% { opacity: 0; } }
+@keyframes s3-flash { from { opacity: 0.6; } to { opacity: 0; } }
+@media (prefers-reduced-motion: reduce) { .s3-flash { display: none; } }

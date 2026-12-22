@@ -1318,3 +1318,21 @@ describe("まとめて変更", () => {
     expect(s.questions.every((q) => q.seconds === 60 && q.worth === 100)).toBe(true);
   });
 });
+
+describe("wins (the 3D tree's ornaments)", () => {
+  it("tells the projector each played question's closest tables, and nobody for a free question all got wrong", () => {
+    const s = initialState([Q[0], { prompt: "ケーキは？", left: "", right: "", target: 0, answer: "ホットケーキ", worth: 100 }]);
+    s.tableCount = 3;
+    const play = (i: number, answer: (n: number) => void) => {
+      applyAdmin(s, { t: "start", qid: s.questions[i].id }, 0);
+      for (const n of [1, 2, 3]) answer(n);
+      applyAdmin(s, { t: "close" }, 1000);
+      expect(applyAdmin(s, { t: "reveal" }, 1000)).toBeUndefined();
+    };
+    play(0, (n) => applyTable(s, n, { t: "submit", v: n === 3 ? 10 : 70 }, 500));
+    play(1, (n) => applyTable(s, n, { t: "submitText", text: "チーズケーキ" }, 500));
+    const view = (role: "screen" | "table") => buildView(s, role === "screen" ? { role } : { role, n: 1 }, new Set(), 1000);
+    expect(view("screen").wins).toEqual([{ q: s.questions[0].id, ns: [1, 2] }, { q: s.questions[1].id, ns: [] }]);
+    expect(view("table").wins).toBeUndefined();
+  });
+});
