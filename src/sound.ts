@@ -121,10 +121,12 @@ export function unlockSound(preload: readonly Sfx[]) {
     if (!AC) return;
     ctx = new AC();
     ctx.onstatechange = notify;
+    // Not on every click, and never during one: a redraw between a click and its change event puts a radio button
+    // or checkbox back to what it was, and the change is lost.
+    setTimeout(notify);
   }
   if (ctx.state === "suspended") ctx.resume().catch(() => {});
   preload.forEach(load);
-  notify();
 }
 
 const running = () => !!ctx && ctx.state === "running";
