@@ -6,8 +6,11 @@ import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
-const out = join(import.meta.dirname, "../../public/sfx");
-const LUFS = { r3_fly: -21, r3_skim: -24, r3_search_full: -20, r3_search_short: -20, r3_boom: -14, r3_win: -17, r3_journey: -17 };
+const out = process.env.OUT ?? join(import.meta.dirname, "../../public/sfx");
+const LUFS = { r3_fly: -21, r3_skim: -24, r3_search_full: -20, r3_search_short: -20, r3_boom: -14, r3_win: -17, r3_journey: -17, r3_answer: -24, r3_tree: -18, r3_home: -24, r3_opening: -18, r3_opening_a: -17, r3_opening_c: -18 };
+const STEREO = /^r3_opening/; // the rest are mono
+// the openings that were not picked are only rendered when named, into OUT=<folder>
+const MOCKS = ["r3_opening_a", "r3_opening_c"];
 
 function synth() {
   const RATE = 44100;
@@ -31,7 +34,99 @@ function synth() {
     for (let t = 0.01, last = f(0); t < d; t += 0.005) if (f(t) !== last) { last = f(t); tone(1900, 0.035, 0.07, { type: "triangle", at: t }); }
     for (let t = d + 0.25; t < d + dark - 0.3; t += 0.62) { tone(58, 0.2, 0.6, { to: 40, at: t }); tone(52, 0.22, 0.4, { to: 36, at: t + 0.17 }); }
   };
+
+  // --- the opening flight, on the times of three/room.ts and world.ts stand(): the door rattles 0–0.5 and swings open 0.42–1.5, the
+  // friends take off 0.9–1.7 and burst out of the doorway at 2.05, over the lake to 4.4, between the trees 4.6–7.8, up over them at 8.05,
+  // the dial comes in sight at 9.3, they touch down 11–11.45, and all is still at 11.55.
+  const pan = (p, f) => { const keep = bus, n = ac.createStereoPanner(); n.pan.value = p; n.connect(keep); bus = n; f(); bus = keep; };
+  const N = (m) => 440 * 2 ** ((m - 69) / 12);
+  // a held voice through a lowpass: horn (few saws, brighter as it speaks), strings and choir (many, slow)
+  const voice = (f, d, v, { at = 0, a = 0.03, rel = 0.12, cut = 1800, from = 500, n = 3, spread = 5, type = "sawtooth", vib = 0 } = {}) => {
+    const g = ac.createGain(), lp = ac.createBiquadFilter(); lp.type = "lowpass"; lp.Q.value = 0.6; lp.frequency.setValueAtTime(from, at); lp.frequency.linearRampToValueAtTime(cut, at + a * 1.6); lp.frequency.linearRampToValueAtTime(cut * 0.6, at + d + rel);
+    g.gain.setValueAtTime(0, at); g.gain.linearRampToValueAtTime(v, at + a); g.gain.setValueAtTime(v, Math.max(at + a, at + d - 0.02)); g.gain.linearRampToValueAtTime(0, at + d + rel); lp.connect(g).connect(bus);
+    for (let i = 0; i < n; i++) { const o = ac.createOscillator(); o.type = type; o.frequency.value = f; o.detune.value = (i - (n - 1) / 2) * spread;
+      if (vib) { const l = ac.createOscillator(), lg = ac.createGain(); l.frequency.value = 5 + i * 0.3; lg.gain.value = vib; l.connect(lg).connect(o.detune); l.start(at); l.stop(at + d + rel); }
+      o.connect(lp); o.start(at); o.stop(at + d + rel + 0.02); }
+  };
+  const box = (m, v, at, d = 1.4) => { const f = N(m); tone(f, d, v, { at, a: 0.002 }); tone(f * 3.01, d * 0.35, v * 0.28, { at, a: 0.002 }); tone(f * 6.2, 0.09, v * 0.2, { at, a: 0.001 }); };
+  const harp = (m, v, at, d = 1.6) => { tone(N(m), d, v, { type: "triangle", at, a: 0.003 }); tone(N(m) * 2, d * 0.4, v * 0.25, { at, a: 0.002 }); };
+  const timp = (m, v, at, d = 0.9) => { tone(N(m) * 1.06, d, v, { to: N(m), at, a: 0.003 }); tone(N(m) * 1.5, d * 0.4, v * 0.3, { at }); noise(0.05, v * 0.35, 900, 300, { at, a: 0.002 }); };
+  const jingle = (v, at) => { noise(0.13, v, 9000, 8200, { at, a: 0.003, q: 2.5 }); for (const f of [5210, 6480, 7930]) tone(f * (1 + rnd() * 0.02), 0.11, v * 0.16, { at, a: 0.001 }); };
+  const cymbal = (v, at, d = 2.2) => { noise(d, v, 6500, 9500, { at, a: 0.004, q: 0.4 }); noise(d * 0.5, v * 0.6, 3200, 5200, { at, a: 0.004, q: 0.5 }); };
+  // what can be seen happening; `wood` for the door, `pops` for the little ones, `wind` for the ride, `ice` for the landing
+  const TREES = [4.62, 4.98, 5.3, 5.66, 5.98, 6.3, 6.66, 7.02, 7.36, 7.7];
+  const foley = ({ wood = 1, pops = 1, wind = 1, ice = 1 }) => {
+    for (let i = 0; i < 6; i++) { const at = 0.02 + i * 0.082, v = wood * (0.2 + 0.05 * (i % 2)); tone(170 + 40 * (i % 2), 0.07, v, { to: 95, at, a: 0.002 }); noise(0.05, v * 0.9, 1500, 600, { at, a: 0.001, q: 1.4 }); tone(2700, 0.03, v * 0.12, { type: "square", at, a: 0.001 }); } // the latch rattling
+    tone(120, 0.32, 0.55 * wood, { to: 55, at: 0.46, a: 0.003 }); noise(0.18, 0.4 * wood, 900, 250, { at: 0.46, a: 0.002 }); // it gives
+    voice(92, 0.75, 0.05 * wood, { at: 0.5, a: 0.15, cut: 900, from: 300, n: 2, spread: 40, vib: 45 }); // hinges
+    noise(1.7, 0.26 * wind, 500, 2600, { at: 0.55, a: 1.2, q: 0.5 }); // the cold comes in
+    for (let i = 0; i < 23; i++) pan(-0.8 + 1.6 * ((i % 12) / 11), () => { const at = 0.9 + ((i * 0.618034) % 1) * 0.75, f = 420 * 2 ** ((i % 7) / 7); tone(f, 0.13, 0.085 * pops, { to: f * 1.9, at, a: 0.006 }); });
+    noise(1.5, 0.42 * wind, 700, 3600, { at: 1.55, a: 0.5, q: 0.6 }); tone(66, 1, 0.5 * wind, { to: 38, at: 2.02, a: 0.02 }); // out of the doorway
+    noise(3, 0.12 * wind, 500, 1500, { at: 2.6, a: 1, q: 0.5 });
+    TREES.forEach((at, i) => pan(i % 2 ? 0.85 : -0.85, () => noise(0.46, 0.2 * wind, 2400, 480, { at: at - 0.16, a: 0.17, q: 0.9 })));
+    noise(1.9, 0.26 * wind, 500, 4200, { at: 7.3, a: 0.85, q: 0.6 }); noise(2.2, 0.13 * wind, 2600, 600, { at: 9.1, a: 0.5, q: 0.5 }); // up over the trees, and down
+    for (let k = 0; k < 9; k++) pan(-0.7 + 1.4 * (k / 8), () => { const at = 11 + k * 0.05; tone(1500 + 210 * k, 0.09, 0.1 * ice, { to: 900 + 120 * k, at, a: 0.001 }); noise(0.05, 0.12 * ice, 5200, 3000, { at, a: 0.001, q: 1.2 }); tone(150, 0.1, 0.12 * ice, { to: 80, at, a: 0.002 }); });
+  };
+  const LAND = [74, 76, 78, 81, 83, 86, 88, 90, 93]; // a note for each that touches down
+
   const SOUNDS = {
+    // a table's answer is in: its friend hops, and a bell. Played higher the more tables have answered (Screen3D.tsx)
+    r3_answer: [1.3, () => { tone(392, 0.12, 0.3, { to: 784, a: 0.006 }); bell(784, 0.3, 0.9, 0.09); bell(1174.7, 0.18, 0.8, 0.16); noise(0.25, 0.05, 6000, 9500, { at: 0.1, a: 0.02 }); }],
+    // 全問終了: from the ice to the tree. They leave at 0–0.4, fly highest at 1.5 and hang by 2.4–3
+    r3_tree: [6, () => {
+      for (let k = 0; k < 9; k++) { const at = 0.05 + k * 0.05; tone(330 * 2 ** (k / 9), 0.14, 0.12, { to: 660 * 2 ** (k / 9), at, a: 0.006 }); }
+      noise(2.6, 0.3, 380, 3800, { at: 0.15, a: 1.3, q: 0.7 }); noise(1.6, 0.12, 3800, 900, { at: 1.4, a: 0.3, q: 0.6 });
+      for (const [i, m] of [50, 57, 62, 66].entries()) voice(N(m), 2.2, 0.03, { at: 0.2, a: 1.4, cut: 1500, spread: 8, rel: 0.5 + i * 0.05 });
+      for (let i = 0; i < 16; i++) harp([62, 64, 66, 69, 71][i % 5] + 12 * Math.floor(i / 5), 0.05 + 0.004 * i, 0.55 + i * 0.105, 1.2);
+      LAND.forEach((m, k) => box(m, 0.13, 2.35 + k * 0.075, 1.6)); for (let k = 0; k < 9; k++) jingle(0.05, 2.35 + k * 0.075);
+      timp(38, 0.4, 3.1, 1.4); for (const m of [50, 57, 62, 66, 69, 74]) voice(N(m), 1.2, 0.035, { at: 3.08, a: 0.06, cut: 2300, rel: 1.3 }); for (const [i, m] of [86, 90, 93, 98].entries()) box(m, 0.12, 3.1 + i * 0.09, 2.2); cymbal(0.05, 3.1);
+    }],
+    // the way back from the tree to the ice
+    r3_home: [4, () => { noise(2.7, 0.3, 3000, 420, { at: 0.1, a: 0.9, q: 0.7 }); for (let i = 0; i < 12; i++) harp([62, 64, 66, 69, 71][(11 - i) % 5] + 12 * Math.floor((11 - i) / 5), 0.07, 0.35 + i * 0.12, 1); for (let k = 0; k < 9; k++) tone(700 + 70 * k, 0.1, 0.09, { to: 480 + 50 * k, at: 2.3 + k * 0.06, a: 0.002 }); }],
+    // A: a sleigh ride. 6/8 with a beat every 0.5 s, so that 2.05, 8.05 and 11.55 are all beats
+    r3_opening_a: [15, () => {
+      foley({ wind: 0.8, ice: 0.8 });
+      for (let i = 0; i < 9; i++) timp(45, 0.1 + 0.035 * i, 1.05 + i * 0.111, 0.3);
+      for (let i = 0; i < 6; i++) voice(N([57, 61, 64, 69, 73, 76][i]), 0.98 - i * 0.14, 0.022 + 0.004 * i, { at: 1.05 + i * 0.14, a: 0.1, cut: 2200, rel: 0.05 });
+      const CH = [[38, 62, 66, 69], [43, 62, 67, 71], [47, 62, 66, 71], [43, 62, 67, 71], [40, 64, 67, 71], [45, 61, 64, 69], [46, 62, 65, 70], [48, 64, 67, 72], [50, 66, 69, 74]];
+      CH.forEach(([b, ...c], s) => { const t = 2.05 + s, up = s > 5 ? 1.25 : s > 2 ? 0.8 : 1;
+        for (let u = 0; u < 6; u++) { const at = t + u / 6, on = u % 3 === 0; if (u % 3 !== 1) for (const m of c) voice(N(m), 0.09, (on ? 0.04 : 0.026) * up, { at, a: 0.008, cut: 2600, from: 1400, n: 2, rel: 0.05 }); pan(0.35, () => jingle((on ? 0.12 : u % 3 === 2 ? 0.08 : 0.045) * up, at)); }
+        for (const h of [0, 0.5]) { timp(h ? b + (b < 43 ? 7 : -5) : b, (h ? 0.22 : 0.36) * up, t + h, 0.5); tone(N(b), 0.4, 0.2 * up, { type: "triangle", at: t + h, a: 0.01 }); }
+        for (const m of c) voice(N(m), 0.94, 0.013 * up, { at: t, a: 0.12, cut: 1700, n: 4, spread: 9, rel: 0.12 }); });
+      const TUNE = [[74, 2], [78, 1], [81, 3], [83, 2], [81, 1], [79, 3], [78, 2], [79, 1], [81, 2], [78, 1], [74, 2], [76, 1], [74, 3], [76, 2], [78, 1], [79, 2], [76, 1], [81, 2], [83, 1], [85, 2], [81, 1], [86, 4], [82, 2], [84, 2], [86, 1], [88, 3], [90, 4], [86, 2]];
+      let u = 0; for (const [m, d] of TUNE) { const at = 2.05 + u / 6, lift = u >= 36 ? 1.25 : 1; voice(N(m - 12), d / 6 - 0.03, 0.075 * lift, { at, a: 0.025, cut: 2300 * lift, from: 700, n: 3, spread: 6, vib: d > 2 ? 9 : 0, rel: 0.07 }); if (u >= 36) voice(N(m), d / 6 - 0.03, 0.03, { at, a: 0.03, cut: 3200, n: 3, vib: 8 }); pan(-0.3, () => box(m + 12, 0.05 * lift, at, 0.9)); u += d; }
+      for (const t of [2.05, 8.05]) { cymbal(0.16, t); timp(38, 0.6, t, 1.4); }
+      LAND.forEach((m, k) => pan(-0.6 + 1.2 * (k / 8), () => box(m, 0.12, 11 + k * 0.05, 1.2)));
+      timp(38, 0.75, 11.55, 1.6); cymbal(0.16, 11.55, 2.6); for (const m of [38, 50, 57, 62, 66, 69, 74]) voice(N(m), 0.9, 0.045, { at: 11.55, a: 0.03, cut: 2600, rel: 1.3 }); for (const [i, m] of [86, 90, 93, 98].entries()) box(m, 0.13, 11.6 + i * 0.07, 2.4); jingle(0.16, 11.55); jingle(0.1, 11.72); jingle(0.12, 11.88);
+    }],
+    // B, the one picked: a music box and a choir, in three. The box is wound up as the door rattles
+    r3_opening: [15.5, () => {
+      foley({ wood: 0.7, wind: 0.55, pops: 0.8, ice: 0.6 });
+      for (let i = 0; i < 10; i++) { tone(2300 + 60 * i, 0.025, 0.12, { type: "square", at: 0.06 + i * 0.075, a: 0.001 }); }
+      for (let i = 0; i < 20; i++) pan(-0.7 + 1.4 * (i / 19), () => harp([57, 59, 61, 64, 66][i % 5] + 12 * Math.floor(i / 5), 0.05 + 0.005 * i, 1.0 + i * 0.052, 1.5));
+      const CH = [[38, 57, 62, 66, 69], [47, 57, 62, 66, 71], [43, 59, 62, 66, 71], [45, 57, 61, 64, 69], [46, 58, 62, 65, 69], [45, 57, 62, 64, 69]];
+      CH.forEach(([b, ...c], s) => { const t = 2.05 + s * 1.5, up = s > 3 ? 1.3 : 0.85 + s * 0.05; tone(N(b), 1.5, 0.2 * up, { type: "triangle", at: t, a: 0.02 }); tone(N(b + 12), 1.2, 0.09, { at: t, a: 0.02 });
+        for (const m of c) { voice(N(m), 1.42, 0.02 * up, { at: t, a: 0.32, cut: 1050, from: 600, n: 4, spread: 12, vib: 10, rel: 0.35 }); if (s > 3) voice(N(m + 12), 1.42, 0.011, { at: t, a: 0.3, cut: 2000, n: 3, spread: 12, vib: 12, rel: 0.35 }); }
+        for (const h of [0.5, 1]) for (const m of c.slice(1)) harp(m, 0.05 * up, t + h, 0.8); });
+      const TUNE = [[90, 2], [93, 1], [90, 1], [88, 1], [86, 1], [88, 3], [83, 3], [86, 2], [88, 1], [90, 1], [91, 1], [90, 1], [88, 4], [85, 2], [89, 2], [93, 1], [94, 1], [93, 1], [89, 1], [88, 3], [93, 3]];
+      let u = 0; for (const [m, d] of TUNE) { const at = 2.05 + u / 4; pan(-0.2, () => box(m, 0.17, at, 1.7)); pan(0.3, () => box(m - 12, 0.07, at, 1.4)); u += d; }
+      for (let i = 0; i < 34; i++) pan(rnd() * 1.6 - 0.8, () => tone(N(98 + [0, 2, 4, 7, 9][i % 5]), 0.5, 0.012, { at: 2.4 + i * 0.25 + rnd() * 0.1, a: 0.003 }));
+      for (let i = 0; i < 12; i++) harp([58, 62, 65, 69][i % 4] + 12 * Math.floor(i / 4), 0.06, 7.5 + i * 0.046, 1.4); cymbal(0.05, 8.05, 3);
+      LAND.forEach((m, k) => pan(-0.6 + 1.2 * (k / 8), () => box(m, 0.15, 11 + k * 0.05, 1.6)));
+      tone(N(38), 2.6, 0.3, { type: "triangle", at: 11.55, a: 0.01 }); for (const m of [50, 57, 62, 66, 69, 74]) voice(N(m), 1.2, 0.028, { at: 11.55, a: 0.12, cut: 1500, n: 4, spread: 12, vib: 10, rel: 1.6 }); for (const [i, m] of [74, 81, 86, 90, 98].entries()) box(m, 0.15, 11.55 + i * 0.1, 2.8); bell(N(74), 0.12, 2.6, 11.55);
+    }],
+    // C: mostly what is on the screen: the door, the wind, the trees going by, the little ones' voices
+    r3_opening_c: [15, () => {
+      foley({ wood: 1.7, wind: 1.7, pops: 0.9, ice: 2 });
+      const chirp = (i, at, v = 0.12) => pan(((i * 7) % 11) / 5.5 - 1, () => { const f = 520 * 2 ** ((i % 6) / 6); voice(f, 0.07, v, { at, a: 0.02, cut: 2600, from: 900, n: 2, type: "triangle", rel: 0.05 }); tone(f, 0.17, v, { to: f * (i % 3 ? 1.6 : 0.75), at: at + 0.02, a: 0.02, type: "triangle" }); });
+      for (let i = 0; i < 5; i++) chirp(i, 0.12 + i * 0.13, 0.09); for (let i = 0; i < 14; i++) chirp(i + 2, 1.15 + i * 0.07); // 「わーっ」 out of the door
+      [3.1, 3.32, 4.2, 5.12, 5.3, 6.15, 6.9, 7.05].forEach((t, i) => chirp(i * 3 + 1, t, 0.08)); for (let i = 0; i < 9; i++) chirp(i + 4, 7.85 + i * 0.075, 0.1);
+      voice(N(38), 5.6, 0.05, { at: 2.05, a: 0.8, cut: 420, from: 200, n: 4, spread: 10, rel: 0.4 }); for (const m of [57, 62, 64]) voice(N(m), 5.4, 0.016, { at: 2.4, a: 1.4, cut: 900, n: 3, spread: 10, rel: 0.5 });
+      for (let i = 0; i < 40; i++) pan(0.3, () => jingle(i % 4 === 0 ? 0.075 : 0.035, 2.05 + i * 0.2235));
+      tone(55, 1.6, 0.5, { to: 32, at: 8.05, a: 0.01 }); for (const m of [46, 58, 62, 65, 69, 74]) voice(N(m), 2.6, 0.028, { at: 8.0, a: 0.5, cut: 1900, n: 4, spread: 10, rel: 0.6 }); // the sky opens
+      LAND.forEach((m, k) => box(m + 12, 0.06, 11 + k * 0.05, 1)); chirp(3, 11.62, 0.1); chirp(8, 11.74, 0.1);
+      for (const m of [50, 57, 62, 66, 69]) voice(N(m), 0.8, 0.03, { at: 11.55, a: 0.05, cut: 1900, rel: 1.4 }); timp(38, 0.5, 11.55, 1.4); for (const [i, m] of [86, 93, 98].entries()) box(m, 0.11, 11.6 + i * 0.09, 2.2);
+    }],
     r3_fly: [7, () => { for (let i = 0; i < 23; i++) { const t = (i * 3) / 23; noise(1.5, 0.05, 500, 3200, { a: 0.9, q: 1.5, at: t }); bell(note(Math.floor(i / 2)), 0.1, 1.1, t + 1.5); } }],
     r3_skim: [6.5, () => { noise(4, 0.16, 180, 900, { a: 1.6, q: 0.6 }); for (const f of [110, 164.8, 220, 277.2]) tone(f, 4.2, 0.05, { type: "triangle", a: 1.5 }); }],
     r3_search_full: [4.5, () => search(3.1, 1.4, 3.2)],
@@ -53,13 +148,14 @@ function synth() {
     r3_boom: [6, () => { tone(120, 2.6, 0.9, { to: 27 }); noise(2.2, 0.7, 5000, 90, { type: "lowpass", a: 0.004 }); [220, 277.2, 329.6, 440, 554.4, 659.3].forEach((f, i) => { tone(f, 3.6, 0.07, { type: "sawtooth", a: 0.03 }); bell(f * 2, 0.08, 3, 0.1 + i * 0.05); }); }],
     r3_win: [5, () => { [0, 2, 4, 5, 7, 9, 10, 12].forEach((n, i) => bell(note(n + 3), 0.13, 1.8, i * 0.06)); [293.7, 370, 440, 587.3].forEach((f) => tone(f, 2.8, 0.07, { type: "triangle", a: 0.05, at: 0.5 })); noise(1.6, 0.08, 6000, 11000, { a: 0.3, at: 0.4 }); }],
   };
-  return async (name) => {
+  return async (name, ch) => {
     const [secs, play] = SOUNDS[name];
-    ac = new OfflineAudioContext(1, RATE * secs, RATE); bus = ac.createGain(); bus.gain.value = 0.5; bus.connect(ac.destination);
-    const len = RATE * 2.8, ir = ac.createBuffer(1, len, RATE), d = ir.getChannelData(0); for (let i = 0; i < len; i++) d[i] = (rnd() * 2 - 1) * (1 - i / len) ** 3;
+    ac = new OfflineAudioContext(ch, RATE * secs, RATE); bus = ac.createGain(); bus.gain.value = 0.5; bus.connect(ac.destination);
+    const len = RATE * 2.8, ir = ac.createBuffer(ch, len, RATE); for (let c = 0; c < ch; c++) { const d = ir.getChannelData(c); for (let i = 0; i < len; i++) d[i] = (rnd() * 2 - 1) * (1 - i / len) ** 3; }
     const verb = ac.createConvolver(), wet = ac.createGain(); verb.buffer = ir; wet.gain.value = 0.3; bus.connect(verb).connect(wet).connect(ac.destination);
     play();
-    const x = (await ac.startRendering()).getChannelData(0), b = new Uint8Array(x.buffer, x.byteOffset, x.byteLength);
+    const done = await ac.startRendering(), x = new Float32Array(done.length * ch); for (let c = 0; c < ch; c++) { const d = done.getChannelData(c); for (let i = 0; i < d.length; i++) x[i * ch + c] = d[i]; }
+    const b = new Uint8Array(x.buffer, x.byteOffset, x.byteLength);
     let s = ""; for (let i = 0; i < b.length; i += 32768) s += String.fromCharCode(...b.subarray(i, i + 32768));
     return btoa(s);
   };
@@ -73,12 +169,12 @@ try {
   let id = 0; const pending = new Map(); ws.onmessage = (e) => { const m = JSON.parse(e.data); pending.get(m.id)?.(m); };
   const evaluate = (expression) => new Promise((ok, no) => { pending.set(++id, (m) => (m.result?.exceptionDetails ? no(new Error(JSON.stringify(m.result.exceptionDetails))) : ok(m.result.result.value))); ws.send(JSON.stringify({ id, method: "Runtime.evaluate", params: { expression, awaitPromise: true, returnByValue: true } })); });
   await evaluate(`window.renderSound=(${synth})();0`);
-  for (const [name, target] of Object.entries(LUFS).filter(([n]) => !process.argv[2] || process.argv.includes(n))) {
-    const raw = join(tmp, name), input = ["-f", "f32le", "-ar", "44100", "-ac", "1", "-i", raw];
-    writeFileSync(raw, Buffer.from(await evaluate(`renderSound("${name}")`), "base64"));
+  for (const [name, target] of Object.entries(LUFS).filter(([n]) => process.argv[2] ? process.argv.includes(n) : !MOCKS.includes(n))) {
+    const ch = STEREO.test(name) ? 2 : 1, raw = join(tmp, name), input = ["-f", "f32le", "-ar", "44100", "-ac", `${ch}`, "-i", raw];
+    writeFileSync(raw, Buffer.from(await evaluate(`renderSound("${name}",${ch})`), "base64"));
     const said = spawnSync("ffmpeg", ["-hide_banner", "-nostats", ...input, "-af", "ebur128", "-f", "null", "-"], { encoding: "utf8" }).stderr;
     const gain = target - Number([...said.matchAll(/I:\s+(-?[\d.]+) LUFS/g)].at(-1)[1]);
-    execFileSync("ffmpeg", ["-loglevel", "error", "-y", ...input, "-af", `volume=${gain.toFixed(1)}dB,alimiter=limit=0.8:level=false,areverse,afade=t=in:d=0.3,areverse`, "-ac", "1", "-ar", "44100", "-b:a", "112k", join(out, `${name}.mp3`)]);
+    execFileSync("ffmpeg", ["-loglevel", "error", "-y", ...input, "-af", `volume=${gain.toFixed(1)}dB,alimiter=limit=0.8:level=false,areverse,afade=t=in:d=0.3,areverse`, "-ac", `${ch}`, "-ar", "44100", "-b:a", ch > 1 ? "160k" : "112k", join(out, `${name}.mp3`)]);
     console.log(name, `${gain.toFixed(1)} dB`);
   }
 } finally {

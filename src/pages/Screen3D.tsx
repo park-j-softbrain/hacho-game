@@ -41,12 +41,13 @@ function Screen3D({ onLost }: { onLost: () => void }) {
   // a dial round's results have their own sounds (useShow), so correct / miss / ぴったり aren't played from here
   useScreenSounds(view, view && isDialRound(view) ? "pause" : show.stage, show.live, false);
   useGapSounds(view);
+  useMoveSounds(view);
   const opening = useOpening();
   // lobby → あそびかた: the flight from the cabin through the forest to the lake
   const flying = !!view && opening.stage(view) === "film";
   useEffect(() => {
     if (!flying) return;
-    play("opening");
+    play("r3_opening");
     const t = setTimeout(opening.end, FLIGHT * 1000);
     return () => clearTimeout(t);
   }, [flying]);
@@ -96,6 +97,31 @@ function Chip({ view }: { view: View }) {
     : inRound(view) ? (q!.practice ? "練習問題　点数には入りません" : `Q${view.qNo} / ${view.qCount}`)
     : "";
   return text ? <span class="s3-chip">{text}</span> : null;
+}
+
+// A bell for each table whose answer comes in, higher the more have answered, and the friends' flight to the tree and back.
+const STEPS = [0, 2, 4, 7, 9, 12]; // half tones above the first
+function useMoveSounds(view: View | null) {
+  const was = useRef<{ phase: string; qid: string | null; answered: Set<number> } | null>(null);
+  const free = useRef(0); // when the next bell may ring
+  useEffect(() => {
+    if (!view) return;
+    const p = was.current, answered = new Set(view.tables.filter((t) => t.answered).map((t) => t.n));
+    was.current = { phase: view.phase, qid: view.qid, answered };
+    if (!p) return; // the page has just opened
+    if (view.phase === "open" && p.phase === "open" && p.qid === view.qid) {
+      const fresh = [...answered].filter((n) => !p.answered.has(n)).length;
+      const rate = 2 ** (STEPS[Math.min(STEPS.length - 1, Math.floor((answered.size / view.tables.length) * STEPS.length))] / 12);
+      // many at once ring one after another, and past three waiting the rest go without
+      for (let i = 0, now = performance.now(); i < fresh && free.current < now + 330; i++) {
+        const at = Math.max(now, free.current);
+        free.current = at + 110;
+        setTimeout(() => play("r3_answer", rate), at - now);
+      }
+    }
+    if (view.phase !== p.phase && view.phase === "finale") play("r3_tree");
+    if (view.phase !== p.phase && p.phase === "finale" && view.phase !== "lobby") play("r3_home");
+  }, [view]);
 }
 
 // ---- the show: when answering closed and when the answer was announced, as this page saw it ----

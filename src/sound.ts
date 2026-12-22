@@ -45,6 +45,10 @@ export type Sfx =
   | "podium_hit2" // 2位's 「タ・ターン」
   | "podium_hit1" // 1位: the dark, two heartbeats, then the fanfare
   | "bot_fly" // 1位's mascot flies down: a whoosh and harp, a pop on landing, a wand chime
+  | "r3_opening" // the 3D screen: from the cabin through the forest to the lake (opening is the 2D film's)
+  | "r3_answer" // a table's answer is in; played higher the more have answered
+  | "r3_tree" // 全問終了: the friends fly from the ice to the tree
+  | "r3_home" // and back
   | "r3_fly" // the 3D screen (three/timing.ts): the balls take off and ring as they land
   | "r3_skim" // the camera flying past the answers
   | "r3_search_full" // the needle searching, then two heartbeats in the dark
@@ -63,7 +67,7 @@ export const SCREEN_SOUNDS: readonly Sfx[] = [
   "howto_start", "slide", "howto_points", "kickoff", "pittari_a", "pittari_b", "gap_show",
   "sp_lead", "sp_title", "sp_question", "sp_roll", "sp_win", "bot_fly",
   "podium_down", "podium_roll", "podium_roll1", "podium_hit3", "podium_hit2", "podium_hit1",
-  "opening", "r3_fly", "r3_skim", "r3_search_full", "r3_search_short", "r3_boom", "r3_win", "r3_journey",
+  "opening", "r3_opening", "r3_answer", "r3_tree", "r3_home", "r3_fly", "r3_skim", "r3_search_full", "r3_search_short", "r3_boom", "r3_win", "r3_journey",
   "shima_title", "shima_answer", "shima_roll", "shima_call", "shima_baban",
 ];
 
@@ -128,10 +132,12 @@ export function unlockSound(preload: readonly Sfx[]) {
     if (!AC) return;
     ctx = new AC();
     ctx.onstatechange = notify;
+    // Not on every click, and never during one: a redraw between a click and its change event puts a radio button
+    // or checkbox back to what it was, and the change is lost.
+    setTimeout(notify);
   }
   if (ctx.state === "suspended") ctx.resume().catch(() => {});
   preload.forEach(load);
-  notify();
 }
 
 const running = () => !!ctx && ctx.state === "running";

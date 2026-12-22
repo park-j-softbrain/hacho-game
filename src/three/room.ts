@@ -35,7 +35,7 @@ function seatAt(i: number, n: number, out: THREE.Vector3): number { // in the ro
 }
 
 // ---- the start of the flight ----
-export const ROOM_EXIT = 3.6; // seconds
+export const ROOM_EXIT = 3.6; // seconds (sfx r3_opening is made on the times here and in world.ts stand(): scripts/sfx/make-reveal3d.mjs)
 // how far the door is open at t seconds: it rattles, then flies open
 export function exitOpen(t: number): number {
   const rattle = t < 0.5 ? 0.022 * Math.abs(Math.sin(t * 34)) * ss(0, 0.08, t) : 0, u = clamp((t - 0.42) / 1.1);
