@@ -584,6 +584,12 @@ export function specialRows(s: GameState, k: Award = "special"): SpecialRow[] {
     .sort((a, b) => a.miss - b.miss || a.n - b.n);
 }
 
+// Why an award has nobody to give it to: its question wasn't played, or it was and no table touched its needle.
+export const noWinner = (k: Award, played: boolean) =>
+  played
+    ? `${AWARD_NAME[k]}の問題にどのテーブルも回答しなかったので、発表できません`
+    : `${AWARD_NAME[k]}の問題がまだ出題されていないので、発表できません`;
+
 // The tables tied for the 特別賞, or null when one table is closest.
 export function specialTie(rows: SpecialRow[]): number[] | null {
   if (rows.length < 2 || rows[0].miss !== rows[1].miss) return null;
@@ -787,7 +793,7 @@ export function applyAdmin(s: GameState, m: AdminMsg, now: number): string | und
       if (k === "shima" && (s.phase !== "finale" || !beforeLast(s))) return "島耕作特別賞は、1位を発表する直前に発表できます";
       if (k === "special" && (s.phase !== "finale" || placesNamed(s) < podium(s).length)) return "1位を発表したあとに発表できます";
       const rows = specialRows(s, k);
-      if (rows.length === 0) return `${name}の問題がまだ出題されていません`;
+      if (rows.length === 0) return noWinner(k, !!s.results[specialQuestion(s, k)?.id ?? ""]);
       const step = awardStep(s, k);
       if (step >= SPECIAL_STEPS) return `${name}は発表しました`;
       if (step === SPECIAL_STEPS - 1 && specialTie(rows)) return `${name}が同点です。調整してから発表してください`;
@@ -1195,7 +1201,7 @@ export type AwardView = {
   winner?: { n: number; name: string; miss: string }; // step 3, once its drumroll has stopped
   drumming: boolean; // step 3, while the drumroll runs
 };
-export type AdminAward = { qid: string; step: number; step1: number; rows: (SpecialRow & { missText: string })[]; tie: number[] | null };
+export type AdminAward = { qid: string; played: boolean; step: number; step1: number; rows: (SpecialRow & { missText: string })[]; tie: number[] | null };
 
 export type Board = {
   lastQNo: number | null; // question number of the latest revealed question
@@ -1382,7 +1388,7 @@ function adminSpecial(s: GameState, k: Award): AdminAward | null {
   if (!q) return null;
   const unit = scaleOf(q).unit;
   const rows = specialRows(s, k).map((r) => ({ ...r, missText: formatStep(r.miss, unit) }));
-  return { qid: q.id, step: Math.min(awardStep(s, k), SPECIAL_STEPS), step1: scaleOf(q).step, rows, tie: specialTie(rows) };
+  return { qid: q.id, played: !!s.results[q.id], step: Math.min(awardStep(s, k), SPECIAL_STEPS), step1: scaleOf(q).step, rows, tie: specialTie(rows) };
 }
 
 // A band of 途中経過 as text: 「トップ〜+20点」 or 「+20〜+40点」.

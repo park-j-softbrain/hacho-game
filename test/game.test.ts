@@ -1249,6 +1249,22 @@ describe("島耕作特別賞", () => {
     expect(s.questions[0].shima).toBeUndefined();
   });
 
+  it("is skipped, saying why, when nobody answered its question", () => {
+    const s = initialState(Q);
+    s.tableCount = 3;
+    applyAdmin(s, { t: "special", id: s.questions[0].id, kind: "shima" }, 0);
+    applyAdmin(s, { t: "special", id: s.questions[1].id }, 0);
+    applyAdmin(s, { t: "start", qid: s.questions[0].id }, 0);
+    applyAdmin(s, { t: "reveal" }, 200);
+    applyAdmin(s, { t: "finale" }, 500);
+    while ((s.shown ?? 0) < podium(s).length - 1) place(s, 500);
+    expect(next(s, "shima")).toContain("回答しなかった");
+    while ((s.shown ?? 0) < podium(s).length) place(s, 500); // 1位 doesn't wait for it
+    expect(next(s)).toContain("出題されていない");
+    const a = buildView(s, { role: "admin", tokens: {} }, new Set(), 600).admin!;
+    expect([a.shima!.played, a.special!.played, a.shima!.rows.length]).toEqual([true, false, 0]);
+  });
+
   it("comes just before 1位, which waits for it", () => {
     const s = both();
     const total = podium(s).length;

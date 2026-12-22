@@ -11,6 +11,7 @@ import {
   type View,
   type Award,
   AWARD_NAME,
+  noWinner,
   answerShown,
   arrivalOrder,
   formatStep,
@@ -550,7 +551,7 @@ function SpecialControls({ view, send, ready, kind }: { view: View; send: Send; 
         ⚠ 特別賞の問題が選ばれていません。問題一覧のカードの「☆ 特別賞の問題にする」で選ぶと、1位のあとに特別賞を発表できます
       </p>
     );
-  if (sp.rows.length === 0) return <span class="muted">{name}の問題がまだ出題されていません</span>;
+  if (sp.rows.length === 0) return <p class="finale-tie">⚠ {noWinner(kind, sp.played)}</p>;
   if (kind === "shima" && sp.step === 0 && view.finale!.shown >= view.finale!.places.length)
     return <span class="muted">{name}は、1位の発表が始まったので発表できません</span>;
   const drumming = !!view[kind]?.drumming;
