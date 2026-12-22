@@ -62,8 +62,11 @@
 .sh-titlebox {
   position: absolute;
   left: 5cqw;
-  top: 50%;
-  translate: 0 -50%;
+  /* centred by its margins: the build drops a `translate` that shares a rule with a `transform` */
+  top: 0;
+  bottom: 0;
+  height: fit-content;
+  margin-block: auto;
   background: #fff;
   border: 0.5cqw solid #000;
   padding: 1.4cqw 3cqw;

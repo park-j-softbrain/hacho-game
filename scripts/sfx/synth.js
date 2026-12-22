@@ -383,7 +383,6 @@
     // あそびかた 1 appears: a rising marimba run
     // 表彰式 (the spotlight): the room's lights going down / coming back up between places
     podium_down: [1.6, () => noise({ dur: 1.4, vol: 0.06, ft: "lowpass", f: 3000, f2: 300, a: 0.3 })],
-    podium_up: [1.6, () => noise({ dur: 1.4, vol: 0.05, ft: "lowpass", f: 400, f2: 3000, a: 0.6 })],
     // 3位 and 2位's snare roll: two hands, the second a little softer, each stroke a little different; it
     // swells over 2.5 s, then 4–10 s loops (SFX_LOOPS) until the admin stops it
     podium_roll: [10, () => roll(0.05, 200, 0.28, 2.5)],

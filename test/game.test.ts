@@ -23,6 +23,7 @@ import {
   initialState,
   migrate,
   missPenalty,
+  placesNamed,
   podium,
   pointsFor,
   scaleOf,
@@ -1236,8 +1237,8 @@ describe("島耕作特別賞", () => {
       applyAdmin(s, { t: "reveal" }, 200);
     }
     applyAdmin(s, { t: "finale" }, 500);
-    for (let i = 0; i < podium(s).length; i++) place(s, 500);
-    return s;
+    for (let i = 0; i < podium(s).length - 1; i++) place(s, 500);
+    return s; // every place but 1位 is out
   }
   const next = (s: GameState, kind?: "shima") => applyAdmin(s, { t: "specialNext", kind }, 600);
 
@@ -1248,18 +1249,29 @@ describe("島耕作特別賞", () => {
     expect(s.questions[0].shima).toBeUndefined();
   });
 
-  it("comes before the 特別賞, which waits for it", () => {
+  it("comes just before 1位, which waits for it", () => {
     const s = both();
-    expect(next(s)).toBeTruthy(); // the 特別賞 can't start first
+    const total = podium(s).length;
+    expect(next(s)).toBeTruthy(); // the 特別賞 can't start before 1位
+    expect(applyAdmin(s, { t: "finaleNext" }, 600)).toBeTruthy(); // nor 1位 before this
     next(s, "shima");
     next(s, "shima");
     next(s, "shima");
     expect(buildView(s, { role: "screen" }, new Set(), 600).shima).toMatchObject({ step: 3, drumming: true, prize: "" });
     applyAdmin(s, { t: "drumStop" }, 600 + DRUM_MIN_MS);
     expect(buildView(s, { role: "screen" }, new Set(), 600).shima!.winner!.n).toBe(2);
-    expect(buildView(s, { role: "screen" }, new Set(), 600).special).toBeUndefined();
-    expect(next(s)).toBeUndefined();
     expect(next(s, "shima")).toBeTruthy(); // done
+    expect(next(s)).toBeTruthy(); // 1位 is still to come
+    // 1位's drumroll: the award leaves the screen, and 1位 isn't given away
+    expect(applyAdmin(s, { t: "finaleNext" }, 600)).toBeUndefined();
+    const v = buildView(s, { role: "screen" }, new Set(), 600);
+    expect(v.shima).toBeUndefined();
+    expect(v.finale).toMatchObject({ shown: total, drumming: true });
+    expect(v.finale!.places[total - 1].tables[0].name).toBe("");
+    expect(placesNamed(s)).toBe(total - 1);
+    applyAdmin(s, { t: "drumStop" }, 600 + DRUM_MIN_MS);
+    expect(placesNamed(s)).toBe(total);
+    expect(next(s)).toBeUndefined();
     expect(buildView(s, { role: "screen" }, new Set(), 600).special).toMatchObject({ step: 1 });
   });
 });

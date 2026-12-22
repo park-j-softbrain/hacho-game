@@ -63,6 +63,19 @@ The closest table is decided by its needle's miss in the question's units (not t
 winner until a ± next to a tied table moves its miss for the 特別賞 (the totals don't change).
 A new spreadsheet import clears the mark, so set it again after importing.
 
+## BGM
+
+Put the songs in `public/bgm`; the admin page lists them in the order of their file names (`01 …`, `02 …`),
+and **再生** plays them one after another, round and round. The folder is kept out of git, because this
+repository is public, and the server gives the songs only to a browser logged in as the admin. After
+changing the songs, run `npm run deploy` again (25 MB per file at most).
+
+## 島耕作特別賞's pictures
+
+`public/shima/title.jpeg` (16:9, him on the right) and `public/shima/call.jpeg` (3:4, him at the lower left)
+are kept out of git, because this repository is public. Put them there before `npm run deploy`. The server
+gives them only to a browser logged in as the admin, so open the projector in that same browser.
+
 ## Run it locally
 
 ```sh

@@ -39,7 +39,6 @@ export type Sfx =
   | "hp_down"
   | "hp_low"
   | "podium_down" // 表彰式: the lights going down
-  | "podium_up" // 表彰式: the lights coming back up between places
   | "podium_roll" // 3位・2位's snare roll; loops until stopped
   | "podium_roll1" // 1位's, with a low chord and timpani; loops until stopped
   | "podium_hit3" // the roll stopped: 3位's light lands
@@ -56,7 +55,7 @@ export const SCREEN_SOUNDS: readonly Sfx[] = [
   "correct", "miss", "hp_down", "hp_low",
   "howto_start", "slide", "howto_points", "kickoff", "pittari_a", "pittari_b", "gap_show",
   "sp_lead", "sp_title", "sp_question", "sp_roll", "sp_win", "bot_fly",
-  "podium_down", "podium_up", "podium_roll", "podium_roll1", "podium_hit3", "podium_hit2", "podium_hit1",
+  "podium_down", "podium_roll", "podium_roll1", "podium_hit3", "podium_hit2", "podium_hit1",
   "opening",
   "shima_title", "shima_answer", "shima_roll", "shima_call", "shima_baban",
 ];

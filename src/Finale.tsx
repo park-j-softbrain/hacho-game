@@ -11,8 +11,8 @@ import { isNight } from "./ui";
 
 // The projector's final results, as a stage show. The admin's first press for a place dims the room and
 // starts a drumroll, with spotlights swinging over the podium; it runs until the admin's second press, when
-// the lights glide onto the step and it is named. The lights stay on that step until the next place, which
-// first brings the room back up for a breath. 1位's roll stops into the dark: two heartbeats, then the
+// the lights glide onto the step and it is named. The lights stay on that step until the next place, when they
+// slip off it and the room lifts only a little before the next roll. 1位's roll stops into the dark: two heartbeats, then the
 // fanfare, the crown, rays and confetti. Each place's sound (podium_* from scripts/sfx/synth.js) was made on
 // the timeline of the cues below. A projector opened partway through shows where the show is, at rest (or
 // with the drumroll going, if one is). Under 聖夜 the header's mascot then flies down to 1位 and cheers.
@@ -44,6 +44,8 @@ const BEAM_X: Record<number, number[]> = { 3: [0.5], 2: [0.3, 0.7], 1: [0.12, 0.
 const BEAM_COLORS: Record<number, string[]> = { 3: ["#fffbe0"], 2: ["#fffbe0"], 1: ["#fffbe0", "#ffb3e0", "#b3ecff", "#ffe27a"] };
 const DIM = 0.82; // how dark the room is while the lights are on a step
 
+const LIFT = 0.62; // between two places: the room lifts this far, just enough to see the step's light go
+
 const placeTitle = (p: Place, drum: boolean) =>
   drum
     ? p.rank === 1
@@ -55,10 +57,10 @@ const placeTitle = (p: Place, drum: boolean) =>
 function Podium({ view, live }: { view: View; live: boolean }) {
   const f = view.finale!;
   const named0 = f.drumming ? f.shown - 1 : f.shown;
-  const [risen, setRisen] = useState(!live); // the empty steps are up (they rise as the room first goes down)
+  const [risen, setRisen] = useState(!live || f.shown > 1); // the empty steps are up (they rise as the room first goes down)
   const [named, setNamed] = useState(named0); // places whose tables are up
   const [lit, setLit] = useState(0); // the rank the lights are on
-  const [dark, setDark] = useState<[number, number]>([0, 1]); // the room's darkness, and how fast it changes
+  const [dark, setDark] = useState<[number, number]>(live && f.shown > 1 ? [LIFT, 0] : [0, 1]); // the room's darkness, and how fast it changes (coming back from the 島耕作特別賞, it is still down)
   const [title, setTitle] = useState("");
   const [rolling, setRolling] = useState(false);
   const [rays, setRays] = useState(false);
@@ -125,26 +127,27 @@ function Podium({ view, live }: { view: View; live: boolean }) {
     startLoop(p.rank === 1 ? "podium_roll1" : "podium_roll");
   };
 
-  // the admin's first press: the room comes back up if a step was lit, goes down, and the roll starts
+  // the admin's first press: the room goes down and the roll starts. If a step was lit (held), its lights
+  // slip off and the room, already down, only breathes; the roll follows with no sound of its own before it
   const intro = (p: Place, held: boolean) => {
     clear();
-    let t = 0;
+    const down = p.rank === 1 ? 0.88 : DIM;
+    setRisen(true);
     if (held) {
-      play("podium_up");
       rig.current!.off();
       setLit(0);
-      setDark([0, 1.2]);
-      setRays(false);
-      setBot("off");
-      t = 2.2;
+      setDark([LIFT, 0.4]);
+      at(0.45, () => {
+        setDark([down, 0.6]);
+        setTitle(placeTitle(p, true));
+      });
+      at(1, () => roll(p));
+      return;
     }
-    at(t, () => {
-      setRisen(true);
-      play("podium_down");
-      setDark([p.rank === 1 ? 0.88 : DIM, 1.2]);
-      setTitle(placeTitle(p, true));
-    });
-    at(t + 1.3, () => roll(p));
+    play("podium_down");
+    setDark([down, 1.2]);
+    setTitle(placeTitle(p, true));
+    at(1.3, () => roll(p));
   };
 
   // the second press: the place is named, on its own timeline

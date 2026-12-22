@@ -3,6 +3,7 @@
 // Runtime types generated with workerd@1.20261023.1 2026-10-01
 interface __BaseEnv_Env {
 	ADMIN_KEY: string;
+	ASSETS: Fetcher;
 	GAME: DurableObjectNamespace /* Game */;
 }
 declare namespace Cloudflare {

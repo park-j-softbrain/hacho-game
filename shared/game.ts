@@ -322,13 +322,18 @@ export type GameState = {
 export const DEFAULT_PRIZE = "東京ディズニーランド ペアチケット";
 export const SPECIAL_STEPS = 3;
 // A drumroll can't be stopped sooner than this after it was started, so a double click on the admin's
-// button doesn't start and stop it at once. The projector's lights take about 3.5 s to go down first.
+// button doesn't start and stop it at once. The projector's lights take 1〜1.5 s to go down first.
 export const DRUM_MIN_MS = 4000;
 
 // Podium places whose tables are named: the one being drummed in doesn't count yet.
 export function placesNamed(s: GameState): number {
-  return (s.shown ?? 0) - (s.drum != null && !(s.specialStep ?? 0) && !(s.shimaStep ?? 0) ? 1 : 0);
+  return (s.shown ?? 0) - (s.drum != null && !(s.specialStep ?? 0) && !shimaOn(s) ? 1 : 0);
 }
+
+// The 島耕作特別賞 is announced just before the last podium place (1位), and is on the projector from its
+// title until that place's drumroll starts.
+const beforeLast = (s: GameState) => (s.shown ?? 0) === podium(s).length - 1;
+const shimaOn = (s: GameState) => (s.shimaStep ?? 0) > 0 && (s.shown ?? 0) < podium(s).length;
 
 export const STATE_VERSION = 3;
 
@@ -779,11 +784,8 @@ export function applyAdmin(s: GameState, m: AdminMsg, now: number): string | und
       const k = m.kind ?? "special";
       const name = AWARD_NAME[k];
       if (s.drum != null) return "ドラムロール中です。先に「ドラムロールを止める」を押してください";
-      if (s.phase !== "finale" || placesNamed(s) < podium(s).length) return "1位を発表したあとに発表できます";
-      // the 島耕作特別賞 comes first: once the 特別賞 has started, it's too late for it
-      if (k === "shima" && awardStep(s, "special") > 0) return "特別賞を始めたあとは、島耕作特別賞は発表できません";
-      if (k === "special" && specialRows(s, "shima").length > 0 && awardStep(s, "shima") < SPECIAL_STEPS)
-        return "先に島耕作特別賞を発表してください";
+      if (k === "shima" && (s.phase !== "finale" || !beforeLast(s))) return "島耕作特別賞は、1位を発表する直前に発表できます";
+      if (k === "special" && (s.phase !== "finale" || placesNamed(s) < podium(s).length)) return "1位を発表したあとに発表できます";
       const rows = specialRows(s, k);
       if (rows.length === 0) return `${name}の問題がまだ出題されていません`;
       const step = awardStep(s, k);
@@ -815,6 +817,8 @@ export function applyAdmin(s: GameState, m: AdminMsg, now: number): string | und
       const total = podium(s).length;
       if (s.drum != null) return "ドラムロール中です。先に「ドラムロールを止める」を押してください";
       if ((s.shown ?? 0) >= total) return "すべての順位を発表しました";
+      if (beforeLast(s) && specialRows(s, "shima").length > 0 && awardStep(s, "shima") < SPECIAL_STEPS)
+        return "先に島耕作特別賞を発表してください";
       s.shown = (s.shown ?? 0) + 1;
       s.drum = now;
       return;
@@ -1165,7 +1169,7 @@ export type View = {
   finale?: { total: number; shown: number; places: Place[]; drumming: boolean; ranks: number[] };
   // 特別賞 on the projector, once the admin has started it after the podium
   special?: AwardView;
-  shima?: AwardView; // the 島耕作特別賞, the same way
+  shima?: AwardView; // the 島耕作特別賞, just before 1位; gone once 1位's drumroll starts
   admin?: {
     questions: (Question & { done: boolean })[];
     tableCount: number;
@@ -1331,7 +1335,7 @@ export function buildView(s: GameState, viewer: Viewer, online: Set<number>, now
       const sq = specialQuestion(s, k);
       const step = Math.min(awardStep(s, k), SPECIAL_STEPS);
       const rows = specialRows(s, k);
-      if (!sq || step === 0 || rows.length === 0) continue;
+      if (!sq || step === 0 || rows.length === 0 || (k === "shima" && !shimaOn(s))) continue;
       const sc = scaleOf(sq);
       const v: AwardView = {
         step,

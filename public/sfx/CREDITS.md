@@ -43,7 +43,6 @@ sound there and run the script again rather than editing the MP3.
 | shima_baban.mp3 | 島耕作特別賞, 「ババーン！」: taiko pickups, a big chord and a gong |
 | sp_roll.mp3 | 特別賞 3: a timpani roll and climbing celesta over 3.9 s, then a steady roll with a shimmer that loops (3.936–8.856 s) until the admin stops it |
 | podium_down.mp3 | 表彰式: the room's lights going down |
-| podium_up.mp3 | 表彰式: the lights coming back up before the next place |
 | podium_roll.mp3 | 表彰式 3位・2位: a two-handed snare roll swelling over 2.5 s; loops 4–10 s until the admin stops it |
 | podium_roll1.mp3 | 表彰式 1位: a closer, louder roll over a low chord with timpani thumps; loops 4.5–13.5 s |
 | podium_hit3.mp3 | 3位 named: a hit and chord as the light lands, a celesta as the name comes up |

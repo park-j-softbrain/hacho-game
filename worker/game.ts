@@ -79,6 +79,8 @@ export class Game extends DurableObject<Env> {
     if (typeof att === "string" && att !== SLOW_DOWN) this.fails.hit(ip);
     const who = typeof att === "string" ? "refused" : att.role === "table" ? `table:${att.n}` : att.role;
     const busy = !this.requests.hit(`${ip}|${who}`) || (ws && this.ctx.getWebSockets().length >= MAX_SOCKETS);
+    // The admin's files (worker/index.ts sends them): this only says whether the key is right.
+    if (!ws && !busy && req.method === "GET") return new Response(null, { status: typeof att !== "string" && att.role === "admin" ? 204 : 403 });
     if (!ws) return busy ? new Response(SLOW_DOWN, { status: 429, headers: { "Retry-After": "10" } }) : this.poll(req, att);
 
     const [client, server] = Object.values(new WebSocketPair());

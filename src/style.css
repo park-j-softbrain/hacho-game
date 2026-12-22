@@ -3419,7 +3419,7 @@ button.round-fill {
   clip-path: polygon(47% 0, 53% 0, 100% 100%, 0 100%);
   background: linear-gradient(to bottom, var(--bc, #fffbe0), transparent 92%);
   mix-blend-mode: screen;
-  filter: blur(3px);
+  /* no blur: the clip cuts it off the beam's edges anyway, and it left faint lines along the box around the beam */
   opacity: 0;
   transition: opacity 0.9s;
   pointer-events: none;

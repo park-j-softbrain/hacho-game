@@ -1,9 +1,11 @@
 import { useEffect, useState } from "preact/hooks";
+import { adminFile } from "./net";
 import { onSfx, sfxSeconds, type Sfx } from "./sound";
 
-// Background music, played in the admin window from files picked on the admin PC.
-// The files never leave the PC: their copies are kept in this browser's IndexedDB, so the
-// list survives a reload, and the 「リストを空にする」 button deletes them.
+// Background music, played in the admin window, one song after another, round and round.
+// The songs in public/bgm are listed by themselves (the server gives them to the admin's key only).
+// Files picked on the admin PC come after them; those never leave the PC: their copies are kept in this
+// browser's IndexedDB, so they survive a reload, and 「追加した曲を外す」 deletes them.
 // The music ducks under the game's sounds: briefly under each one, and for as long as a
 // drumroll loops. The projector says what it plays over a BroadcastChannel (see sound.ts),
 // so this works whether the projector plays its own sounds or this window plays them.
@@ -45,7 +47,7 @@ const saveAt = () => {
   }
 };
 
-type Track = { name: string; url: string };
+type Track = { name: string; url: string; added?: boolean };
 const state = {
   tracks: [] as Track[],
   at: 0,
@@ -89,30 +91,45 @@ const nameOf = (file: string) => file.replace(/\.[^.]+$/, "");
 
 export async function addFiles(files: FileList | File[]) {
   for (const f of [...files]) {
-    state.tracks.push({ name: nameOf(f.name), url: URL.createObjectURL(f) });
+    state.tracks.push({ name: nameOf(f.name), url: URL.createObjectURL(f), added: true });
     notify();
     // Not saved (no IndexedDB, storage full): it plays until reload.
     await store("readwrite", (s) => s.add({ name: f.name, file: f } satisfies Saved)).catch(() => {});
   }
 }
 
-// Once per page: the list saved before the reload.
+async function prepared(): Promise<string[]> {
+  const url = adminFile("/bgm/list.json");
+  const r = url && (await fetch(url));
+  return r && r.ok ? r.json() : [];
+}
+
+// Once per page: the songs in public/bgm, then the files added before the reload.
 let loaded = false;
 async function loadSaved() {
   if (loaded) return;
   loaded = true;
-  const saved = await store<Saved[]>("readonly", (s) => s.getAll()).catch(() => [] as Saved[]);
-  if (!saved.length) return;
-  state.tracks = [...saved.map((t) => ({ name: nameOf(t.name), url: URL.createObjectURL(t.file) })), ...state.tracks];
+  const [files, saved] = await Promise.all([
+    prepared().catch(() => [] as string[]),
+    store<Saved[]>("readonly", (s) => s.getAll()).catch(() => [] as Saved[]),
+  ]);
+  const own = saved.filter((t) => !files.includes(t.name)); // the same song picked by hand earlier plays once
+  if (!files.length && !own.length) return;
+  state.tracks = [
+    ...files.map((f) => ({ name: nameOf(f), url: adminFile(`/bgm/${encodeURIComponent(f)}`)! })),
+    ...own.map((t) => ({ name: nameOf(t.name), url: URL.createObjectURL(t.file), added: true })),
+    ...state.tracks,
+  ];
   const at = Number(localStorage.getItem(AT_KEY));
   state.at = Number.isInteger(at) && at >= 0 && at < state.tracks.length ? at : 0;
   notify();
 }
 
-export function clearTracks() {
+// Takes the added files out; the songs in public/bgm stay.
+export function clearAdded() {
   pause();
-  state.tracks.forEach((t) => URL.revokeObjectURL(t.url));
-  state.tracks = [];
+  state.tracks.forEach((t) => t.added && URL.revokeObjectURL(t.url));
+  state.tracks = state.tracks.filter((t) => !t.added);
   state.at = 0;
   saveAt();
   store("readwrite", (s) => s.clear()).catch(() => {});

@@ -2,4 +2,7 @@ node_modules
 dist
 .wrangler
 .dev.vars
+# the 島耕作特別賞's pictures and the BGM: this repository is public
+public/shima/
+public/bgm/
 scripts/opening/frames/

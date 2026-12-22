@@ -250,6 +250,12 @@ export function useTick(ms: number) {
   }, [ms]);
 }
 
+// The address of a file only the admin's key opens (worker/index.ts); null when not logged in.
+export function adminFile(path: string): string | null {
+  const k = storage.get("adminKey");
+  return k && `${path}?role=admin&k=${encodeURIComponent(k)}`;
+}
+
 export const storage = {
   get(key: string): string | null {
     try {

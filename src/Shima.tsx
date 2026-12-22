@@ -5,10 +5,10 @@ import { useFitText } from "./fit";
 import { type Sfx, play, startLoop, stopLoop } from "./sound";
 import "./shima.css";
 
-// The 島耕作特別賞, after 1位 and before the 特別賞, as a black-and-white 劇画 page: the title panel slams in
+// The 島耕作特別賞, after 2位 and before 1位, as a black-and-white 劇画 page: the title panel slams in
 // with speed lines, the question and its 正解 in two panels, a rumbling drumroll until the admin stops it,
 // then the panel where he calls the winning table up, and a 「ババーン！」 panel with its name.
-// The admin picks two pictures on this PC (src/art.ts): the title's (16:9, him on the right, the left empty)
+// Two pictures, prepared in public/shima or picked by the admin (src/art.ts): the title's (16:9, him on the right, the left empty)
 // and the call-up's (3:4, him at the lower left). Both are just him on white: the panels' frames, speed
 // lines, lettering and balloons are drawn here, so there is one set of effects. Without a picture the panel
 // plays with its words only.
@@ -82,7 +82,7 @@ export function Shima({ aw, from }: { aw: AwardView; from: number }) {
             <Art k="shima-title" />
             <p class="sh-sfx sh-gogo" aria-hidden="true">ゴゴゴゴ</p>
             <div class="sh-titlebox">
-              <small>そして――</small>島耕作特別賞
+              <small>その前に――</small>島耕作特別賞
             </div>
             <p class="sh-sfx sh-don" aria-hidden="true">ドンッ!!</p>
             <p class="sh-note">この1問だけで、いちばん近かったチームに</p>
