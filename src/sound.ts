@@ -49,7 +49,15 @@ export type Sfx =
   | "r3_answer" // a table's answer is in; played higher the more have answered
   | "r3_tree" // 全問終了: the friends fly from the ice to the tree
   | "r3_home" // and back
-  | "r3_fly" // the 3D screen (three/timing.ts): the balls take off and ring as they land
+  | "r3_go" | "r3_land" // the 3D screen (moves3d.ts): one friend takes off for the dial | lands on it, seeing stars
+  | "r3_trick" | "r3_spin" // a leap with a somersault or a twirl, down at .8 s | the head spin, held still from 1.85 s
+  | "r3_down" // they come back down to the ice
+  | "r3_hello" // one wakes up in the lobby
+  | "r3_cheer" | "r3_aww" // little hands clapping | the farthest table, or nobody at all
+  | "r3_grow" // the question's ornament flies to the big tree and opens there
+  | "r3_wait" // a free question: two seconds of drumroll before the 正解
+  | "r3_pop" | "r3_crown" | "r3_santa" // one firework | 1位's crown settles | the sleigh goes by
+  | "r3_hup" | "r3_snow" | "r3_skate" // the AI concierge's little scenes round the lake: a jump, a thump into the snow, gliding
   | "r3_skim" // the camera flying past the answers
   | "r3_search_full" // the needle searching, then two heartbeats in the dark
   | "r3_search_short"
@@ -67,11 +75,81 @@ export const SCREEN_SOUNDS: readonly Sfx[] = [
   "howto_start", "slide", "howto_points", "kickoff", "pittari_a", "pittari_b", "gap_show",
   "sp_lead", "sp_title", "sp_question", "sp_roll", "sp_win", "bot_fly",
   "podium_down", "podium_roll", "podium_roll1", "podium_hit3", "podium_hit2", "podium_hit1",
-  "opening", "r3_opening", "r3_answer", "r3_tree", "r3_home", "r3_fly", "r3_skim", "r3_search_full", "r3_search_short", "r3_boom", "r3_win", "r3_journey",
+  "opening", "r3_opening", "r3_answer", "r3_tree", "r3_home", "r3_go", "r3_land", "r3_trick", "r3_spin", "r3_down", "r3_hello", "r3_cheer", "r3_aww", "r3_grow", "r3_wait", "r3_pop", "r3_crown", "r3_santa", "r3_hup", "r3_snow", "r3_skate", "r3_skim", "r3_search_full", "r3_search_short", "r3_boom", "r3_win", "r3_journey",
   "shima_title", "shima_answer", "shima_roll", "shima_call", "shima_baban",
 ];
 
 const VOLUME: Partial<Record<Sfx, number>> = { join: 0.6 };
+
+// The volumes set on the admin page, for the room: three kinds of sound, each 0–2 times the file as it is. Kept in this
+// browser, so what was set at the rehearsal is what the show plays; every window of this browser follows a change at once.
+export type Kind = "show" | "game" | "toys";
+const KIND: Partial<Record<Sfx, Kind>> = {}; // the rest are "show": results, announcements, drumrolls, openings
+for (const n of ["question_start", "tick", "time_up", "submit", "join", "slide", "howto_start", "howto_points", "hp_down", "hp_low", "gap_show", "r3_answer", "r3_wait", "r3_skim"] as const) KIND[n] = "game";
+for (const n of ["r3_tree", "r3_home", "r3_go", "r3_land", "r3_trick", "r3_spin", "r3_down", "r3_hello", "r3_cheer", "r3_aww", "r3_santa", "r3_hup", "r3_snow", "r3_skate"] as const) KIND[n] = "toys";
+export const kindOf = (name: Sfx): Kind => KIND[name] ?? "show";
+const KINDS_KEY = "sfx-volumes";
+export const KIND_MAX = 2;
+function readKinds(): Record<Kind, number> {
+  const v = { show: 1, game: 1, toys: 1 };
+  try {
+    const kept = JSON.parse(localStorage.getItem(KINDS_KEY) ?? "{}");
+    for (const k of Object.keys(v) as Kind[]) if (typeof kept?.[k] === "number" && kept[k] >= 0 && kept[k] <= KIND_MAX) v[k] = kept[k];
+  } catch {
+    // private window, or not ours: as the files are
+  }
+  return v;
+}
+let kinds = readKinds();
+export const kindVolumes = () => kinds;
+export function setKindVolume(k: Kind, v: number) {
+  kinds = { ...kinds, [k]: v };
+  try {
+    localStorage.setItem(KINDS_KEY, JSON.stringify(kinds));
+  } catch {
+    // private window: lasts until reload
+  }
+  level();
+}
+if (typeof window !== "undefined") window.addEventListener("storage", (e) => {
+  if (e.key !== KINDS_KEY && e.key !== null) return;
+  kinds = readKinds();
+  level();
+});
+
+// Each kind has a gain of its own that its sounds run through, then one limiter: turned up, loud sounds together would crackle.
+let buses: Record<Kind, GainNode> | null = null;
+function bus(name: Sfx): GainNode {
+  if (!buses) {
+    const c = ctx!, lim = c.createDynamicsCompressor(), back = c.createGain();
+    lim.threshold.value = -1; lim.knee.value = 0; lim.ratio.value = 20; lim.attack.value = 0.002; lim.release.value = 0.12;
+    back.gain.value = 10 ** ((-0.6 * 0.95) / 20); // the node turns everything up by this much by itself
+    lim.connect(back).connect(c.destination);
+    const one = (k: Kind) => { const g = c.createGain(); g.gain.value = kinds[k]; g.connect(lim); return g; };
+    buses = { show: one("show"), game: one("game"), toys: one("toys") };
+  }
+  return buses[kindOf(name)];
+}
+function level() {
+  if (buses && ctx) for (const k of Object.keys(buses) as Kind[]) buses[k].gain.setTargetAtTime(kinds[k], ctx.currentTime, 0.02);
+}
+
+// 試聴 on the admin page: a few sounds of the kind in turn, played here, with the music going down as in the game.
+const SAMPLES: Record<Kind, readonly Sfx[]> = { show: ["r3_boom", "podium_hit3", "r3_win"], game: ["question_start", "r3_answer", "tick"], toys: ["r3_santa", "r3_trick", "r3_cheer"] };
+const tried: Record<Kind, number> = { show: 0, game: 0, toys: 0 };
+let trying: AudioBufferSourceNode | null = null, tries = 0;
+export function trySound(k: Kind) {
+  const name = SAMPLES[k][tried[k]++ % SAMPLES[k].length], me = ++tries;
+  try { trying?.stop(); } catch { /* over already */ }
+  trying = null;
+  if (!ctx) return;
+  const at = ctx.state === "running" ? Promise.resolve() : ctx.resume();
+  at.then(() => load(name)).then((buf) => {
+    if (!buf || me !== tries) return;
+    announce({ t: "play", name });
+    trying = start(buf, name, 1, 1, name === "r3_santa" ? 3 : 0);
+  }).catch(() => {});
+}
 const KEY = "sound-on";
 
 let ctx: AudioContext | null = null;
@@ -89,7 +167,7 @@ const notify = () => listeners.forEach((f) => f());
 
 // What plays, said to anyone listening (the admin window's music ducks under it), in this
 // window and in the others on this PC. Said whether or not this window can play it.
-export type SfxEvent = { t: "play"; name: Sfx } | { t: "loop"; on: boolean };
+export type SfxEvent = { t: "play"; name: Sfx; rate?: number; vol?: number; from?: number } | { t: "loop"; on: boolean };
 const sfxListeners = new Set<(e: SfxEvent) => void>();
 let sfxChannel: BroadcastChannel | null | undefined;
 function announce(e: SfxEvent) {
@@ -142,28 +220,28 @@ export function unlockSound(preload: readonly Sfx[]) {
 
 const running = () => !!ctx && ctx.state === "running";
 
-// rate > 1 plays higher and faster.
+// rate > 1 plays higher and faster; vol 1 is the file as it is; from skips its first seconds.
 // Mute is decided here, by the page the sound belongs to.
-export function play(name: Sfx, rate = 1) {
+export function play(name: Sfx, rate = 1, vol = 1, from = 0) {
   if (muted) return;
-  announce({ t: "play", name });
-  if (running()) playHere(name, rate);
-  else relayTo()?.postMessage({ t: "play", to: relayTo.id, name, rate } satisfies Msg);
+  announce({ t: "play", name, rate, vol, from });
+  if (running()) playHere(name, rate, vol, from);
+  else relayTo()?.postMessage({ t: "play", to: relayTo.id, name, rate, vol, from } satisfies Msg);
 }
 
-function playHere(name: Sfx, rate: number) {
+function playHere(name: Sfx, rate: number, vol = 1, from = 0) {
   if (!running()) return;
-  const c = ctx!;
-  load(name).then((buf) => {
-    if (!buf) return;
-    const src = c.createBufferSource();
-    const gain = c.createGain();
-    gain.gain.value = VOLUME[name] ?? 1;
-    src.buffer = buf;
-    src.playbackRate.value = rate;
-    src.connect(gain).connect(c.destination);
-    src.start();
-  });
+  load(name).then((buf) => void (buf && start(buf, name, rate, vol, from)));
+}
+function start(buf: AudioBuffer, name: Sfx, rate: number, vol: number, from: number) {
+  const src = ctx!.createBufferSource();
+  const gain = ctx!.createGain();
+  gain.gain.value = (VOLUME[name] ?? 1) * vol;
+  src.buffer = buf;
+  src.playbackRate.value = rate;
+  src.connect(gain).connect(bus(name));
+  src.start(0, from);
+  return src;
 }
 
 // The drumrolls run until the admin stops them: their files loop over these seconds (the same numbers
@@ -204,7 +282,7 @@ function loopHere(name: Sfx) {
   const c = ctx!;
   let src: AudioBufferSourceNode | null = null;
   const gain = c.createGain();
-  gain.connect(c.destination);
+  gain.connect(bus(name));
   const me = {
     name,
     stop: () => {
@@ -297,7 +375,7 @@ export function useSound(preload: readonly Sfx[]) {
 type Msg =
   | { t: "hello" } // projector → admin: say whether you can play
   | { t: "ready"; id: string; on: boolean } // admin → projector
-  | { t: "play"; to: string; name: Sfx; rate: number } // projector → one admin
+  | { t: "play"; to: string; name: Sfx; rate: number; vol?: number; from?: number } // projector → one admin
   | { t: "loop"; to: string; name: Sfx } // projector → one admin: start a drumroll loop
   | { t: "loopStop"; to: string; fade: number }; // projector → that admin: stop it
 
@@ -359,7 +437,7 @@ export function useSoundRelay(preload: readonly Sfx[]) {
     ch.onmessage = (e: MessageEvent<Msg>) => {
       const m = e.data;
       if (m.t === "hello") say(true);
-      else if (m.t === "play" && m.to === id) playHere(m.name, m.rate);
+      else if (m.t === "play" && m.to === id) playHere(m.name, m.rate, m.vol, m.from);
       else if (m.t === "loop" && m.to === id && running()) loopHere(m.name);
       else if (m.t === "loopStop" && m.to === id) stopLoopHere(m.fade);
     };

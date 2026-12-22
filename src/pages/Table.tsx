@@ -10,6 +10,7 @@ import {
   type Scale,
   type View,
   answerShown,
+  gotRight,
   dateValue,
   fractionOf,
   isDateUnit,
@@ -456,7 +457,7 @@ function FreeResult({ view }: { view: View }) {
   const result = view.result!;
   const points = result.points[me.n] ?? 0;
   const mine = result.texts?.[me.n];
-  const right = points < 0;
+  const right = gotRight(result, me.n);
   return (
     <div class="phone-round">
       <Burst label={mine === undefined ? "今回の点数" : right ? "正解！" : "ざんねん…"}>

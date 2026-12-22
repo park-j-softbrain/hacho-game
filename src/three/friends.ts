@@ -16,7 +16,7 @@ const mod = (a: number, b: number) => ((a % b) + b) % b;
 // ---- building ----
 // One material for everything painted: colour, roughness and own light are stored per vertex, so a whole figure is
 // one mesh. A cool light along the edges lifts it off the dark forest.
-function paintMaterial(fog: boolean) {
+export function paintMaterial(fog: boolean) {
   const lit = { value: 1 }, mat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.6, envMapIntensity: 0.5, fog });
   mat.onBeforeCompile = (s) => {
     s.uniforms.lit = lit;
@@ -229,7 +229,7 @@ const [EX, , EZ] = STAND.wide;
 const toEye = (x: number, z: number) => Math.atan2(EX - x, EZ - z); // turned to the question camera
 const G = 9;
 // flying snow: n flakes thrown up from a point `age` seconds ago
-function puff(specks: Specks, x: number, y: number, z: number, age: number, n = 40, wide = 1.6, seed = 0, lit = 1, size = 0.3) {
+export function puff(specks: Specks, x: number, y: number, z: number, age: number, n = 40, wide = 1.6, seed = 0, lit = 1, size = 0.3) {
   if (age < 0 || age > 1.5) return;
   const k = (1 - age / 1.5) * 0.75 * lit;
   for (let i = 0; i < n; i++) {
@@ -411,7 +411,7 @@ export function createPlay(scene: THREE.Scene, specks: Specks): { update(o: { no
 // ---- Santa ----
 const X = V(1, 0, 0);
 const GOLD = 0xf2b544;
-function buildDeer() {
+export function buildDeer() {
   const fur = 0x9a6238, dark = 0x5b3720, cream = 0xe9d3b4, L: THREE.BufferGeometry[] = [];
   L.push(tint(sweep([[0, 1.02, -0.72, 0.06, 0.06], [0, 1.08, -0.58, 0.25, 0.21], [0, 1.03, -0.15, 0.25, 0.22], [0, 1.05, 0.3, 0.29, 0.23], [0, 1.22, 0.55, 0.22, 0.17], [0, 1.5, 0.72, 0.14, 0.12], [0, 1.72, 0.8, 0.12, 0.11]], X, 30, 18), fur, 0.85));
   L.push(tint(sweep([[0, 1.76, 0.72, 0.06, 0.06], [0, 1.78, 0.82, 0.14, 0.13], [0, 1.72, 1, 0.12, 0.11], [0, 1.65, 1.17, 0.085, 0.085], [0, 1.62, 1.27, 0.04, 0.05]], X, 18, 14), fur, 0.85));

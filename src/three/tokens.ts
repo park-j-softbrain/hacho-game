@@ -23,11 +23,13 @@ export type Feel =
   | "nervous" // landed, waiting for the 正解
   | "tense" // the needle is searching (near: it is passing by)
   | "joy" | "close" | "last" | "clap" // the closest table | so nearly | the farthest | everybody else
+  | "buried" // a free question, and a wrong answer: a heap of snow on its head
+  | "boast" | "gloom" // 途中経過: among the first | far behind
   | "missed" // here, but no answer came
   | "pray" // a drumroll of the 表彰式
   | "glad" // 2位, 3位
   | "awe" | "soar"; // before the castle | flying there, and out of the cabin
-export const MOOD_OF: Record<Feel, Mood> = { sleep: "sleep", join: "awake", listen: "awake", pump: "awake", think: "sleep", hurry: "sleep", done: "awake", whee: "awake", nervous: "awake", tense: "tense", joy: "joy", close: "clap", last: "sad", clap: "clap", missed: "sleep", pray: "tense", glad: "joy", awe: "awake", soar: "awake" };
+export const MOOD_OF: Record<Feel, Mood> = { sleep: "sleep", join: "awake", listen: "awake", pump: "awake", think: "sleep", hurry: "sleep", done: "awake", whee: "awake", nervous: "awake", tense: "tense", joy: "joy", close: "clap", last: "sad", clap: "clap", buried: "sad", boast: "joy", gloom: "sad", missed: "sleep", pray: "tense", glad: "joy", awe: "awake", soar: "awake" };
 
 export type TokenPose = {
   x: number; y: number; z: number; // its middle

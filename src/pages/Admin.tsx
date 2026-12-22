@@ -29,7 +29,7 @@ import { parseQuestions, readTarget, toTsv } from "../../shared/questions";
 import { Dial, Ends, Shown, fmt, fmtOn } from "../Dial";
 import { colorEnds } from "../../shared/color";
 import { storage, useGame } from "../net";
-import { SCREEN_SOUNDS, useSoundRelay } from "../sound";
+import { KIND_MAX, SCREEN_SOUNDS, kindVolumes, setKindVolume, trySound, useSoundRelay, type Kind } from "../sound";
 import * as bgm from "../music";
 import { type ArtKey, saveArt, useArt } from "../art";
 import { Banner, Center, Countdown, Logo, PHASE_LABEL } from "../ui";
@@ -181,17 +181,6 @@ function Music() {
       ) : (
         <span class="bgm-hint">曲がありません。このPCの音楽ファイルを選ぶと、ここで順番に流します（ファイルはアップロードされません）</span>
       )}
-      <label class="bgm-vol">
-        音量
-        <input
-          type="range"
-          min={0.05}
-          max={1}
-          step={0.05}
-          value={m.volume}
-          onInput={(e) => bgm.setVolume(Number((e.target as HTMLInputElement).value))}
-        />
-      </label>
       <button class="secondary small" onClick={() => pick.current?.click()}>
         {m.tracks.length ? "曲を追加" : "曲を選ぶ"}
       </button>
@@ -213,7 +202,45 @@ function Music() {
         </button>
       )}
       {now && !m.playing && <span class="bgm-hint">停止中</span>}
+      <Volumes volume={m.volume} low={m.low} />
     </section>
+  );
+}
+
+// The volumes for the room, set once at the rehearsal and kept in this browser.
+const KINDS: [Kind, string, string][] = [
+  ["show", "結果・表彰の音", "正解発表、ドラムロール、オープニングなど"],
+  ["game", "進行・回答の音", "出題、残り時間、回答の受付など"],
+  ["toys", "キャラクターの音", "ジャンプ、拍手、サンタの鈴など"],
+];
+function Volumes({ volume, low }: { volume: number; low: number }) {
+  const [kinds, setKinds] = useState(kindVolumes());
+  const set = (k: Kind, v: number) => (setKindVolume(k, v), setKinds(kindVolumes()));
+  const reset = () => {
+    if (!confirm("音量をすべて最初の設定に戻します。よろしいですか？")) return;
+    bgm.setVolume(0.5);
+    bgm.setLow(bgm.LOW);
+    KINDS.forEach(([k]) => set(k, 1));
+  };
+  const row = (name: string, hint: string, v: number, max: number, on: (v: number) => void, hear?: () => void) => (
+    <div class="vol">
+      <span class="vol-name">{name}<small>{hint}</small></span>
+      <input type="range" aria-label={name} min={0} max={max} step={max > 1 ? 0.05 : 0.01} value={v} onInput={(e) => on(Number((e.target as HTMLInputElement).value))} />
+      <span class="vol-num">{Math.round(v * 100)}%</span>
+      {hear ? <button class="secondary small" onClick={hear}>試聴</button> : <span />}
+    </div>
+  );
+  return (
+    <details class="vols" open={storage.get("vols-shut") !== "1"} onToggle={(e) => storage.set("vols-shut", e.currentTarget.open ? "0" : "1")}>
+      <summary>音量</summary>
+      {row("BGM", "ふだんの大きさ", volume, 1, bgm.setVolume)}
+      {row("効果音が鳴る間のBGM", "BGMを100%としたときの大きさ", low, 1, bgm.setLow, bgm.holdLow)}
+      {KINDS.map(([k, name, hint]) => row(name, hint, kinds[k], KIND_MAX, (v) => set(k, v), () => trySound(k)))}
+      <p class="bgm-hint">
+        音量はこのブラウザに保存されます。本番も、リハーサルと同じPC・ブラウザ・URLで開いてください。
+        <button class="link" onClick={reset}>最初の設定に戻す</button>
+      </p>
+    </details>
   );
 }
 

@@ -5274,17 +5274,19 @@ label.check {
   opacity: 0.75;
   font-size: 0.9em;
 }
-.bgm-vol {
-  display: inline-flex;
+.vols { flex: 1 0 100%; }
+.vols summary { cursor: pointer; font-weight: 700; }
+.vol {
+  display: grid;
+  grid-template-columns: minmax(150px, 270px) minmax(120px, 360px) 3.4em 5em;
   align-items: center;
-  gap: 6px;
-  font-weight: 700;
+  gap: 4px 14px;
+  padding: 5px 0;
 }
-.bgm-vol input {
-  padding: 0;
-  border: 0;
-  width: 120px;
-}
+.vol-name { font-weight: 700; line-height: 1.25; }
+.vol-name small { display: block; font-weight: 400; opacity: 0.75; }
+.vol input { padding: 0; border: 0; width: 100%; }
+.vol-num { text-align: right; font-variant-numeric: tabular-nums; }
 
 /* 島耕作特別賞's pictures, in the admin's BGM row */
 .art-pick { display: inline-flex; align-items: center; gap: 6px; }

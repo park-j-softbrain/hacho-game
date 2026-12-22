@@ -9,7 +9,7 @@ export const GAP_DOTS_MS = 1400; // from the first dot starting to drop to the l
 export const GAP_BAND_AT = 3300; // the band comes up
 
 // ticks every `step` points: a multiple of the band width, at most about 7 of them
-function tickStep(top: number, width: number): number {
+export function tickStep(top: number, width: number): number {
   for (const k of [1, 2, 5, 10, 20, 50]) if (top / (width * k) <= 7) return width * k;
   return width * 100;
 }

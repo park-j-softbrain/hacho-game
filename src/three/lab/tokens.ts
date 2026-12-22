@@ -51,7 +51,7 @@ export default async function (lab: Lab) {
       ["바늘 접근", "tense", 0], ["우승", "joy", 0, { gilt: 1 }], ["아깝다", "close", 0], ["꼴찌", "last", 0], ["박수·환호", "clap", 0], ["미제출", "missed", 0, { dull: 1 }],
       ["발표 전 기도", "pray", 0], ["3위", "glad", 0, { gilt: 0.55 }], ["2위", "glad", 0, { gilt: 0.12 }], ["1위 왕관", "joy", 0, { gilt: 1, crown: true }], ["성으로 비행", "soar", 0], ["성을 보고 감탄", "awe", 0],
     ];
-    const COLS = 8, GX = 2.35, GY = 2.55, LOOP = 4.2, at = (i: number) => [((i % COLS) - (COLS - 1) / 2) * GX, 7.4 - Math.floor(i / COLS) * GY];
+    const COLS = 8, GX = 2.35, GY = 2.55, LOOP = 9.4, at = (i: number) => [((i % COLS) - (COLS - 1) / 2) * GX, 7.4 - Math.floor(i / COLS) * GY];
     const back = new THREE.Mesh(new THREE.PlaneGeometry(90, 60), new THREE.MeshBasicMaterial({ color: 0x0a2350, fog: false })); back.position.set(0, 5, 17); lab.scene.add(back);
     ALL.forEach(([name], i) => {
       const c = document.createElement("canvas"); c.width = 512; c.height = 96; const g = c.getContext("2d")!; g.font = "700 58px 'Apple SD Gothic Neo','Noto Sans KR',sans-serif"; g.textAlign = "center"; g.textBaseline = "middle"; g.fillStyle = "#ffe9b0"; g.fillText(name, 256, 50);
@@ -59,7 +59,7 @@ export default async function (lab: Lab) {
     });
     crown.scale.setScalar(0.6);
     return {
-      length: LOOP * 12,
+      length: LOOP * 6,
       at(t: number) {
         lab.lit = 0.95; lab.look([0, 4.9, 34.7, 0, 4.9, 0]); set.begin(t, lab.camera); const u = t % LOOP; crown.visible = true;
         for (let i = 0; i < Math.min(n, ALL.length); i++) {

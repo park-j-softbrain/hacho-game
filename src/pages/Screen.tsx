@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "preact/hooks";
 import { endLabel } from "../../shared/color";
-import { type Board, type Extreme, HOWTO_EXAMPLE, HOWTO_STEPS, type View, pointsFor, scaleOf, snap } from "../../shared/game";
+import { type Board, type Extreme, HOWTO_EXAMPLE, HOWTO_STEPS, type View, gotRight, pointsFor, scaleOf, snap } from "../../shared/game";
 import { GapChart } from "../GapChart";
 import { Dial, Ends, Shown, dialAt, fmt, fmtOn } from "../Dial";
 import { Finale } from "../Finale";
@@ -756,7 +756,7 @@ function FreeBoard({ view, intro }: { view: View; intro: boolean }) {
         {view.tables
           .filter((t) => texts.has(t.n))
           .map((t) => {
-            const right = judged && (view.result!.points[t.n] ?? 0) < 0;
+            const right = judged && gotRight(view.result, t.n);
             return (
               <div class={`table-chip on free-chip${judged ? (right ? " right" : " wrong") : ""}`}>
                 <span class="table-chip-no">{t.n}</span>
@@ -772,7 +772,7 @@ function FreeBoard({ view, intro }: { view: View; intro: boolean }) {
 
 function FreeResult({ view }: { view: View }) {
   const result = view.result!;
-  const right = view.tables.filter((t) => (result.points[t.n] ?? 0) < 0);
+  const right = view.tables.filter((t) => gotRight(result, t.n));
   const worth = right.length ? -(result.points[right[0].n] ?? 0) : 0;
   // the first word big; any other accepted words on a line of their own
   const [shown, ...also] = (result.answer ?? "").split(/[/／]/).map((x) => x.trim()).filter(Boolean);

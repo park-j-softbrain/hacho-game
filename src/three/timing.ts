@@ -4,14 +4,22 @@
 export const LAUNCH = 1.1;
 export const FLY = 1.5;
 export const flyGap = (n: number) => Math.min(0.25, 3 / Math.max(1, n)); // so that they all land in about the same time, few tables or many
+export const DOWN = 1.1; // and back down to the ice when the question is over (each up to .32 later)
 export const LANDED = LAUNCH + 3 + FLY; // the last one is down by now
 export const SKIM = LANDED + 0.3; // full: the camera flies past the answers
 
 // From 正解発表: the needle searches, the lights go out, the answer lands, the closest table turns gold.
 export const CUTS = {
-  full: { needle: 0.3, dark: 3.4, boom: 4.8, win: 7, back: 9.4, end: 11 },
-  short: { needle: 0.2, dark: 2.2, boom: 3, win: 4.6, back: 6.5, end: 8 },
+  full: { needle: 0.3, dark: 3.4, boom: 4.8, win: 7, back: 11.7, end: 13.3 },
+  short: { needle: 0.2, dark: 2.2, boom: 3, win: 4.6, back: 9.3, end: 10.8 },
 };
+// win – back: the camera stays with the closest table for its routine (ROUTINE)
+export const ROUTINE = { flip: 0.3, spin: 1.35, twirl: 4.65, end: 5.6 }; // seconds after it turns gold; toykit.ts acts it out, moves3d.ts has its sounds
+// a free question, from 正解発表: a drumroll, the answer (some dance, the snow comes down on the others), and the camera back
+export const FREE = { done: 2, back: 8 };
+// 途中経過, from its start: the friends go up in a puff of snow, nameless ones drop in worst first (at GapChart's and gap_show.mp3's
+// times), and once the band is lit they feel it
+export const GAPS = { drop: 1.2, over: 1.4, fall: 0.45, feel: 3.3 };
 export type Cut = keyof typeof CUTS;
 
 // The 特別賞 on /screen3d: from the press, the camera takes off after a star, over the forest and a saddle in the

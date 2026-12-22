@@ -40,4 +40,5 @@ export const STAND = {
   sky: [3, 25, 49, 0, -1, -3], // from above: the lake, the dial, the cabin's lights
   howto: [9.5, 6.6, 36, 9.5, 7.9, 0], // the dial on the left, room for the card on the right
   wide: [0, 6, 34.5, 0, 4.7, 0],
+  gaps: [0, 10.5, 32.2, 0, 3.7, 3], // 途中経過: a little from above, so that nobody hides behind another
 };

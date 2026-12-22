@@ -20,9 +20,9 @@ type Tree = { top: THREE.Vector3; hook(i: number, n: number, out: THREE.Vector3)
 
 // seconds after the second press: the ball leaves the tree, lands on its step
 const HIT: Record<number, { go: number; land: number }> = { 3: { go: 0.03, land: 0.55 }, 2: { go: 0.02, land: 0.5 }, 1: { go: 2.3, land: 3 } };
-const CROWN = 5.1; // the crown settles on 1位, and the biggest fireworks
+export const CROWN = 5.1; // the crown settles on 1位, and the biggest fireworks
 const BOT = [3.2, 4.8]; // the mascot's flight
-const SANTA = [6.4, 11.4];
+export const SANTA = [6.4, 11.4];
 const REST = 14; // from here the picture only breathes
 
 const G0 = 0.75; // the snow round the tree
@@ -71,6 +71,7 @@ const SHOW: Shell[] = [
   shell(8.4, -11, 16, 6, 0), shell(8.8, 14, 16, 6.5, 4), shell(9.3, -18, 12, 6, 3, RING), shell(9.7, 20, 13, 6, 1),
   shell(10.3, -13, 15, 8, 0, WILLOW), shell(10.5, 13, 15.5, 8, 0, WILLOW), shell(10.9, 21, 11, 5, 2), shell(11, -21, 11, 5, 1), shell(12, -12, 15, 6, 5), shell(12.7, 13, 14.5, 6, 0),
 ];
+export const BURSTS = SHOW.map((x) => x.t); // for the sounds (moves3d.ts)
 const BEAT = 3.4; // at rest, one every so many seconds
 function shellsAt(t: number): Shell[] {
   const out = t < 17 ? SHOW.filter((x) => t > x.t - 1 && t < x.t + 4) : [];

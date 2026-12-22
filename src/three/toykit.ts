@@ -3,6 +3,7 @@
 import * as THREE from "three";
 import { mergeVertices } from "three/addons/utils/BufferGeometryUtils.js";
 import { at, ball, merge, skin, sweep, tint } from "./friends";
+import { ROUTINE } from "./timing";
 import type { TokenPose } from "./tokens";
 
 export const V = (x: number, y: number, z: number) => new THREE.Vector3(x, y, z);
@@ -11,7 +12,7 @@ export const mix = (a: number, b: number, t: number) => a + (b - a) * t;
 const hash = (n: number) => { const s = Math.sin(n * 127.1 + 3.7) * 43758.5453; return s - Math.floor(s); };
 
 // No yellow or orange: only the winner is gold. Neighbours are far apart, also with the row behind (12 further on)
-const TAU = Math.PI * 2;
+const TAU = Math.PI * 2, clamp = (x: number) => Math.min(1, Math.max(0, x));
 const TEAMS = [0xe80f1c, 0x0799ff, 0xd3deff, 0x0f9a30, 0xff2f8c, 0x6a26f0].map((c) => new THREE.Color(c));
 const block = (i: number) => Math.floor(i / 12) % 2;
 export const teamOf = (i: number) => TEAMS[(i + 3 * block(i)) % 6];
@@ -71,7 +72,7 @@ const picture = (w: number, h: number, draw: (g: CanvasRenderingContext2D) => vo
   const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8; t.premultiplyAlpha = true; return t;
 };
 // all numbers on one sheet, 8 in a row, each as large as its square allows
-export const numberSheet = (numbers: number[]) => { const rows = Math.ceil(numbers.length / 8), S = 256; return { rows, map: picture(8 * S, rows * S, (g) => {
+export const numberSheet = (numbers: (number | string)[]) => { const rows = Math.ceil(numbers.length / 8), S = 256; return { rows, map: picture(8 * S, rows * S, (g) => {
   g.textAlign = "center"; g.fillStyle = "#fff"; g.strokeStyle = "#fff"; g.lineWidth = 5; g.lineJoin = "round";
   numbers.forEach((no, i) => {
     const s = String(no), font = (px: number) => { g.font = `900 ${px}px "Zen Maru Gothic",sans-serif`; }; font(100);
@@ -126,7 +127,7 @@ export const faceSheet = (ink: string, mouth: string, cheeks: string) => picture
 });
 
 // Little signs over a figure, readable from the back of the room: all on one sheet, drawn as flat pictures
-export const MARKS = { ask: 0, dots: 1, bang: 2, check: 3, note: 4, heart: 5, sweat: 6, tear: 7, zed: 8, spark: 9, star: 10 };
+export const MARKS = { ask: 0, dots: 1, bang: 2, check: 3, note: 4, heart: 5, sweat: 6, tear: 7, zed: 8, spark: 9, star: 10, cloud: 11 };
 const markSheet = () => picture(4 * 160, 3 * 160, (g) => {
   g.lineCap = g.lineJoin = "round"; g.textAlign = "center"; g.textBaseline = "middle";
   const both = (d: string, fill: string, edge = "#0b1a44", w = 9) => { const q = new Path2D(d); g.strokeStyle = edge; g.lineWidth = w * 2; g.stroke(q); g.fillStyle = fill; g.fill(q); };
@@ -144,6 +145,7 @@ const markSheet = () => picture(4 * 160, 3 * 160, (g) => {
     if (m === "tear") both("M80 34 C98 70 110 86 110 104 C110 122 97 134 80 134 C63 134 50 122 50 104 C50 86 62 70 80 34Z", "#8fdcff", "#1c5fc0", 4);
     if (m === "zed") bold("M46 40 L114 40 L46 120 L114 120", 17, "#cfe6ff");
     if (m === "spark") both("M80 10 C86 58 102 74 150 80 C102 86 86 102 80 150 C74 102 58 86 10 80 C58 74 74 58 80 10Z", "#fff6c8", "#ffc93c", 3);
+    if (m === "cloud") { both("M40 100 C14 100 12 66 38 64 C38 36 76 28 88 50 C108 34 136 50 128 72 C152 78 146 100 124 100Z", "#56658c", "#0b1a44", 5); g.strokeStyle = "#8fc8ff"; g.lineWidth = 8; for (const x of [48, 78, 108]) g.stroke(new Path2D(`M${x} 114 L${x - 8} 138`)); }
     if (m === "star") { let d = ""; for (let k = 0; k < 10; k++) { const a = (k / 10) * TAU - Math.PI / 2, r = k % 2 ? 28 : 62; d += `${k ? "L" : "M"}${80 + Math.cos(a) * r} ${84 + Math.sin(a) * r}`; } both(d + "Z", "#ffd23c", "#7a4a00", 5); }
     g.restore();
   });
@@ -167,12 +169,15 @@ export class Marks {
 
 // How it moves, in units of its radius. The hands: [out to its side, up, forward]; r is on the right of the picture
 type Hand = [number, number, number];
-export type Act = { x: number; y: number; tall: number; tilt: number; lean: number; turn: number; r: Hand; l: Hand; face: number; marks: number; mark: { pic: number; x: number; y: number; size: number; rot: number }[] };
-const act: Act = { x: 0, y: 0, tall: 1, tilt: 0, lean: 0, turn: 0, r: [0, 0, 0], l: [0, 0, 0], face: 0, marks: 0, mark: Array.from({ length: 4 }, () => ({ pic: 0, x: 0, y: 0, size: 0, rot: 0 })) };
+export type Act = { x: number; y: number; tall: number; tilt: number; lean: number; turn: number;
+  up: number; spin: number; flip: number; roll: number; // tricks: all of it lifted, then turned about its middle: like a top, head over heels, or sideways
+  split: number; // its legs apart, 0–1
+  r: Hand; l: Hand; face: number; marks: number; mark: { pic: number; x: number; y: number; size: number; rot: number }[] };
+const act: Act = { x: 0, y: 0, tall: 1, tilt: 0, lean: 0, turn: 0, up: 0, spin: 0, flip: 0, roll: 0, split: 0, r: [0, 0, 0], l: [0, 0, 0], face: 0, marks: 0, mark: Array.from({ length: 4 }, () => ({ pic: 0, x: 0, y: 0, size: 0, rot: 0 })) };
 export function move(p: TokenPose, i: number, now: number): Act {
   const a = act, s = p.felt, h = hash(i), t = now + h * 9, side = h > 0.5 ? 1 : -1, w = ss(0, 0.35, s), F = FACES, sin = Math.sin;
   const shut = (t % (2.8 + h * 1.6)) < 0.13, eyes = (f: number) => (shut ? F.blink : f);
-  a.x = a.y = a.lean = 0; a.marks = 0; a.tall = 1 + 0.012 * sin(t * 2.2); a.tilt = 0.045 * sin(t * 1.3); a.turn = 0.13 * sin(t * 0.8); a.face = eyes(F.open);
+  a.x = a.y = a.lean = a.up = a.spin = a.flip = a.roll = a.split = 0; a.marks = 0; a.tall = 1 + 0.012 * sin(t * 2.2); a.tilt = 0.045 * sin(t * 1.3); a.turn = 0.13 * sin(t * 0.8); a.face = eyes(F.open);
   const to = (o: Hand, x: number, y: number, z: number, k = w) => { o[0] = mix(o[0], x, k); o[1] = mix(o[1], y, k); o[2] = mix(o[2], z, k); };
   const hands = (x: number, y: number, z: number, k = w) => { to(a.r, x, y, z, k); to(a.l, x, y, z, k); };
   const near = side > 0 ? a.r : a.l, off = side > 0 ? a.l : a.r; // the hand it uses, and the other
@@ -184,6 +189,22 @@ export function move(p: TokenPose, i: number, now: number): Act {
   const look = (d: number, k = 1) => { a.turn = 0.3 * d * k; a.face = eyes(d < 0 ? F.left : F.right); };
   const clap = (k = w) => { const b = t * 8.5, open = Math.abs(sin(b)); a.face = eyes(F.happy); a.y += 0.13 * Math.abs(sin(b / 2)) * k; a.tilt = 0.07 * sin(b / 2) * k; hands(0.19 + 0.5 * open, 0.27, 1.06 - 0.12 * open, k); };
   const cheer = (k = w, high = 0.3) => { const b = t * 5.2; a.face = F.happy; a.y += high * Math.abs(sin(b)) * k; a.tall = 1 + (0.14 * Math.abs(sin(b)) - 0.07) * k; a.tilt = 0.1 * sin(b) * k; hands(1.13, 0.74 + 0.12 * sin(t * 10.4), 0.2, k); };
+  // ---- tricks: `at` seconds into one of `long` seconds; before and after it they do nothing ----
+  const bump = (at: number) => { if (at > 0) a.tall -= 0.24 * Math.exp(-at * 7) * Math.cos(at * 17); }; // down again
+  const leap = (at: number, long: number, high: number) => { const u = at / long; if (u <= 0) return -1; if (u >= 1) { if (at < long + 0.8) bump(at - long); return -1; } a.up += high * 4 * u * (1 - u); a.tall += 0.1 * sin(u * Math.PI); return u; };
+  const flip = (at: number, long = 0.8, high = 1.6, turns = 1) => { const u = leap(at, long, high); if (u < 0) return; a.flip = -TAU * turns * ss(0.08, 0.92, u); a.face = F.happy; a.tilt = a.turn = 0; hands(0.72, 0.1, 0.85, sin(u * Math.PI)); };
+  const twirl = (at: number, long = 0.8, high = 0.9, turns = 2) => { const u = leap(at, long, high); if (u < 0) return; a.spin = side * TAU * turns * (1 - (1 - u) ** 1.7); a.face = F.happy; a.tilt = a.turn = 0; hands(0.5, 1.12, 0.2, sin(u * Math.PI)); };
+  const wheel = (at: number, long = 0.9) => { const u = leap(at, long, 0.7); if (u < 0) return; a.roll = -side * TAU * ss(0, 1, u); a.split = sin(u * Math.PI); a.face = F.happy; hands(1.1, 0.8, 0.2, sin(u * Math.PI)); };
+  // over onto its head, round and round with its legs in the air, and up again; with `hold` it ends on one hand, quite still
+  const headspin = (at: number, long = 2.6, hold = 0) => {
+    if (at <= 0 || at >= long + hold) { if (at > 0 && at < long + hold + 0.8) bump(at - long - hold); return; }
+    const over = ss(0, 0.35, at), back = ss(long + hold - 0.35, long + hold, at), still = hold ? ss(long - 0.55, long - 0.3, at) : 0, u = clamp((at - 0.2) / (long - 0.6));
+    a.roll = side * (Math.PI * over + Math.PI * back - 0.62 * still * (1 - back)); a.up = 0.62 * over * (1 - back) + 0.5 * sin(over * Math.PI) + 0.5 * sin(back * Math.PI);
+    a.spin = side * TAU * 5 * (1 - (1 - u) ** 1.6); a.split = over * (1 - back) * (0.75 + 0.25 * sin(at * 16) * (1 - still)); a.tilt = a.turn = a.lean = 0; a.y = 0; a.tall = 1;
+    a.face = still > 0.5 ? F.proud : F.happy; hands(1.16, 0.62, 0.15, over * (1 - back)); if (still > 0) { to(near, 0.95, -0.4, 0.5, still); pop(MARKS.spark, at - long + 0.3, hold, 0.8, -side * 1.1, 1.0); }
+  };
+  const trick = (which: number, at: number) => { const n = Math.floor(which * 5); if (n === 0) flip(at); else if (n === 1) twirl(at); else if (n === 2) wheel(at); else if (n === 3) twirl(at, 0.95, 1.5, 3); else flip(at, 1, 2.1, 2); };
+  const born = Math.round(now - s); // another trick each time, the same all through it
   const rest = -0.3 + 0.03 * sin(t * 2.2 - 0.6); a.r[0] = a.l[0] = 1.08; a.r[1] = a.l[1] = rest; a.r[2] = a.l[2] = 0.3;
 
   switch (p.feel) {
@@ -194,7 +215,7 @@ export function move(p: TokenPose, i: number, now: number): Act {
     }
     case "join": {
       if (s < 2.5) { // awake with a great hop: hello!
-        const up = hop(s, 0.65, 0.85), g = ss(0.45, 0.7, s) * ss(2.5, 2.2, s); a.face = s < 0.2 ? F.wide : F.happy; a.turn = 0; hands(1.12, 0.75, 0.25, up); wave(near, g); a.tilt = -side * 0.1 * g;
+        const g = ss(0.7, 0.95, s) * ss(2.5, 2.2, s); a.face = s < 0.2 ? F.wide : F.happy; a.turn = 0; if (h < 0.5) twirl(s, 0.65, 1.3); else flip(s, 0.65, 1.3); wave(near, g); a.tilt = -side * 0.1 * g;
         for (const [k, x, y] of [[0, -1.15, 0.75], [0.12, 1.2, 0.45], [0.22, 0.2, 1.75]]) pop(MARKS.spark, s - 0.1 - k, 0.9, 0.6, x, y);
         break;
       }
@@ -205,6 +226,8 @@ export function move(p: TokenPose, i: number, now: number): Act {
       if (what === 3) { wave(near, k); a.face = eyes(F.happy); a.tilt = -side * 0.08 * k; }
       if (what === 4) { const y = ss(0.4, 1, u) * ss(2.9, 2.3, u); if (y > 0.3) a.face = F.yawn; a.tall += 0.09 * y; a.lean = -0.12 * y; to(near, 0.5, 0.62, 0.98, y); to(off, 1.1, 0.95, 0.1, y); }
       if (what === 5) { const b = t * 4.6; a.face = F.happy; a.tilt = 0.16 * sin(b) * k; a.x = 0.1 * sin(b) * k; a.y = 0.07 * Math.abs(sin(b)) * k; to(a.r, 1.1, 0.25 + 0.4 * sin(b), 0.4, k); to(a.l, 1.1, 0.25 - 0.4 * sin(b), 0.4, k); pop(MARKS.note, u - 0.3, per - 0.8, 0.5); }
+      if (what === 0) headspin(u - 0.4, 2.4);
+      if (what === 7) { if (hash(n + i * 5) < 0.5) twirl(u - 0.5); else wheel(u - 0.5); wave(near, ss(1.6, 1.8, u) * ss(per, per - 0.4, u)); }
       if (what === 6) { a.y = 0.2 * Math.abs(sin(t * 4.4)) * k; a.face = eyes(F.happy); hands(1.12, 0.05, 0.3, k); }
       break;
     }
@@ -212,7 +235,8 @@ export function move(p: TokenPose, i: number, now: number): Act {
       const nod = Math.max(0, sin(t * 2.4)) * (sin(t * 0.7) > -0.2 ? 1 : 0); a.lean = 0.13 * nod; a.turn *= 0.6; a.face = eyes(sin(t * 0.5 + h * 6) > 0.6 ? F.happy : F.open); hands(0.8, -0.42, 0.72); break;
     }
     case "pump": {
-      const b = t * 6.2, k = sin(b); a.face = F.proud; a.y = 0.2 * Math.abs(k) * w; a.tilt = 0.09 * k * w; to(a.r, 1.02, 0.35 + 0.6 * Math.max(0, k), 0.45); to(a.l, 1.02, 0.35 + 0.6 * Math.max(0, -k), 0.45); pop(MARKS.bang, (t * 0.8) % 2.4, 1.3); break;
+      const b = t * 6.2, k = sin(b); a.face = F.proud; a.y = 0.2 * Math.abs(k) * w; a.tilt = 0.09 * k * w; to(a.r, 1.02, 0.35 + 0.6 * Math.max(0, k), 0.45); to(a.l, 1.02, 0.35 + 0.6 * Math.max(0, -k), 0.45); pop(MARKS.bang, (t * 0.8) % 2.4, 1.3);
+      const q = (s + 0.1 * (i % 6)) % 3.2; if (q < 1.7) { a.y = a.tilt = 0; trick(hash(i * 1.9 + Math.floor((s + 0.1 * (i % 6)) / 3.2)), q - 0.15); } break;
     }
     case "think": {
       const per = 3.6 + h, n = Math.floor(t / per), u = t - n * per, d = hash(n + i * 3.3);
@@ -227,14 +251,15 @@ export function move(p: TokenPose, i: number, now: number): Act {
       break;
     }
     case "done": {
-      if (s < 1.7) { const up = hop(s, 0.55, 0.7), g = ss(1.7, 1.4, s); a.face = F.happy; a.turn = 0; to(near, 0.98, 1.0, 0.3, g); to(off, 1.0, -0.12, 0.35, g); a.tilt = -side * 0.1 * g + 0.05 * up; pop(MARKS.check, s - 0.08, 1.75, 0.85, -side * 0.82, 1.22); break; }
+      if (s < 2) { const g = ss(0.7, 0.85, s) * ss(2, 1.7, s); a.face = F.happy; a.turn = 0; to(near, 0.98, 1.0, 0.3, g); to(off, 1.0, -0.12, 0.35, g); a.tilt = -side * 0.1 * g; trick(hash(i * 2.9 + born), s); pop(MARKS.check, s - 0.08, 1.75, 0.85, -side * 0.82, 1.22); break; }
       const per = 4 + h * 1.5, n = Math.floor(t / per), u = t - n * per, d = hash(n * 5.1 + i), k = ss(0, 0.35, u) * ss(per, per - 0.4, u); hands(1.0, -0.2, 0.42, 1); // at ease, hands on its hips
       a.face = eyes(d < 0.35 ? F.proud : F.open);
       if (d > 0.35 && d < 0.7) { const b = t * 3.4; a.tilt = 0.09 * sin(b) * k; a.face = F.happy; pop(MARKS.note, u - 0.3, per - 0.8, 0.46); } // humming
+      if (d < 0.12) headspin(u - 0.3, 2.3, 0.8); // so sure of its answer
       if (d >= 0.7) look(d < 0.85 ? -1 : 1, k); // how are the others doing?
       break;
     }
-    case "whee": a.face = F.happy; break; // the flight itself is below
+    case "whee": a.face = F.happy; a.spin = side * TAU * 2 * ss(0.15, 1.35, s); break; // the flight itself is below
     case "nervous": {
       if (s < 1.25) { // down with a bump, seeing stars
         a.tall = 1 - 0.32 * Math.exp(-s * 6) * Math.cos(s * 16); a.face = F.dizzy; a.tilt = 0.14 * sin(s * 9) * (1 - s / 1.25); hands(1.12, 0.1, 0.4, 1);
@@ -249,11 +274,17 @@ export function move(p: TokenPose, i: number, now: number): Act {
       if (k > 0.25) mark(MARKS.bang, side * 0.95, 1.2, 0.72 * ss(0.25, 0.6, k)); break;
     }
     case "joy": {
-      if (p.crown) { a.tall = 1; a.tilt = 0; a.turn *= 0.5; a.face = eyes(F.happy); wave(near); to(off, 0.98, -0.16, 0.4); break; } // the crown is drawn elsewhere, so the king only waves
-      cheer(w, 0.42); a.tall += 0.03; const u = (t * 0.7) % 1; mark(Math.floor(t * 0.7) % 2 ? MARKS.heart : MARKS.note, (Math.floor(t * 0.7) % 2 ? -1 : 1) * 1.02, 0.95 + 0.75 * u, 0.5 * Math.min(1, u * 6, (1 - u) * 4), 0.25 * sin(u * 6)); break;
+      if (p.crown) { a.tall = 1; a.tilt = 0; a.turn *= 0.5; a.face = eyes(F.happy); wave(near); to(off, 0.98, -0.16, 0.4); a.spin = side * TAU * ss(0, 0.9, (s % 6) - 4.6); break; } // the crown is drawn elsewhere, so the king only waves, and turns on the spot
+      const c = s % 9.4; if (c < 5.8) { // its whole routine, then a cheer to the front, and again
+        a.y = a.tilt = 0; a.face = F.happy; const g = (from: number, till: number) => ss(from, from + 0.15, c) * ss(till, till - 0.15, c);
+        const R = ROUTINE; if (c < R.spin - 0.1) flip(c - R.flip, 0.9, 1.7); else if (c < R.twirl - 0.05) headspin(c - R.spin, 2.2, 1); else twirl(c - R.twirl, 0.85, 1.3, 3);
+        hands(1.13, 0.85, 0.2, g(5.45, 5.8)); if (c > R.spin && c < R.twirl) break;
+      } else cheer(w, 0.42);
+      const u = (t * 0.7) % 1; mark(Math.floor(t * 0.7) % 2 ? MARKS.heart : MARKS.note, (Math.floor(t * 0.7) % 2 ? -1 : 1) * 1.02, 0.95 + 0.75 * u, 0.5 * Math.min(1, u * 6, (1 - u) * 4), 0.25 * sin(u * 6)); break;
     }
     case "glad": { // 3位 is glad, 2位 a little prouder: it stands higher (world.ts gilds them .55 and .12)
-      cheer(w, p.gilt > 0.3 ? 0.14 : 0.22); if (p.gilt > 0.3) { wave(near); to(off, 0.98, -0.16, 0.4); } pop(MARKS.note, (t * 0.9) % 2.6, 1.5, 0.45); break;
+      cheer(w, p.gilt > 0.3 ? 0.14 : 0.22); if (p.gilt > 0.3) { wave(near); to(off, 0.98, -0.16, 0.4); } pop(MARKS.note, (t * 0.9) % 2.6, 1.5, 0.45);
+      const q = s % 6; if (q > 1.2 && q < 2.9) { a.y = a.tilt = 0; if (p.gilt > 0.3) twirl(q - 1.25, 0.9, 0.9, 2); else flip(q - 1.25, 0.9, 1.3); } if (q > 3.6 && q < 5) { a.y = a.tilt = 0; twirl(q - 3.65, 0.8, 0.8, 2); } break;
     }
     case "close": { // so nearly!
       if (s < 0.75) { hop(s, 0.4, 0.4); a.face = F.wide; hands(1.12, 0.6, 0.3, w); pop(MARKS.bang, s, 0.75); break; }
@@ -262,17 +293,42 @@ export function move(p: TokenPose, i: number, now: number): Act {
     }
     case "last": {
       if (s < 1) { a.y = 0.28 * Math.exp(-s * 5) * Math.abs(sin(s * 9)); a.tall = 1.1; a.turn = a.tilt = 0; a.face = F.shock; hands(0.9, 0.42, 0.72, ss(0, 0.12, s)); pop(MARKS.bang, s, 1, 0.8); break; }
-      const k = ss(1, 1.7, s); a.tall = mix(1.1, 0.86, k); a.lean = 0.16 * k; a.tilt = side * 0.08 * k + 0.02 * sin(t * 0.9); a.turn *= 0.4; a.face = F.cry; hands(0.96, -0.66, 0.4, k);
+      const k = ss(1, 1.7, s); a.tall = mix(1.1, 0.86, k); a.lean = 0.16 * k; a.tilt = side * 0.08 * k + 0.02 * sin(t * 0.9); a.turn *= 0.4; a.face = F.cry; hands(0.96, -0.66, 0.4, k); const down = ss(1.15, 1.5, s) * ss(6.2, 5.7, s); a.roll = side * 1.42 * down; a.up = -0.12 * down + 0.16 * Math.abs(sin((s - 1.5) * 9)) * Math.exp(-(s - 1.5) * 5) * (s > 1.5 ? 1 : 0); a.split = 0.5 * down;
       for (const q of [0, 0.5]) { const u = (t * 0.75 + q) % 1; mark(MARKS.tear, (q ? -1 : 1) * (0.86 + 0.12 * u), 0.5 - 1.1 * u * u, 0.32 * k * Math.min(1, u * 6, (1 - u) * 5)); }
       break;
     }
+    case "buried": {
+      if (s < 0.3) { a.face = F.shock; a.lean = -0.15; hands(0.7, 1.05, 0.4, ss(0, 0.15, s)); pop(MARKS.bang, s, 0.4); break; } // what is that up there?
+      const e = s - 0.3, shake = ss(3.4, 3.6, s) * ss(4.6, 4.4, s); a.tall = 0.93 - 0.4 * Math.exp(-e * 7) * Math.cos(e * 15); a.turn = 0.35 * sin(t * 22) * shake; a.tilt = side * 0.07 + 0.05 * sin(t * 1.1); hands(1.12, -0.1, 0.5, 1);
+      a.face = s < 1.8 ? F.dizzy : shake > 0.2 ? F.squeeze : eyes(s < 3.4 ? F.up : F.sad);
+      if (s < 1.8) for (let k = 0; k < 3; k++) { const b = s * 6 + (k * TAU) / 3; mark(MARKS.star, 0.62 * Math.cos(b), 1.24 + 0.13 * sin(b), 0.3 * ss(0.3, 0.45, s) * ss(1.8, 1.6, s)); }
+      break;
+    }
+    case "boast": { // one great hop, then hands on its hips and its nose in the air; now and then a trick
+      const q = (s + h * 5) % 8.5;
+      if (s < 1.1) { flip(s, 0.95, 1.5); break; }
+      if (q > 5.6 && q < 7.4) { trick(hash(i * 2.1 + Math.round((s + h * 5 - q) * 3)), q - 5.7); break; }
+      const ha = Math.max(0, sin(t * 0.9)), b = Math.abs(sin(t * 7)) * ha; a.lean = -0.2 - 0.05 * b; a.tall = 1.06 + 0.04 * b; a.turn = 0.22 * sin(t * 0.7); a.tilt = 0.05 * sin(t * 1.4); a.face = ha > 0.45 ? F.happy : F.proud;
+      hands(1.02, -0.14, 0.5, 1); if (h > 0.55) to(near, 1.05, 0.72 + 0.1 * sin(t * 5), 0.45, ss(0.2, 0.6, sin(t * 0.6)));
+      pop(MARKS.spark, (t * 0.9) % 2.4, 1.4, 0.6); break;
+    }
+    case "gloom": { // it can't be! Then down on its hands under a cloud of its own, or flat on its side
+      if (s < 0.8) { a.y = 0.25 * Math.exp(-s * 5) * Math.abs(sin(s * 9)); a.tall = 1.08; a.turn = a.tilt = 0; a.face = F.shock; hands(0.86, 0.5, 0.66, ss(0, 0.12, s)); pop(MARKS.bang, s, 0.8, 0.7); break; }
+      const k = ss(0.8, 1.5, s), sob = sin(t * 5) * (sin(t * 0.8) > 0 ? 1 : 0.2); a.face = F.cry; a.turn = 0;
+      if (h < 0.3) { a.roll = side * 1.42 * k; a.up = -0.12 * k; a.split = 0.4 * k; a.tall = 0.95 + 0.02 * sob; hands(0.96, -0.5, 0.45, k); }
+      else { const hit = h > 0.65 ? Math.max(0, sin(t * 6)) * (sin(t * 0.9) > 0.1 ? 1 : 0) : 0; a.lean = (0.1 + 0.05 * sob) * k; a.tall = 1 - 0.2 * k; a.tilt = side * 0.05; hands(0.66, -0.62, 0.92, k); to(near, 0.66, -0.62 + 0.5 * hit, 0.95, k); }
+      mark(MARKS.cloud, 0.06 * sin(t * 0.9), 1.75 + 0.05 * sin(t * 1.7), 1.5 * k);
+      for (const z of [0, 0.5]) { const u = (t * 0.8 + z) % 1; mark(MARKS.tear, (z ? -1 : 1) * (0.8 + 0.2 * u), 0.35 - 1 * u * u, 0.32 * k * Math.min(1, u * 6, (1 - u) * 5)); }
+      break;
+    }
     case "missed": a.tall = mix(1, 0.9, w); a.lean = 0.12 * w; a.tilt = side * 0.07 * w; a.turn *= 0.4; a.face = F.sad; hands(0.96, -0.62, 0.4); break;
-    case "clap": { const per = 3.4 + h * 2; if (hash(Math.floor(t / per) + i * 2.3) > 0.7) cheer(); else clap(); break; } // some of them cheer, in turn
+    case "clap": { const per = 3.4 + h * 2; const n = Math.floor(t / per), d = hash(n + i * 2.3), u = t - n * per; if (d > 0.72) { cheer(); if (u < 1.9) { a.y = a.tilt = 0; a.tall = 1; trick(hash(n * 3.7 + i), u - 0.1); } } else if (d > 0.5) cheer(); else clap(); break; } // some of them cheer, in turn
     case "pray": { a.face = hash(i * 3.7) < 0.3 ? F.shock : F.squeeze; a.x = 0.012 * sin(t * 40); a.lean = 0.1 * w; a.tall = 0.95; a.turn = 0;
       if (hash(i * 3.7) < 0.3) hands(0.5, 0.58 + 0.04 * sin(t * 3), 0.99); // can't look
       else hands(0.15, 0.32, 1.08); break; }
     case "awe": { a.face = shut ? F.blink : F.awe; a.lean = -0.13 * w; a.tall = 1.04 + 0.02 * sin(t * 1.6); a.y = 0.06 * sin(t * 1.4); hands(0.88, 0.36, 0.72); pop(MARKS.spark, (t * 0.8) % 2.6, 1.5, 0.5); break; }
-    case "soar": { a.face = F.happy; a.tall = 1 + 0.16 * w; a.turn = 0.12 * sin(t * 1.7); a.lean = 0.12 * w; a.tilt = (-side * 0.3 + 0.12 * sin(t * 2.4)) * w; to(near, 0.42, 1.32, 0.55); to(off, 1.02, -0.72, -0.1); break; }
+    case "soar": { a.face = F.happy; a.tall = 1 + 0.16 * w; a.turn = 0.12 * sin(t * 1.7); a.lean = 0.12 * w; a.tilt = (-side * 0.3 + 0.12 * sin(t * 2.4)) * w; to(near, 0.42, 1.32, 0.55); to(off, 1.02, -0.72, -0.1);
+      const per = 3.4 + 2 * h, u = (s + h * 4) % per; if (s > 1.6) { if (h < 0.4) a.flip = -TAU * ss(0, 0.9, u); else a.spin = side * TAU * 2 * ss(0, 1.1, u); } break; }
   }
   if (p.fly && p.feel !== "soar") { // stretched, hands ahead, fanning out like the dial it flies to
     const k = p.fly; a.tall = mix(a.tall, 1.17, k); a.tilt = mix(a.tilt, -Math.max(-1, Math.min(1, p.x / 9)) * 0.42, k); a.lean = mix(a.lean, 0.1, k); a.turn *= 1 - k; hands(0.86, 1.02, 0.2, k); if (k > 0.3) { a.face = F.happy; a.marks = 0; }
@@ -281,12 +337,14 @@ export function move(p: TokenPose, i: number, now: number): Act {
 }
 
 // Where that puts it: `stand` turned to the camera with its middle at 0, `body` also squashed and tilted about its feet
-const q = new THREE.Quaternion(), e = new THREE.Euler(0, 0, 0, "YXZ"), v = V(0, 0, 0), s3 = V(1, 1, 1), tmp = new THREE.Matrix4();
+const q = new THREE.Quaternion(), e = new THREE.Euler(0, 0, 0, "YXZ"), v = V(0, 0, 0), s3 = V(1, 1, 1), tmp = new THREE.Matrix4(), q2 = new THREE.Quaternion(), UP = V(0, 1, 0), ACROSS = V(1, 0, 0), OUT = V(0, 0, 1);
+const still = new THREE.Matrix4(); // as `stand`, but not turning with its tricks: for the signs
 export const stand = new THREE.Matrix4(), body = new THREE.Matrix4();
 export function place(p: TokenPose, a: Act, cam: THREE.Camera) {
   const dx = cam.position.x - p.x, dy = cam.position.y - p.y, dz = cam.position.z - p.z;
   e.set(-0.75 * Math.atan2(dy, Math.hypot(dx, dz)), Math.atan2(dx, dz), 0);
-  stand.compose(v.set(p.x, p.y, p.z), q.setFromEuler(e), s3.setScalar(p.r));
+  stand.compose(v.set(p.x, p.y, p.z), q.setFromEuler(e), s3.setScalar(p.r)); still.copy(stand);
+  if (a.up || a.spin || a.flip || a.roll) stand.multiply(tmp.compose(v.set(0, a.up, 0), q.setFromAxisAngle(UP, a.spin).multiply(q2.setFromAxisAngle(ACROSS, a.flip)).multiply(q2.setFromAxisAngle(OUT, a.roll)), s3.setScalar(1)));
   const wide = 1 / Math.sqrt(a.tall); e.set(a.lean, a.turn, a.tilt);
   body.compose(v.set(a.x, a.y - 1, 0), q.setFromEuler(e), s3.set(wide, a.tall, wide)).multiply(tmp.makeTranslation(0, 1, 0)).premultiply(stand);
 }
@@ -294,7 +352,7 @@ const m = new THREE.Matrix4();
 export const spot = (base: THREE.Matrix4, x: number, y: number, z: number, size = 1, rx = 0, ry = 0, rz = 0) => m.compose(v.set(x, y, z), q.setFromEuler(e.set(rx, ry, rz)), s3.setScalar(size)).premultiply(base);
 
 // its signs, over its shoulder and turned to the camera with it; they dim with the night, but never quite go out
-export function signs(layer: Marks, p: TokenPose, a: Act) { for (let k = 0; k < a.marks; k++) { const m = a.mark[k]; layer.add(spot(stand, m.x, m.y + a.y * 0.8, 0.62 + k * 0.01, m.size, 0, 0, m.rot), m.pic, 0.1 + 0.85 * Math.min(1, p.lit * 1.4)); } }
+export function signs(layer: Marks, p: TokenPose, a: Act) { for (let k = 0; k < a.marks; k++) { const m = a.mark[k]; layer.add(spot(still, m.x, m.y + a.y * 0.8 + a.up * 0.6, 0.62 + k * 0.01, m.size, 0, 0, m.rot), m.pic, 0.1 + 0.85 * Math.min(1, p.lit * 1.4)); } }
 // not answered, but thinking: still dark, only its face is alive (toyMaterial's `aw`)
 export const alive = (p: TokenPose) => p.dull > 0.5 && p.feel !== "sleep";
 

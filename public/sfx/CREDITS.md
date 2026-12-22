@@ -51,11 +51,19 @@ sound there and run the script again rather than editing the MP3.
 | bot_fly.mp3 | 1位's mascot flies down: a whoosh and a harp run, a springy pop on landing, a celesta wand chime |
 | miss.mp3 | a reveal where no table came within 5 points: slipping hooves, a slide, a thump into the snow |
 | opening.mp3 | the opening film into あそびかた (stereo; made by `scripts/opening/score.js`, not synth.js) |
-| r3_opening.mp3 | /screen3d, from the cabin through the forest to the lake (stereo). All r3_* files are made by `scripts/sfx/make-reveal3d.mjs`, not synth.js |
+| r3_opening.mp3 | /screen3d, from the cabin through the forest to the lake (stereo). All r3_* files but r3_santa are made by `scripts/sfx/make-reveal3d.mjs`, not synth.js |
 | r3_answer.mp3 | /screen3d, a table's answer comes in: a hop and a bell, played higher the more tables have answered |
 | r3_tree.mp3 | /screen3d, 全問終了: the friends fly from the ice to the tree, a chime for each that hangs itself up |
 | r3_home.mp3 | /screen3d, the friends fly back from the tree to the ice |
+| r3_go, r3_land, r3_trick, r3_spin, r3_down, r3_hello, r3_cheer, r3_aww, r3_grow, r3_wait, r3_pop, r3_crown, r3_hup, r3_snow, r3_skate | /screen3d, cued in `src/moves3d.ts` and `Screen3D.tsx`: see `Sfx` in `src/sound.ts` |
 
 needle_sweep.mp3 is rebuilt from the clicks of the recording above (`scripts/sfx/needle_clicks.mp3`) by
 `node scripts/sfx/make-needle.mjs`, which places them where the answer line passes equal angles
 (`.target-sweep` in `src/style.css`), so changing one means changing the other.
+
+## From soundeffectsfactory.com
+
+r3_santa.mp3 (Santa's sleigh going by) is cut from "Sleigh Bells 90 BPM" by SoundEffectsFactory
+(https://soundeffectsfactory.com/sounds/sound_1758402623355_sviewmbn6), free to use and change in games and at
+events, without attribution. The original file may not be handed on, so only the finished sound is here;
+`node scripts/sfx/make-santa.mjs <the recording>` makes it again.

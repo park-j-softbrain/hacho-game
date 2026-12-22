@@ -51,7 +51,11 @@ vec4 f=front*cell(faces,(P.xy-vec2(0.,.56))/vec2(1.24,.62)+.5,vPic.zw,vec2(4.,4.
 float pale=1.-smoothstep(.35,.8,dot(f.rgb,vec3(.333))/max(f.a,.01));
 c=c*(1.-f.a)+mix(f.rgb,mix(vec3(.015,.04,.13),mix(vec3(.2,.32,.55),vec3(.5,.7,1.),aw),pale)*f.a,dull);self=mix(self,1.+dull*aw*5.,f.a*pale);`;
 
-export const createBuddies: TokenMaker = (scene, numbers) => {
+export const createBuddies: TokenMaker = (scene, numbers) => make(scene, numbers);
+// 途中経過: nobody may tell who is where, so all of them look the same and wear a ？
+const NOBODY = new THREE.Color(0x4f9dff);
+export const createNobodies = (scene: THREE.Scene, n: number) => make(scene, Array.from({ length: n }, () => "？"), true);
+const make = (scene: THREE.Scene, numbers: (number | string)[], same = false): ReturnType<TokenMaker> => {
   const root = new THREE.Group(), n = numbers.length; scene.add(root);
   const nums = numberSheet(numbers), faces = faceSheet("#0b1434", "#0b1434", "rgba(255,120,150,.75)");
   const skinMat = toyMaterial(paint(nums.rows), { nums: nums.map, faces }), mat = toyMaterial();
@@ -62,13 +66,13 @@ export const createBuddies: TokenMaker = (scene, numbers) => {
   return {
     begin(t, camera) { now = t; cam = camera; for (const l of all) l.begin(); },
     put(i, p) {
-      const a = move(p, i, now), team = teamOf(i), w = wearOf(i); place(p, a, cam);
+      const a = move(p, i, now), team = same ? NOBODY : teamOf(i), w = same ? 0 : wearOf(i); place(p, a, cam);
       bodies.add(body, team, p, i % 8, Math.floor(i / 8), a.face % 4, Math.floor(a.face / 4));
       if (!p.crown || w === 1 || w === 2) wear[w].add(body, team, p);
       const swing = p.fly * 0.12 * Math.sin(now * 9 + i);
       for (const s of [-1, 1]) {
         hands.add(spot(body, s * (s > 0 ? a.r : a.l)[0], (s > 0 ? a.r : a.l)[1], (s > 0 ? a.r : a.l)[2], 1, 0, s < 0 ? Math.PI : 0, 0), team, p);
-        feet.add(spot(stand, s * 0.4 + a.x, a.y * 0.92 - 0.9 - p.fly * 0.2, 0.36 + s * swing, 1, p.fly * 0.7, s * 0.25, 0), team, p);
+        feet.add(spot(stand, s * (0.4 + 0.42 * a.split) + a.x, a.y * 0.92 - 0.9 - p.fly * 0.2, 0.36 + s * swing, 1, p.fly * 0.7, s * 0.25, s * 0.7 * a.split), team, p);
       }
       signs(ms, p, a);
     },

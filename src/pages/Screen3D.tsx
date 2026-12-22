@@ -1,23 +1,25 @@
 import { useEffect, useRef, useState } from "preact/hooks";
 import { endLabel } from "../../shared/color";
-import { type Extreme, HOWTO_EXAMPLE, HOWTO_STEPS, type Scale, type View, formatValue, fractionOf, isDateUnit, parseLabel, scaleOf, snap } from "../../shared/game";
+import { type Extreme, HOWTO_EXAMPLE, HOWTO_STEPS, type Scale, type View, formatValue, fractionOf, gotRight, isDateUnit, parseLabel, scaleOf, snap } from "../../shared/game";
 import { Shown, fmt, fmtOn } from "../Dial";
 import { Finale3D } from "../Finale3D";
 import { SoundHint } from "../ViewSwitch";
+import { tickStep } from "../GapChart";
 import { useFitText } from "../fit";
+import { noteOf, quizReactions, reactions, useMoveSounds } from "../moves3d";
 import { serverNow, useGame } from "../net";
 import { SWEEP_MS, type Stage, useScreenSounds } from "../reveal";
 import { SCREEN_SOUNDS, play, useScreenSound } from "../sound";
-import { CUTS, type Cut, LAUNCH, SKIM } from "../three/timing";
+import { CUTS, type Cut, FREE, FLY, LAUNCH, SKIM, flyGap } from "../three/timing";
 import { type Skin, SKIN_KEYS } from "../three/skins";
-import { type Demo, type Round3D, type Shot, type World, FLIGHT, createWorld } from "../three/world";
+import { type Demo, type Gaps3D, type Round3D, type Shot, type World, FLIGHT, createWorld } from "../three/world";
 import { Banner, Center, PHASE_LABEL } from "../ui";
-import { FullscreenButton, GapBoard, HOWTO_AT, Howto, Kickoff, Round, ScoreChart, ScreenPage, argueAt, useGapSounds, useHowtoCues, useJoinToast, useOpening, whoOf } from "./Screen";
+import { FullscreenButton, HOWTO_AT, Howto, Kickoff, ScoreChart, ScreenPage, argueAt, useGapSounds, useHowtoCues, useJoinToast, useOpening, whoOf } from "./Screen";
 import "../three/screen3d.css";
 
 // The projector in 3D (/screen3d). It shows the same game as /screen and says nothing the server doesn't send
 // there. The lobby, the questions and the reveal play out in the 3D world (three/world.ts); あそびかた,
-// 途中経過, free-input questions and the 表彰式 are still /screen's own panels, laid over it.
+// the named ranking and the 表彰式 are still /screen's own panels, laid over it.
 // Without WebGL, or if the graphics card gives up mid-game, the page becomes /screen.
 export function Screen3DPage() {
   const [flat, setFlat] = useState(() => !canDraw3D());
@@ -41,7 +43,7 @@ function Screen3D({ onLost }: { onLost: () => void }) {
   // a dial round's results have their own sounds (useShow), so correct / miss / ぴったり aren't played from here
   useScreenSounds(view, view && isDialRound(view) ? "pause" : show.stage, show.live, false);
   useGapSounds(view);
-  useMoveSounds(view);
+  useMoveSounds(view, isDialRound);
   const opening = useOpening();
   // lobby → あそびかた: the flight from the cabin through the forest to the lake
   const flying = !!view && opening.stage(view) === "film";
@@ -61,7 +63,7 @@ function Screen3D({ onLost }: { onLost: () => void }) {
       {!view ? (
         <Center>接続中…</Center>
       ) : (
-        <div class={`screen screen3d${isDialRound(view) ? " in-round" : ""}${view.phase === "finale" ? " with-finale" : ""}`}>
+        <div class={`screen screen3d${inRound(view) || gapsOn(view) ? " in-round" : ""}${view.phase === "finale" ? " with-finale" : ""}`}>
           <Banner status={status} error={null} />
           <header class="screen-head">
             <h1 class="s3-title">{view.title}</h1>
@@ -71,9 +73,9 @@ function Screen3D({ onLost }: { onLost: () => void }) {
           {view.phase === "howto" && !flying && <Howto view={view} Demo={HowtoDemo3D} />}
           {view.phase === "kickoff" && <Kickoff view={view} />}
           {isDialRound(view) && <Words view={view} show={show} />}
-          {view.question?.free && inRound(view) && <Round view={view} stage={show.stage} pittari={null} />}
+          {view.question?.free && inRound(view) && <FreeWords view={view} show={show} />}
           {view.phase === "finale" && view.finale && <Finale3D view={view} />}
-          {view.phase === "scores" && view.secret && view.spread && <GapBoard view={view} />}
+          {gapsOn(view) && <GapWords view={view} />}
           {view.phase === "scores" && view.board && <ScoreChart view={view} board={view.board} />}
           <FullscreenButton />
           {turned > 0 && <p class="s3-bright" key={turned}>明るさ {bright} / {BRIGHTEST}</p>}
@@ -86,6 +88,7 @@ function Screen3D({ onLost }: { onLost: () => void }) {
 }
 
 const inRound = (view: View) => (view.phase === "open" || view.phase === "closed" || view.phase === "reveal") && !!view.question;
+const gapsOn = (view: View) => view.phase === "scores" && view.secret && !!view.spread;
 const isDialRound = (view: View) => inRound(view) && !view.question!.free;
 
 function Chip({ view }: { view: View }) {
@@ -97,31 +100,6 @@ function Chip({ view }: { view: View }) {
     : inRound(view) ? (q!.practice ? "練習問題　点数には入りません" : `Q${view.qNo} / ${view.qCount}`)
     : "";
   return text ? <span class="s3-chip">{text}</span> : null;
-}
-
-// A bell for each table whose answer comes in, higher the more have answered, and the friends' flight to the tree and back.
-const STEPS = [0, 2, 4, 7, 9, 12]; // half tones above the first
-function useMoveSounds(view: View | null) {
-  const was = useRef<{ phase: string; qid: string | null; answered: Set<number> } | null>(null);
-  const free = useRef(0); // when the next bell may ring
-  useEffect(() => {
-    if (!view) return;
-    const p = was.current, answered = new Set(view.tables.filter((t) => t.answered).map((t) => t.n));
-    was.current = { phase: view.phase, qid: view.qid, answered };
-    if (!p) return; // the page has just opened
-    if (view.phase === "open" && p.phase === "open" && p.qid === view.qid) {
-      const fresh = [...answered].filter((n) => !p.answered.has(n)).length;
-      const rate = 2 ** (STEPS[Math.min(STEPS.length - 1, Math.floor((answered.size / view.tables.length) * STEPS.length))] / 12);
-      // many at once ring one after another, and past three waiting the rest go without
-      for (let i = 0, now = performance.now(); i < fresh && free.current < now + 330; i++) {
-        const at = Math.max(now, free.current);
-        free.current = at + 110;
-        setTimeout(() => play("r3_answer", rate), at - now);
-      }
-    }
-    if (view.phase !== p.phase && view.phase === "finale") play("r3_tree");
-    if (view.phase !== p.phase && p.phase === "finale" && view.phase !== "lobby") play("r3_home");
-  }, [view]);
 }
 
 // ---- the show: when answering closed and when the answer was announced, as this page saw it ----
@@ -149,13 +127,15 @@ function useShow(view: View | null): Show {
   }
   const dial = !!view && isDialRound(view);
   const T = CUTS[s.cut];
-  const doneAt = dial ? T.win : 2;
+  const doneAt = dial ? T.win : FREE.done;
 
   // sounds on the picture's own timeline
   useEffect(() => {
     if (!dial || view!.phase !== "closed" || !isFinite(s.closedAt)) return;
     const cues: [number, () => void][] = [];
-    if (view!.answers?.length) cues.push([LAUNCH, () => play("r3_fly")]);
+    // each friend's own take-off and landing, however many there are
+    const n = view!.answers?.length ?? 0;
+    for (let k = 0; k < n; k++) { const t = LAUNCH + k * flyGap(n), step = noteOf(k, n); cues.push([t, () => play("r3_go", 0.9 + 0.3 * (k / n))], [t + FLY, () => play("r3_land", step)]); }
     if (s.cut === "full") cues.push([SKIM + 0.3, () => play("r3_skim")]);
     const timers = cues.map(([t, f]) => setTimeout(f, Math.max(0, s.closedAt + t * 1000 - performance.now())));
     return () => timers.forEach(clearTimeout);
@@ -166,7 +146,11 @@ function useShow(view: View | null): Show {
     if (dial) {
       cues.push([T.needle, () => play(s.cut === "full" ? "r3_search_full" : "r3_search_short")], [T.boom, () => play("r3_boom")], [T.back, () => redraw((n) => n + 1)]);
       const exact = view.result?.pittari;
+      cues.push(...reactions(view, T.win, T.back));
       if (view.result?.best) cues.push([T.win, () => play(exact === undefined ? "r3_win" : exact === 1 ? "pittari_b" : "pittari_a")]);
+    }
+    else {
+      cues.push([FREE.back, () => redraw((n) => n + 1)], ...quizReactions(view));
     }
     const timers = cues.map(([t, f]) => setTimeout(f, Math.max(0, s.revealAt + t * 1000 - performance.now())));
     return () => timers.forEach(clearTimeout);
@@ -214,7 +198,7 @@ function useSkin(): [skin: Skin, dressed: number] {
 // ---- the 3D world, kept in step with the game ----
 function useWorld(view: View | null, show: Show, flying: boolean, bright: number, skin: Skin, onLost: () => void) {
   const host = useRef<HTMLDivElement>(null);
-  const world = useRef<World | null>(null);
+  const world = useRef<World | null>(null), seenBefore = useRef(false);
   useEffect(() => {
     let w: World;
     try {
@@ -234,7 +218,7 @@ function useWorld(view: View | null, show: Show, flying: boolean, bright: number
   useEffect(() => world.current?.brighten(bright), [bright]);
   useEffect(() => world.current?.wear(skin), [skin]);
   // the tree grows once the answer has been seen, not in the dark before it
-  const settled = view?.phase !== "reveal" || (performance.now() - show.revealAt) / 1000 >= (isDialRound(view) ? CUTS[show.cut].back : 2) - 0.02;
+  const settled = view?.phase !== "reveal" || (performance.now() - show.revealAt) / 1000 >= (isDialRound(view) ? CUTS[show.cut].back : FREE.back) - 0.02;
   useEffect(() => {
     if (!view || !world.current) return;
     const dial = isDialRound(view);
@@ -255,8 +239,11 @@ function useWorld(view: View | null, show: Show, flying: boolean, bright: number
       closedAt: show.closedAt,
       revealAt: show.revealAt,
       cut: show.cut,
+      gaps: gapsOn(view) ? gaps3D(view.spread!, seenBefore.current) : null,
+      quiz: view.question?.free && inRound(view) ? { key: `${view.qid}`, phase: view.phase as "open" | "closed" | "reveal", right: view.phase === "reveal" ? view.tables.flatMap((t, i) => (gotRight(view.result, t.n) ? [i] : [])) : [] } : null,
       secondsLeft: view.phase === "open" ? () => (view.deadline - serverNow()) / 1000 : null,
     });
+    seenBefore.current = true;
     // words with letters the font hasn't loaded yet
     if (dial) loadFonts(view.question!.left + view.question!.right + (view.result ? fmtOn(view.question!.scale, view.result.target) : "")).then((fresh) => fresh && world.current?.redraw());
   }, [view, flying, settled]);
@@ -366,6 +353,71 @@ function Words({ view, show }: { view: View; show: Show }) {
       {view.phase === "reveal" && isFinite(v) && v < 1 && <div class="s3-flash" style={{ animationDelay: `${T.boom - v}s` }} />}
       {view.phase === "reveal" && show.stage === "done" && <Results view={view} all={settled} />}
     </>
+  );
+}
+
+// A free question: what the tables wrote stands in the dial, over the friends; then the 正解 above it.
+function FreeWords({ view, show }: { view: View; show: Show }) {
+  const q = view.question!, r = view.phase === "reveal" && show.stage === "done" ? view.result : undefined;
+  const prompt = useFitText<HTMLHeadingElement>(q.prompt, "height");
+  const said = new Map<string, number[]>();
+  for (const a of view.answers ?? []) if (a.text) said.set(a.text, [...(said.get(a.text) ?? []), a.n]);
+  const right = r ? view.tables.filter((t) => gotRight(r, t.n)) : [], worth = right.length ? -(r!.points[right[0].n] ?? 0) : 0, ok = new Set(right.map((t) => t.n));
+  const list = [...said].sort((a, b) => (r ? Number(ok.has(b[1][0])) - Number(ok.has(a[1][0])) : 0) || b[1].length - a[1].length);
+  const [answer, ...also] = (r?.answer ?? "").split(/[/／]/).map((x) => x.trim()).filter(Boolean);
+  const texts = useFitText<HTMLDivElement>(`${view.phase}|${!!r}|${list.map(([t, n]) => t + n).join()}`, "height"), big = useFitText<HTMLParagraphElement>(`${answer}|${!!r}`);
+  return (
+    <>
+      <h2 class="s3-prompt on" ref={prompt}>{q.prompt}</h2>
+      {view.phase === "open" && (
+        <p class="s3-count">
+          スマホに答えを入力　回答済み <b>{view.tables.filter((t) => t.answered).length}</b> / {view.tables.length}
+        </p>
+      )}
+      {view.phase === "closed" && isFinite(show.closedAt) && <p class="s3-shut" key={view.qid}>締め切り</p>}
+      {view.phase !== "open" && (
+        <div class={`s3-free${r ? " judged" : ""}`} key={r ? "judged" : "said"}>
+          {r ? (
+            <>
+              <p class="s3-answer" ref={big}><small>正解</small>{answer}</p>
+              <p class="s3-who">
+                {right.length === 0 ? "正解したチームはありませんでした" : right.length > 3 ? `${right.length}チームが正解！` : `${right.map((t) => t.name).join("・")} が正解！`}
+                {worth > 0 && !q.practice && <b> 合計から−{fmt(worth)}点</b>}
+              </p>
+              {(also.length > 0 || r.comment) && <p class="s3-why">{[also.length ? `${also.join("・")} も正解` : "", r.comment].filter(Boolean).join("　")}</p>}
+            </>
+          ) : <p class="s3-who">みんなの答え</p>}
+          <div class="s3-texts" ref={texts}>
+            {list.map(([text, ns]) => <span class={r ? (ok.has(ns[0]) ? "right" : "wrong") : ""} key={text}><b>{text}</b><small>{ns.join("・")}</small></span>)}
+            {list.length === 0 && <span class="wrong">回答したチームはありませんでした</span>}
+          </div>
+        </div>
+      )}
+    </>
+  );
+}
+
+// 途中経過 without the names: 0 the top, 1 the last. The first band crows, the last despairs, the one before it worries.
+function gaps3D(sp: NonNullable<View["spread"]>, live: boolean): Gaps3D {
+  const top = Math.max(sp.span, 1e-9), last = sp.bands.length - 1, f = (g: number) => Math.min(1, g / top);
+  const step = tickStep(sp.span, sp.width), ticks: [number, string][] = [];
+  if (sp.span > 0) for (let g = 0; g <= sp.span + 1e-9; g += step) ticks.push([f(g), g ? `+${Math.round(g * 10) / 10}` : "トップ"]);
+  let i = 0;
+  const list = sp.bands.flatMap((b, k) => Array.from({ length: b.n }, () => ({ f: f(sp.gaps[i++]), mood: k === 0 ? "boast" as const : k === last ? "gloom" as const : k === last - 1 && last > 2 ? "missed" as const : "listen" as const })));
+  return { live, list, band: Math.min(1, f(sp.bands[0]?.hi ?? 0)), ticks };
+}
+function GapWords({ view }: { view: View }) {
+  const sp = view.spread!, top = sp.bands[0];
+  return (
+    <div class="s3-gaps">
+      <h2>途中経過</h2>
+      {top && <p class="s3-gaps-top">トップから<b>{fmt(top.hi)}</b>点以内に<b>{top.n}</b>チーム！</p>}
+      <p>
+        トップといちばん後ろの差 <b>{fmt(sp.span)}</b>点
+        {sp.left > 0 && sp.per > 0 && <>　残り <b>{sp.left}</b>問、1問で最大 <b>{sp.per}</b>点の差がつきます</>}
+      </p>
+      <small>だれがどこかは、ないしょです</small>
+    </div>
   );
 }
 

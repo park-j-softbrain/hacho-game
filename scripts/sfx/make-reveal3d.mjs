@@ -1,5 +1,6 @@
 // Renders the 3D reveal's sounds (public/sfx/r3_*.mp3) from the synth below: node scripts/sfx/make-reveal3d.mjs [names, or all]
 // They sit on the timeline in src/three/timing.ts: change a time there and change it here too.
+// r3_santa is a recording: make-santa.mjs.
 // Needs Google Chrome and ffmpeg.
 import { execFileSync, spawn, spawnSync } from "node:child_process";
 import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
@@ -7,7 +8,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 
 const out = process.env.OUT ?? join(import.meta.dirname, "../../public/sfx");
-const LUFS = { r3_fly: -21, r3_skim: -24, r3_search_full: -20, r3_search_short: -20, r3_boom: -14, r3_win: -17, r3_journey: -17, r3_answer: -24, r3_tree: -18, r3_home: -24, r3_opening: -18, r3_opening_a: -17, r3_opening_c: -18 };
+const LUFS = { r3_skim: -24, r3_search_full: -20, r3_search_short: -20, r3_boom: -14, r3_win: -17, r3_journey: -17, r3_answer: -24, r3_tree: -18, r3_home: -24, r3_go: -36, r3_land: -27, r3_trick: -28, r3_spin: -25, r3_down: -25, r3_hello: -27, r3_cheer: -24, r3_aww: -24, r3_grow: -22, r3_wait: -20, r3_pop: -25, r3_crown: -21, r3_hup: -36, r3_snow: -35, r3_skate: -37, r3_opening: -18, r3_opening_a: -17, r3_opening_c: -18 };
 const STEREO = /^r3_opening/; // the rest are mono
 // the openings that were not picked are only rendered when named, into OUT=<folder>
 const MOCKS = ["r3_opening_a", "r3_opening_c"];
@@ -67,11 +68,12 @@ function synth() {
     noise(1.9, 0.26 * wind, 500, 4200, { at: 7.3, a: 0.85, q: 0.6 }); noise(2.2, 0.13 * wind, 2600, 600, { at: 9.1, a: 0.5, q: 0.5 }); // up over the trees, and down
     for (let k = 0; k < 9; k++) pan(-0.7 + 1.4 * (k / 8), () => { const at = 11 + k * 0.05; tone(1500 + 210 * k, 0.09, 0.1 * ice, { to: 900 + 120 * k, at, a: 0.001 }); noise(0.05, 0.12 * ice, 5200, 3000, { at, a: 0.001, q: 1.2 }); tone(150, 0.1, 0.12 * ice, { to: 80, at, a: 0.002 }); });
   };
+  const peep = (f, to, d, at, v = 0.22) => { tone(f, d, v, { to, at, a: 0.015, type: "triangle" }); tone(f * 2, d * 0.8, v * 0.25, { to: to * 2, at, a: 0.015 }); }; // a little one's voice
   const LAND = [74, 76, 78, 81, 83, 86, 88, 90, 93]; // a note for each that touches down
 
   const SOUNDS = {
     // a table's answer is in: its friend hops, and a bell. Played higher the more tables have answered (Screen3D.tsx)
-    r3_answer: [1.3, () => { tone(392, 0.12, 0.3, { to: 784, a: 0.006 }); bell(784, 0.3, 0.9, 0.09); bell(1174.7, 0.18, 0.8, 0.16); noise(0.25, 0.05, 6000, 9500, { at: 0.1, a: 0.02 }); }],
+    r3_answer: [1.3, () => { tone(392, 0.12, 0.3, { to: 784, a: 0.006 }); noise(0.6, 0.13, 700, 3400, { a: 0.3, q: 1.4 }); tone(150, 0.1, 0.25, { to: 75, at: 0.8, a: 0.002 }); bell(784, 0.3, 0.9, 0.09); bell(1174.7, 0.18, 0.8, 0.16); noise(0.25, 0.05, 6000, 9500, { at: 0.1, a: 0.02 }); }],
     // 全問終了: from the ice to the tree. They leave at 0–0.4, fly highest at 1.5 and hang by 2.4–3
     r3_tree: [6, () => {
       for (let k = 0; k < 9; k++) { const at = 0.05 + k * 0.05; tone(330 * 2 ** (k / 9), 0.14, 0.12, { to: 660 * 2 ** (k / 9), at, a: 0.006 }); }
@@ -81,6 +83,35 @@ function synth() {
       LAND.forEach((m, k) => box(m, 0.13, 2.35 + k * 0.075, 1.6)); for (let k = 0; k < 9; k++) jingle(0.05, 2.35 + k * 0.075);
       timp(38, 0.4, 3.1, 1.4); for (const m of [50, 57, 62, 66, 69, 74]) voice(N(m), 1.2, 0.035, { at: 3.08, a: 0.06, cut: 2300, rel: 1.3 }); for (const [i, m] of [86, 90, 93, 98].entries()) box(m, 0.12, 3.1 + i * 0.09, 2.2); cymbal(0.05, 3.1);
     }],
+    // one friend: off to the dial (it flies for 1.5 s), and down on it with a bump, seeing stars. Played higher for each one after
+    r3_go: [1.7, () => { tone(330, 0.2, 0.3, { to: 720, a: 0.01, type: "triangle" }); noise(1.45, 0.3, 500, 3200, { a: 0.8, q: 1.5 }); }],
+    r3_land: [1.4, () => { bell(523.3, 0.3, 1.1); tone(210, 0.12, 0.35, { to: 90, a: 0.002 }); for (let i = 0; i < 3; i++) tone(1568 + 260 * i, 0.14, 0.05, { at: 0.16 + i * 0.13, type: "triangle" }); }],
+    r3_trick: [1.5, () => { peep(430, 860, 0.16, 0.01, 0.16); noise(0.42, 0.4, 600, 3600, { a: 0.22, q: 1.3 }); noise(0.42, 0.32, 3400, 700, { at: 0.36, a: 0.1, q: 1.3 }); tone(160, 0.13, 0.5, { to: 70, at: 0.8, a: 0.002 }); noise(0.07, 0.25, 1400, 700, { at: 0.8, a: 0.002 }); }],
+    // a scratched record over a small beat, then held: a chord and a glint
+    r3_spin: [3.2, () => {
+      const scratch = (at, d, f0, f1, v) => { voice(f0 / 4, d * 0.8, v * 0.35, { at, a: 0.01, cut: f1, from: f0, n: 2, spread: 30, rel: 0.02 }); noise(d, v, f0, f1, { at, a: d * 0.3, q: 2.2 }); };
+      for (let b = 0; b < 4; b++) { const at = 0.1 + b * 0.42; tone(130, 0.16, 0.5, { to: 48, at, a: 0.002 }); noise(0.09, 0.2, 2200, 1500, { at: at + 0.21, a: 0.001 }); scratch(at, 0.15, 700, 2300, 0.3); scratch(at + 0.16, 0.12, 2300, 800, 0.24); if (b % 2) scratch(at + 0.3, 0.1, 900, 2600, 0.26); }
+      for (const m of [62, 66, 69, 74]) voice(N(m), 0.22, 0.09, { at: 1.85, a: 0.01, cut: 2600, rel: 0.25 }); tone(110, 0.3, 0.6, { to: 50, at: 1.85, a: 0.002 }); box(93, 0.16, 1.93, 1.1); box(98, 0.13, 2.01, 1.1);
+    }],
+    r3_down: [2, () => { noise(1.1, 0.3, 2600, 450, { a: 0.3, q: 0.8 }); voice(700, 0.5, 0.05, { a: 0.05, cut: 2500, n: 2, type: "triangle" }); for (let k = 0; k < 9; k++) { const at = 1 + k * 0.04; tone(620 + 60 * k, 0.1, 0.1, { to: 420, at, a: 0.002 }); tone(140, 0.09, 0.12, { to: 80, at, a: 0.002 }); } }],
+    r3_hello: [1, () => { peep(520, 780, 0.13, 0.05); peep(700, 1050, 0.2, 0.24); tone(180, 0.1, 0.3, { to: 85, at: 0.62, a: 0.002 }); }], // up it hops, and down at .65
+    r3_cheer: [3.2, () => {
+      for (let i = 0; i < 14; i++) { const beat = 0.185 + 0.012 * (i % 5); for (let t = 0.02 * i; t < 2.5; t += beat) { const v = 0.11 * Math.min(1, t * 4 + 0.4) * (1 - (t / 2.6) ** 3); noise(0.045, v, 1500 + 130 * i, 1100, { at: t + rnd() * 0.03, a: 0.001, q: 1.2 }); } }
+      for (let i = 0; i < 11; i++) { const f = 480 * 2 ** ((i % 6) / 6); peep(f, f * 1.55, 0.22, 0.05 + i * 0.09 + rnd() * 0.05, 0.09); }
+    }],
+    r3_aww: [2.2, () => { for (let i = 0; i < 5; i++) { const f = 560 * 2 ** ((i * 2) / 12); tone(f * 1.1, 0.95, 0.1, { to: f * 0.62, at: 0.05 + i * 0.05, a: 0.1, type: "triangle" }); } for (const [i, m] of [66, 65, 64, 62].entries()) voice(N(m), i === 3 ? 0.6 : 0.16, 0.12, { at: 0.75 + i * 0.22, a: 0.02, cut: 1100, from: 400, n: 2, vib: i === 3 ? 30 : 0 }); }],
+    // three/ornaments.ts: it flies for 1.7 s, then its small ones open between 1.85 and 3
+    r3_grow: [4.6, () => {
+      noise(1.7, 0.16, 1200, 5200, { a: 1, q: 0.9 }); for (let i = 0; i < 14; i++) tone(N(86 + [0, 2, 4, 7, 9][i % 5] + 12 * Math.floor(i / 10)), 0.4, 0.045, { at: 0.08 + i * 0.112, a: 0.003 });
+      bell(N(74), 0.32, 2.4, 1.7); bell(N(81), 0.2, 2.2, 1.76); for (let i = 0; i < 16; i++) box([78, 81, 83, 86, 88, 90][(i * 5) % 6] + (i > 8 ? 12 : 0), 0.05, 1.85 + i * 0.072, 0.9);
+    }],
+    r3_wait: [2.6, () => { for (let t = 0, i = 0; t < 1.92; i++) { const v = 0.1 + 0.3 * (t / 1.92) ** 1.6; noise(0.07, v, 1900 + 300 * (i % 2), 1300, { at: t, a: 0.001, q: 0.7 }); tone(185, 0.06, v * 0.6, { to: 150, at: t, a: 0.001 }); t += 0.052 + 0.006 * rnd(); } tone(65, 1.95, 0.25, { to: 98, a: 1.6 }); noise(0.3, 0.3, 7000, 9000, { at: 1.95, a: 0.002, q: 0.5 }); }],
+    // a firework that bursts at 0
+    r3_pop: [2, () => { tone(95, 0.5, 0.8, { to: 34, a: 0.002 }); noise(0.35, 0.5, 1800, 200, { type: "lowpass", a: 0.002 }); for (let i = 0; i < 40; i++) noise(0.02, 0.09 * (1 - i / 44), 3500 + 3000 * rnd(), 3000, { at: 0.16 + i * 0.028 + rnd() * 0.03, a: 0.001, q: 2 }); }],
+    r3_crown: [3, () => { [86, 90, 93, 98, 102].forEach((m, i) => box(m, 0.16, i * 0.055, 2)); bell(N(74), 0.25, 2.6); jingle(0.2, 0.02); cymbal(0.08, 0, 2); }],
+    r3_hup: [1, () => { peep(430, 900, 0.17, 0.01); peep(900, 760, 0.1, 0.2, 0.1); }],
+    r3_snow: [1, () => { noise(0.4, 0.6, 1500, 300, { a: 0.006, q: 0.5 }); tone(120, 0.16, 0.5, { to: 60, a: 0.003 }); noise(0.5, 0.12, 4500, 2500, { at: 0.08, a: 0.05, q: 0.7 }); }],
+    r3_skate: [4.5, () => { for (let i = 0; i < 7; i++) noise(0.62, 0.3 * (1 - i / 9), 3000 + 500 * (i % 2), 5200, { at: i * 0.55, a: 0.22, q: 1.8 }); }],
     // the way back from the tree to the ice
     r3_home: [4, () => { noise(2.7, 0.3, 3000, 420, { at: 0.1, a: 0.9, q: 0.7 }); for (let i = 0; i < 12; i++) harp([62, 64, 66, 69, 71][(11 - i) % 5] + 12 * Math.floor((11 - i) / 5), 0.07, 0.35 + i * 0.12, 1); for (let k = 0; k < 9; k++) tone(700 + 70 * k, 0.1, 0.09, { to: 480 + 50 * k, at: 2.3 + k * 0.06, a: 0.002 }); }],
     // A: a sleigh ride. 6/8 with a beat every 0.5 s, so that 2.05, 8.05 and 11.55 are all beats
@@ -127,7 +158,6 @@ function synth() {
       LAND.forEach((m, k) => box(m + 12, 0.06, 11 + k * 0.05, 1)); chirp(3, 11.62, 0.1); chirp(8, 11.74, 0.1);
       for (const m of [50, 57, 62, 66, 69]) voice(N(m), 0.8, 0.03, { at: 11.55, a: 0.05, cut: 1900, rel: 1.4 }); timp(38, 0.5, 11.55, 1.4); for (const [i, m] of [86, 93, 98].entries()) box(m, 0.11, 11.6 + i * 0.09, 2.2);
     }],
-    r3_fly: [7, () => { for (let i = 0; i < 23; i++) { const t = (i * 3) / 23; noise(1.5, 0.05, 500, 3200, { a: 0.9, q: 1.5, at: t }); bell(note(Math.floor(i / 2)), 0.1, 1.1, t + 1.5); } }],
     r3_skim: [6.5, () => { noise(4, 0.16, 180, 900, { a: 1.6, q: 0.6 }); for (const f of [110, 164.8, 220, 277.2]) tone(f, 4.2, 0.05, { type: "triangle", a: 1.5 }); }],
     r3_search_full: [4.5, () => search(3.1, 1.4, 3.2)],
     r3_search_short: [2.8, () => search(2, 0.8, 2.35)],

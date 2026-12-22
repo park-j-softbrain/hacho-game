@@ -8,6 +8,8 @@ import { createBigTree } from "./bigtree";
 import { type CastleState, createCastle } from "./castle";
 import { type CeremonyState, createCeremony } from "./ceremony";
 import { createConcierge, createPlay, createSanta } from "./friends";
+import { createCritters } from "./critters";
+import { createNobodies } from "./tokens/buddy";
 import { type Win, createOrnaments } from "./ornaments";
 import { OUTSIDE, PATH, STAND } from "./places";
 import { ROOM_EXIT, ROOM_STAND, createRoom, exitBall, exitOpen, inRoom, roomExit } from "./room";
@@ -16,7 +18,7 @@ import { createScenery } from "./scenery";
 import { createSpecks } from "./specks";
 import { type Feel, MOOD_OF, type TokenPose, type TokenSet } from "./tokens";
 import { SKINS, type Skin } from "./skins";
-import { type Cut, CUTS, FLY, LANDED, LAUNCH, SKIM, flyGap } from "./timing";
+import { type Cut, CUTS, FREE, GAPS, FLY, DOWN, LANDED, LAUNCH, ROUTINE, SKIM, flyGap } from "./timing";
 
 export type Shot = "lobby" | "flight" | "howto" | "kickoff" | "open" | "closed" | "reveal" | "free" | "scores" | "finale" | "castle";
 export type Round3D = {
@@ -39,6 +41,8 @@ export type Demo = {
   gap?: number; // 0–1 of the ズレ filled in, from the needle to the 正解
   small?: string; text?: string; hurry?: boolean; // in the dial's hollow
 };
+// how far behind the top each table is, without saying which: 0 is the top, 1 the last; and how it feels about it
+export type Gaps3D = { live: boolean; list: { f: number; mood: "boast" | "listen" | "missed" | "gloom" }[]; band: number; ticks: [number, string][] };
 export type WorldState = {
   grow: number; // the big tree: questions played / all of them
   wins: Win[]; // the closest tables of each question so far: what hangs on the tree
@@ -55,6 +59,8 @@ export type WorldState = {
   revealAt: number;
   cut: Cut;
   secondsLeft: (() => number) | null; // the countdown in the dial's hollow
+  gaps: Gaps3D | null; // 途中経過 without the names
+  quiz: { key: string; phase: "open" | "closed" | "reveal"; right: number[] } | null; // a free question (shot "free"): the indexes of those who had it right, once revealed
 };
 
 const V = (x: number, y: number, z: number) => new THREE.Vector3(x, y, z);
@@ -72,6 +78,7 @@ export const FLIGHT = ROOM_EXIT + OUTSIDE; // seconds from the lobby to あそ�
 type Ball = {
   at: THREE.Vector3; r: number; glow: number; // where it was drawn last, its radius and its light
   feel: Feel; feltAt: number; moodAt: number; fly: number; speed: number;
+  up: boolean; downAt: number; downFrom: THREE.Vector3; // on the dial in the last frame; when and from where it left it
   home: THREE.Vector3; size: number; litAt: number; spin: number;
   f: number; p: THREE.Vector3; mid: THREE.Vector3; order: number; // on the dial, when on is true
   on: boolean;
@@ -215,7 +222,7 @@ function writeHollow(d: Demo | null) {
       fitFont(g, r.targetText, H * 0.52, W * (hex ? 0.62 : 0.9)); g.fillStyle = goldInk(g, H * 0.4, H * 0.9); g.fillText(r.targetText, W * (hex ? 0.6 : 0.5), H * 0.65);
       if (hex) { g.fillStyle = hex; g.strokeStyle = "#fff"; g.lineWidth = 6; g.beginPath(); g.arc(W * 0.16, H * 0.64, H * 0.17, 0, 7); g.fill(); g.stroke(); }
     });
-  } else if (st.shot === "open" && st.secondsLeft) {
+  } else if (st.secondsLeft) {
     const s = Math.max(0, Math.ceil(st.secondsLeft()));
     hollow.write(`c|${s}`, (g, W, H) => {
       veil(g, W, H); g.font = `800 ${H * 0.17}px ${SERIF}`; g.fillStyle = "#fff"; g.fillText("残り時間", W / 2, H * 0.17);
@@ -239,8 +246,8 @@ const needle = new THREE.Group(); scene.add(needle);
 // ---- the balls, one per table ----
 const R0 = 0.46; // a ball's radius at scale 1
 let balls: Ball[] = [];
-let skin: Skin = "buddy", tokens: TokenSet | null = null; // what draws them (skins.ts)
-function dress(names: number[]) { tokens?.dispose(); tokens = SKINS[skin](scene, names); warmed = -1; }
+let skin: Skin = "buddy", tokens: TokenSet | null = null, nobodies: TokenSet | null = null; // what draws them (skins.ts)
+function dress(names: number[]) { nobodies?.dispose(); nobodies = createNobodies(scene, names.length); tokens?.dispose(); tokens = SKINS[skin](scene, names); warmed = -1; }
 function makeBalls(names: number[]) {
   dress(names);
   const n = names.length, per = n <= 14 ? Math.max(1, n) : n <= 36 ? Math.ceil(n / 2) : Math.ceil(n / Math.ceil(n / 20));
@@ -248,7 +255,7 @@ function makeBalls(names: number[]) {
   balls = names.map((_, i) => {
     const row = Math.floor(i / per), inRow = Math.min(per, n - row * per), k = i - row * per - (inRow - 1) / 2, gap = Math.min(2.1, 25 / per);
     const home = V(k * gap, 0.44 * size * REST, 6.6 + row * (n > 36 ? 3.5 : 6) + Math.abs(k * gap) * -0.06);
-    return { at: home.clone(), r: R0, glow: 0, feel: "sleep", feltAt: -99, moodAt: -99, fly: 0, speed: 0, home, size, litAt: -1, spin: R(0, 6), f: 0, p: home.clone(), mid: home.clone(), order: 0, on: false };
+    return { at: home.clone(), r: R0, glow: 0, feel: "sleep", feltAt: -99, moodAt: -99, fly: 0, speed: 0, up: false, downAt: -99, downFrom: home.clone(), home, size, litAt: -1, spin: R(0, 6), f: 0, p: home.clone(), mid: home.clone(), order: 0, on: false };
   });
 }
 // where each answer sits: as near the rim as it can without covering another
@@ -275,6 +282,36 @@ function placeAnswers(answers: [number, number][]) {
 }
 const bez = (b: Ball, u: number, o: THREE.Vector3) => { const a = (1 - u) ** 2, m = 2 * u * (1 - u), c = u * u; return o.set(a * b.home.x + m * b.mid.x + c * b.p.x, a * b.home.y + m * b.mid.y + c * b.p.y, a * b.home.z + m * b.mid.z + c * b.p.z); };
 
+// ---- 途中経過: where the nameless ones stand. Left is the top; those with the same gap stand behind each other ----
+const gapX = (f: number) => -10.6 + 21.2 * f;
+type Slot = { x: number; z: number; land: number; mood: Feel; first: boolean };
+let slots: Slot[] = [], gapsAt = -99, gapsOff = -99;
+function line(g: Gaps3D): Slot[] {
+  const n = g.list.length, r = n <= 26 ? 1 : Math.sqrt(26 / n), out: Slot[] = [], order = g.list.map((_, i) => i).sort((a, b) => g.list[a].f - g.list[b].f); // the top chooses first, and lands last
+  order.forEach((i, k) => {
+    let best = { x: gapX(g.list[i].f), z: 12, cost: 1e9 };
+    for (let row = 0; row < 5; row++) for (let d = -8; d <= 8; d++) { // as near its place as there is room
+      const x = gapX(g.list[i].f) + d * 0.3, z = 12.4 - row * 1.9 * r, cost = Math.abs(d) * 0.55 + row;
+      if (cost < best.cost && x >= gapX(0) - 0.01 && out.every((o) => Math.hypot((o.x - x) / 1.4, (o.z - z) / 1.7) >= r * 0.99)) best = { x, z, cost };
+    }
+    out.push({ x: best.x, z: best.z, land: GAPS.drop + (n > 1 ? (1 - k / (n - 1)) * GAPS.over : 0) + GAPS.fall, mood: g.list[i].mood, first: g.list[i].f === 0 });
+  });
+  return out;
+}
+const gapSigns = Array.from({ length: 8 }, () => { const s = new Sign(3, 0.95, 90); s.mesh.position.set(0, 0.55, 14.9); s.mesh.visible = false; return s; });
+// the line they stand on, and the light over those near the top
+const gapFloor = new THREE.Mesh(new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2), new THREE.ShaderMaterial({
+  transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, fog: false, uniforms: { grow: { value: 0 }, band: { value: 0 }, to: { value: 0 } },
+  vertexShader: "varying vec2 p;void main(){p=(modelMatrix*vec4(position,1.)).xz;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}",
+  fragmentShader: `uniform float grow,band,to;varying vec2 p;void main(){float w=fwidth(p.x)+.02,x=p.x+11.6;
+    float line=smoothstep(.13,.05,abs(p.y-13.9))*step(x,23.2*grow)*step(0.,x);
+    float in1=smoothstep(-.9,-.7,p.x+10.6)*(1.-smoothstep(to-.1,to+.1,p.x));
+    float edge=smoothstep(.16,.04,abs(p.x-to))+smoothstep(.16,.04,abs(p.x+11.4));
+    float on=band*smoothstep(3.2,5.,p.y)*step(p.y,13.9);
+    gl_FragColor=vec4(vec3(.75,.9,1.2)*line+vec3(1.,.68,.2)*(in1*.1+edge*.45*step(-11.56,p.x)*step(p.x,to+.16))*on,1.);}`,
+}));
+gapFloor.scale.set(30, 1, 13); gapFloor.position.set(0, 0.06, 9.5); gapFloor.renderOrder = 2; gapFloor.visible = false; scene.add(gapFloor);
+
 // ---- the pillar of light ----
 const hitP = at(0.5, RO + 0.1, 0.4);
 const beamMat = (pow: number, k: number) => new THREE.ShaderMaterial({
@@ -293,13 +330,13 @@ ring.rotation.x = -Math.PI / 2; scene.add(ring);
 
 // ---- light specks: snow, trails, sparks. Refilled every frame from t alone, so the show can be scrubbed ----
 const specks = createSpecks(scene, MAX_SPECKS), speck = specks.add;
-const play = createPlay(scene, specks), santa = createSanta(scene, specks);
+const play = createPlay(scene, specks), santa = createSanta(scene, specks), critters = createCritters(scene, specks);
 const flakes = Array.from({ length: 1300 }, () => [R(-34, 34), R(0, 24), R(-22, 26), R(0.5, 1.2), R(0, 6), R(0.05, 0.13)]);
 const sparks = Array.from({ length: 900 }, () => { const a = R(0, 6.283), u = R(-0.35, 1), k = R(2, 15), c = Math.sqrt(1 - u * u); return [Math.cos(a) * c * k, u * k + 2, Math.sin(a) * c * k * 0.8, R(1.2, 3.6), R(0.08, 0.26), rnd()]; });
 const dust = Array.from({ length: 700 }, () => { const a = R(0, 6.283); return [Math.cos(a), Math.sin(a), R(8, 24), R(0.5, 4), R(0.2, 0.7)]; });
 
 // ---- what the game shows ----
-let st: WorldState = { shot: "lobby", grow: 0, wins: [], questions: 1, award: null, finale: null, names: [], lit: [], here: [], round: null, closedAt: -Infinity, revealAt: -Infinity, cut: "short", secondsLeft: null };
+let st: WorldState = { shot: "lobby", grow: 0, wins: [], questions: 1, award: null, finale: null, names: [], lit: [], here: [], round: null, closedAt: -Infinity, revealAt: -Infinity, cut: "short", secondsLeft: null, gaps: null, quiz: null };
 let roundKey = "", answersKey = "", namesKey = "", openAt = -99, shotAt = -99;
 let revealKeys: Key[] = [];
 const from = [...ROOM_STAND], cam = [...from];
@@ -308,6 +345,15 @@ let glide = 2.4; // seconds the camera takes to its next place
 type Base = "room" | "lake" | "tree";
 const baseOf = (s: Shot): Base => (s === "lobby" ? "room" : s === "finale" || s === "castle" ? "tree" : "lake");
 let base: Base = "room", left: Base = "room", movedAt = -99, moveTime = 2.6, first = true; // since when, and from where
+// heaps of snow for a free question's wrong answers: a lumpy dome each
+const HEAPS = 64, heapM = new THREE.Matrix4(); let heapsMoved = false;
+const heaps = (() => {
+  const g = new THREE.SphereGeometry(1, 26, 12, 0, Math.PI * 2, 0, Math.PI / 2), p = g.attributes.position;
+  for (let i = 0; i < p.count; i++) { const x = p.getX(i), y = p.getY(i), z = p.getZ(i), f = 1 + 0.07 * Math.sin(x * 5 + 1) * Math.sin(z * 6) + 0.05 * Math.sin(y * 9 + x * 4); p.setXYZ(i, x * f, y * f, z * f); }
+  g.computeVertexNormals();
+  const m = new THREE.InstancedMesh(g, new THREE.MeshStandardMaterial({ color: 0xeaf3ff, roughness: 0.9, emissive: 0x2a4a80, emissiveIntensity: 0.25 }), HEAPS); m.frustumCulled = false; scene.add(m);
+  for (let i = 0; i < HEAPS; i++) m.setMatrixAt(i, heapM.makeScale(0.0001, 0.0001, 0.0001)); return m;
+})();
 let warmed = 0; // how many things warmUp has seen
 let grown = -1, growFrom = 0, growAt = -99; // the big tree's growth, eased
 let actKey = "", act: CeremonyState | null = null, showAt: number | null = null; // showAt: since when the 表彰式 is on
@@ -329,6 +375,9 @@ function set(next: WorldState) {
     if (ak !== answersKey) { answersKey = ak; placeAnswers(r.answers); }
     if (r.target !== null) hitP.copy(at(r.target, RO + 0.1, 0.4));
   }
+  if (next.quiz && next.quiz.key !== was.quiz?.key) openAt = now;
+  if (next.gaps && !was.gaps) { gapsAt = next.gaps.live ? now : now - 1000; slots = line(next.gaps); gapSigns.forEach((s, i) => { const t = next.gaps!.ticks[i]; s.mesh.visible = !!t; if (t) { s.pale(t[1], 0.8); s.mesh.position.x = gapX(t[0]); } }); }
+  if (!next.gaps && was.gaps) gapsOff = now;
   if (next.grow !== grown) { growFrom = grown < 0 ? next.grow : treeAt(now); growAt = now; grown = next.grow; }
   const f = next.finale, fk = f ? `${f.shown}|${f.drumming}` : "";
   if (fk !== actKey) {
@@ -339,7 +388,7 @@ function set(next: WorldState) {
   if (!onShow) showAt = null; else if (showAt === null) showAt = first ? now - 1000 : now;
   castle.set(next.shot === "castle" ? next.award : null, now, !first, lit, cam, balls);
   // a new ornament sets off from the ball of the table it is for
-  ornaments.set(next.wins, next.questions, now, first ? null : (ns) => { const o = balls[next.names.indexOf(ns[0])]; return o?.on ? o.p : V(0, CY + 6, 2); });
+  ornaments.set(next.wins, next.questions, now, first ? null : (ns) => { const o = balls[next.names.indexOf(ns[0])]; return o?.on ? o.p : o && next.quiz ? o.at : V(0, CY + 6, 2); });
   if (first) { first = false; base = left = baseOf(next.shot); was.shot = next.shot; if (next.shot === "reveal") revealKeys = keysForReveal(); } // opened mid-game: already there
   else if (next.shot !== was.shot || next.revealAt !== was.revealAt) {
     if (next.shot === "reveal") revealKeys = keysForReveal(); // before anything asks where the camera goes
@@ -363,13 +412,14 @@ const SKIM_KEYS = [
   k(SKIM + 3, 1, 12, 6.2, 4, 8.6, 0.6), k(SKIM + 3.8, 9.5, 8.6, 8, 7.5, 5.2, 0.5), k(SKIM + 5.6, 0, 3.4, 24, 0, 5.8, 0),
 ];
 const CLOSED_KEYS = [k(LAUNCH + 1.2, ...WIDE), k(LANDED + 2, 0, 3.4, 24, 0, 5.8, 0)];
+const FREE_KEYS = [k(0, ...WIDE), k(1.7, 0, 4.5, 32, 0, 4.7, 0), k(FREE.back, 0, 4.3, 31.4, 0, 4.6, 0), k(FREE.back + 1.6, ...WIDE)];
 function keysForReveal(): Key[] {
   const T = CUTS[st.cut], w = st.round?.best.map((i) => balls[i]).filter((b) => b?.on) ?? [];
   const out = [k(0, 0, 3.4, 24, 0, 5.8, 0), k(T.needle, 0, 3.2, 24, 0, 6, 0), k(T.dark, 0, 1.6, 21, 0, 6.6, 0), k(T.boom - 0.02, 0, 1.3, 19, hitP.x * 0.4, 7.2, 0), k(T.boom + 0.8, 0, 3.6, 28, 0, 6.4, 0)];
   if (w.length > 0 && w.length <= 3) {
     // go and look at the closest table's ball
     const p = w[0].p;
-    out.push(k(T.win - 0.5, 0.3, 3.8, 27.5, 0, 6.3, 0), k(T.win + 0.55, p.x * 0.75 - 1.2, Math.max(1.4, p.y - 0.8), 11, p.x * 0.9, p.y - 0.5, 0.5), k(T.back - 0.4, p.x * 0.75 - 0.4, Math.max(1.4, p.y - 0.7), 10.5, p.x * 0.9, p.y - 0.5, 0.5));
+    out.push(k(T.win - 0.5, 0.3, 3.8, 27.5, 0, 6.3, 0), k(T.win + 0.55, p.x * 0.75 - 1.2, Math.max(1.4, p.y - 0.8), 11.4, p.x * 0.9, p.y - 0.5, 0.5), k(T.win + ROUTINE.spin + 1.2, p.x * 0.8 + 0.6, Math.max(1.4, p.y - 0.9), 9.6, p.x * 0.95, p.y - 0.55, 0.5), k(T.back - 0.3, p.x * 0.75 - 0.4, Math.max(1.4, p.y - 0.7), 10.6, p.x * 0.9, p.y - 0.5, 0.5));
   }
   out.push(k(T.back + 1.2, ...WIDE));
   return out;
@@ -398,8 +448,8 @@ function shotAim(now: number): number[] {
     case "castle": return castle.aim(now);
     case "flight": return flightAim(now - shotAt);
     case "howto": return rest(STAND.howto, 0.5);
-    case "free": return rest(STAND.porch, 0.8);
-    case "scores": return rest(STAND.sky, 3);
+    case "free": return st.quiz?.phase === "reveal" ? along(FREE_KEYS, now - st.revealAt / 1000) : rest(WIDE, 0.9);
+    case "scores": return st.gaps ? rest(STAND.gaps, 0.4) : rest(STAND.sky, 3);
     case "kickoff": return [0, 2.2, 21 - ss(0, 3, now - shotAt) * 3, 0, 6.2, 0];
     case "open": return rest(WIDE, 0.9);
     case "closed": return along(st.cut === "full" ? SKIM_KEYS : CLOSED_KEYS, now - st.closedAt / 1000);
@@ -456,6 +506,32 @@ function pickLights() {
   lamps.sort((a, b) => weight.get(b)! - weight.get(a)!).forEach((l, i) => (l.visible = i < LAMPS));
 }
 
+// ---- 途中経過, one frame of it ----
+const nobody = {} as TokenPose;
+function snowBurst(x: number, y: number, z: number, age: number, big: number, n: number) {
+  if (age < 0 || age > 0.8) return;
+  for (let j = 0; j < n; j++) { const a = j * 2.4, d = big * (0.4 + 0.6 * ((j * 0.37) % 1)) * (1 - Math.exp(-age * 6)), f = (1 - age / 0.8) * lit * 0.8; speck(x + Math.cos(a) * d, Math.max(0.1, y + Math.abs(Math.sin(a * 1.7)) * d * 0.8 - age * age), z + Math.sin(a) * d * 0.4 + 0.5, 0.4, 0.8 * f, 0.95 * f, 1.15 * f); }
+}
+function showGaps(now: number, t: number, back: number) {
+  const g = st.gaps, shown = !!g || back < 0.4; gapFloor.visible = shown;
+  if (!g) for (const s of gapSigns) s.mesh.visible = false;
+  if (g && t < 1.2) for (const o of balls) snowBurst(o.at.x, o.at.y - 0.3, o.at.z, t - 0.3, 1.3, 16);
+  if (!g && back < 1) for (const o of balls) snowBurst(o.at.x, 0.2, o.at.z, back - 0.2, 1.2, 12);
+  if (!shown) return;
+  const u = gapFloor.material.uniforms, off = g ? 1 : 1 - ss(0, 0.3, back); if (g) u.to.value = gapX(g.band) + 0.75;
+  u.grow.value = g ? ss(0.4, 1.1, t) * off : off; u.band.value = (g ? ss(GAPS.feel, GAPS.feel + 0.4, t) * (1 + 2.5 * Math.exp(-Math.max(0, t - GAPS.feel) * 2.5)) : 1) * off * (0.85 + 0.15 * Math.sin(now * 2));
+  for (const s of gapSigns) s.mat.opacity = ss(0.8, 1.3, t);
+  const size = R0 * REST * (balls[0]?.size ?? 1);
+  slots.forEach((o, i) => {
+    const d = g ? t - o.land : 9, fell = clamp(1 + d / GAPS.fall); if (fell <= 0) return;
+    const felt = g ? t - GAPS.feel - (i % 7) * 0.05 : 99, on = felt >= 0, feel: Feel = on ? o.mood : d < 0 ? "whee" : "listen", y = size * 0.96 + (1 - fell * fell) * 13, squash = d > 0 && d < 0.6 ? 1 - 0.25 * Math.exp(-d * 8) * Math.cos(d * 22) : 1;
+    const gilt = o.first && on ? ss(0, 0.5, felt) : 0, glow = !on ? 0.55 : o.mood === "boast" ? 0.62 + 1.2 * Math.exp(-felt * 3) : o.mood === "gloom" ? mix(0.55, 0.2, ss(0, 0.8, felt)) : 0.45;
+    Object.assign(nobody, { x: o.x, y: y * squash, z: o.z + gilt * 0.3, r: size * off * (1 + 0.25 * gilt), glow, gilt, dull: 0, lit, fade: 1, mood: MOOD_OF[feel], since: on ? felt : 9, feel, felt: on ? felt : Math.max(0, d), near: 0, fly: 0, crown: false });
+    nobodies!.put(i, nobody); snowBurst(o.x, 0.1, o.z, d, 1.1, 12);
+    if (gilt) for (let n = 0; n < 40; n++) { const a = n * 2.4 + now * 0.9, e = size * (1.6 + (n % 7) * 0.16), tw = (0.5 + 0.5 * Math.sin(now * 7 + n * 3.1)) * gilt; speck(o.x + Math.cos(a) * e, y + Math.sin(a) * e + 0.2, o.z + 0.4, 0.1 + 0.12 * tw, 2 * tw, 1.25 * tw, 0.35 * tw); }
+  });
+}
+
 // ---- one frame ----
 const needleAt = (t: number) => { const T = CUTS[st.cut], u = clamp((t - T.needle) / (T.dark - T.needle)); return 0.5 - 0.47 * Math.cos(u * Math.PI * (st.cut === "full" ? 3.2 : 2.35)); };
 const pose = {} as TokenPose; // filled anew for every ball
@@ -474,8 +550,11 @@ function show(now: number, dt: number) {
   const inside = st.shot === "lobby" || (st.shot === "flight" && now - shotAt < ROOM_EXIT), out = st.shot === "flight" ? now - shotAt : 99;
   const magic = st.shot === "castle", stage = st.shot === "finale" ? ceremony.room(now) : magic ? castle.room(now) : null;
 
+  // a free question: seconds since 正解発表, and since the answer came up
+  const quiz = st.shot === "free" ? st.quiz : null, quizV = quiz?.phase === "reveal" ? now - st.revealAt / 1000 : -1, quizzed = quizV - FREE.done;
+
   // how lit the place is: full, half once closed, nearly none just before the answer, then warm
-  const want = on ? mix(0.3, 0.6, ss(0, 1.2, b)) : inRound ? mix(0.42, 0.035, dark) : st.shot === "free" || st.shot === "scores" ? 0.7 : 0.95;
+  const want = on ? mix(0.3, 0.6, ss(0, 1.2, b)) : inRound ? mix(0.42, 0.035, dark) : quizzed > 0 ? 0.95 : quiz && quiz.phase !== "open" ? mix(0.5, 0.16, ss(0, 1.2, quizV)) : st.shot === "scores" && !st.gaps ? 0.7 : 0.95;
   lit += (want - lit) * (1 - Math.exp(-dt * (inRound ? 9 : 2.2)));
   if (stage) lit = magic ? stage.lit : mix(lit, stage.lit, ss(0, 1.5, now - shotAt)); // the show keeps its own time
   hemi.intensity = lit; moon.intensity = 1.6 * lit; scene.environmentIntensity = 0.12 + 0.88 * lit;
@@ -527,7 +606,8 @@ function show(now: number, dt: number) {
   }
   if (magic) ceremony.hush(); else ceremony.update(now, dt, specks);
   castle.update(now, dt, camera); bot.set(stage?.bot ?? null, now, Math.max(0.5, lit));
-  play.update({ now, lit, place: stage || inside || st.shot === "flight" || st.shot === "free" ? "none" : "lake" });
+  critters.update({ now, lit, on: !stage && !inside && st.shot !== "flight" });
+  play.update({ now, lit, place: stage || inside || st.shot === "flight" ? "none" : "lake" });
   santa.update({ now, lit, pass: stage?.santa, away: !!stage && stage.santa === null });
 
   // the needle searches, dies with the lights, then stands on the answer
@@ -542,7 +622,9 @@ function show(now: number, dt: number) {
   // 正解発表 pressed while some are still in the air: they hurry
   const air = c + Math.max(0, v) * 5;
   const winners: Ball[] = [];
-  tokens?.begin(now, camera);
+  tokens?.begin(now, camera); nobodies?.begin(now, camera);
+  // 途中経過: gone in a puff while the nameless ones are there
+  const gapT = st.gaps ? now - gapsAt : -1, back = now - gapsOff, seen = st.gaps ? 1 - ss(0.25, 0.55, gapT) : ss(0.2, 0.75, back);
   const hailed = stage && balls.some((_, i) => ceremony.ball(i, now, tmp)?.won), drums = magic ? st.award?.drumming : st.finale?.drumming;
   let farMiss = 0, nearMiss = 9; // among those who weren't the closest
   if (revealing) for (const [i, o] of balls.entries()) if (o.on && !r!.best.includes(i)) { const m = Math.abs(o.f - target); farMiss = Math.max(farMiss, m); nearMiss = Math.min(nearMiss, m); }
@@ -556,6 +638,9 @@ function show(now: number, dt: number) {
     up = i === 0 && d?.ball && d.needle !== undefined ? ss(0, 1, d.ball) : 0; // あそびかた: the first table's answer
     if (up > 0) { tmp2.copy(at(d!.needle!, 8.3, 0.95)); tmp.lerp(tmp2, up); tmp.z += Math.sin(up * Math.PI) * 5; }
     }
+    // the question is over: down from the dial again, one after another, to wherever they go next
+    if (o.up && !flown) { o.downAt = inside || magic ? -99 : now; o.downFrom.copy(o.at); } o.up = flown && u >= 1;
+    if (!flown && now - o.downAt < DOWN + 0.4) { const k = ss(0, 1, (now - o.downAt - (i % 9) * 0.04) / DOWN); tmp.lerpVectors(o.downFrom, tmp, k); tmp.y += Math.sin(k * Math.PI) * 1.4; tmp.z += Math.sin(k * Math.PI) * 2; }
     const lightUp = o.litAt >= 0 ? now - o.litAt : st.shot === "flight" || up > 0 ? 9 : -1;
     let pop = since > 0 ? 1 + 0.45 * Math.exp(-since * 7) * Math.cos(since * 20) : 1;
     let glow: number, dull = 0;
@@ -570,16 +655,19 @@ function show(now: number, dt: number) {
       if (lightUp < 1.2) for (let n = 0; n < 22; n++) { const a = n * 0.2856 + o.spin, d = 0.5 + 2.2 * (1 - Math.exp(-lightUp * 3)), f = 1 - lightUp / 1.2; const near = inside ? base1 * 0.55 : 1; speck(tmp.x + Math.cos(a) * d * near, tmp.y + Math.abs(Math.sin(a)) * d * near, tmp.z, 0.24 * near, 0.8 * f, 1.1 * f, 1.6 * f); }
     } else { glow = 0.03; dull = 1; }
     if (stage) { glow = prize ? prize.glow : Math.max(0.5, glow * 0.8); dull = 0; }
-    const gilt = Math.max(mine, prize?.gold ?? 0);
-    const s = (flown ? o.size * mix(REST, 1, e) : base1) * (prize ? 1 : pop) * (1 + mine * (0.65 + 0.05 * Math.sin(now * 5)));
-    tmp.z += mine * 1.3;
+    const gilt = Math.max(mine, prize?.gold ?? 0, quizzed > 0 && quiz!.right.includes(i) ? ss(0, 0.5, quizzed) : 0);
+    const s = (flown ? o.size * mix(REST, 1, e) : base1) * (prize ? 1 : pop) * (1 + mine * (0.85 + 0.05 * Math.sin(now * 5)));
+    tmp.z += mine * 2.2;
+    const won = quizzed > 0 && quiz!.right.includes(i) ? ss(0, 0.5, quizzed) : 0, lost = quizzed > 0 && !quiz!.right.includes(i) && !dull; // of a free question
+    tmp.z += won * 0.9; tmp.y += won * 0.1;
     // how it feels, and how fast it is going
     const miss = revealing && o.on ? Math.abs(o.f - target) : 0, shown = v - T.win;
     const feel: Feel = st.shot === "flight" ? "soar"
       : magic ? (gilt > 0.5 ? "joy" : drums ? "pray" : st.award?.winner != null ? "clap" : st.award!.step <= 1 && o.speed > (o.feel === "soar" ? 12 : 40) ? "soar" : "awe")
-      : stage ? (prize?.won ? (prize.gold > 0.9 ? "joy" : "glad") : drums ? "pray" : hailed ? "clap" : "listen")
+      : stage ? (prize?.won ? (prize.crown ? "joy" : prize.gold > 0.6 ? "awe" : "glad") : drums ? "pray" : hailed ? "clap" : "listen")
       : st.shot === "lobby" ? (dull ? "sleep" : "join")
       : st.shot === "open" ? (!dull ? "done" : !st.here[i] ? "sleep" : (st.secondsLeft?.() ?? 99) <= 10 ? "hurry" : "think")
+      : quiz ? (quiz.phase === "open" ? (!dull ? "done" : !st.here[i] ? "sleep" : (st.secondsLeft?.() ?? 99) <= 10 ? "hurry" : "think") : dull ? (st.here[i] ? "missed" : "sleep") : won ? "joy" : lost ? "buried" : quizV >= 0 ? "pray" : "nervous")
       : inRound && !o.on ? (dull && st.here[i] ? "missed" : dull ? "sleep" : "listen")
       : st.shot === "closed" || (revealing && !on && v <= T.needle) ? (u <= 0 ? "done" : since > 0 ? "nervous" : "whee")
       : revealing && !on ? "tense"
@@ -590,9 +678,16 @@ function show(now: number, dt: number) {
     const rush = clamp((o.at.distanceTo(tmp) / Math.max(dt, 0.004) - 2) / 8); o.fly += (rush - o.fly) * (1 - Math.exp(-dt * 10));
     o.at.copy(tmp); o.r = R0 * s; o.glow = glow;
     Object.assign(pose, { x: tmp.x, y: tmp.y, z: tmp.z, r: o.r, glow, gilt, dull, lit, fade: glow < 0.08 && prize ? 0.25 : mix(1, 0.25, dark), mood: MOOD_OF[feel], since: now - o.moodAt, feel, felt: now - o.feltAt, near: feel === "tense" ? Math.exp(-(((o.f - nf) * 16) ** 2)) * nIn : 0, fly: magic && feel !== "soar" ? 0 : o.fly, crown: !!prize?.crown });
-    tokens?.put(i, pose);
+    if (seen < 0.02) continue;
+    pose.r *= seen; tokens?.put(i, pose);
     const g = Math.min(1.4, glow) * (inside || out < FLIGHT ? 0.12 : 0.45);
-    speck(tmp.x, tmp.y, tmp.z - 0.3, 3.1 * s, mix(0.3, 1.1, gilt) * g, mix(0.55, 0.62, gilt) * g, mix(1, 0.12, gilt) * g);
+    speck(tmp.x, tmp.y, tmp.z - 0.3, 3.1 * s * seen, mix(0.3, 1.1, gilt) * g, mix(0.55, 0.62, gilt) * g, mix(1, 0.12, gilt) * g);
+    // the snow comes down on it, and thaws a little later on
+    if (i < HEAPS) {
+      const u = lost ? clamp(quizzed / 0.33) : 0, thaw = 1 - 0.45 * ss(3.4, 4.4, quizzed), k = u > 0 ? o.r * thaw : 0.0001, hit = quizzed - 0.33;
+      heaps.setMatrixAt(i, heapM.makeScale(k * 1.45, k * (1.2 + (hit > 0 ? 0.5 * Math.exp(-hit * 9) * -Math.cos(hit * 20) : 0.3)), k * 1.3).setPosition(tmp.x, tmp.y - o.r * 0.98 + (1 - u * u) * 8, tmp.z + o.r * 0.22)); heapsMoved = true;
+      if (lost && hit > 0 && hit < 0.9) for (let n = 0; n < 26; n++) { const a = n * 2.4 + i, d = (0.7 + 1.5 * (1 - Math.exp(-hit * 5))) * o.r * (0.8 + 0.5 * ((n * 0.37) % 1)), f = (1 - hit / 0.9) * lit; speck(tmp.x + Math.cos(a) * d, tmp.y - o.r * 0.5 + Math.abs(Math.sin(a)) * d + hit * 0.7 - hit * hit * 1.6, tmp.z + 0.8, 0.34, 0.8 * f, 0.95 * f, 1.15 * f); }
+    }
     const going = now - movedAt;
     if (!flown && left !== base && going > 0.9 && going < moveTime + 0.4) for (let n = 1; n < 26; n++) { stand(o, i, now - n * 0.022, tmp); const a = (1 - n / 26) ** 1.5 * (moveTime === FLIGHT ? 0.34 * ss(0.9, 1.6, going) : 0.8), thick = moveTime === FLIGHT ? 0.5 : 1; speck(tmp.x, tmp.y, tmp.z, (0.6 * (1 - n / 26) + 0.1) * thick, 0.4 * a, 0.62 * a, 1 * a); }
     if (flown && u > 0 && since < 0.5) for (let n = 1; n < 46; n++) {
@@ -602,6 +697,8 @@ function show(now: number, dt: number) {
     if (since > 0 && since < 0.6) for (let n = 0; n < 14; n++) { const a = n * 0.449 + o.spin, d = 0.5 + 1.6 * (1 - Math.exp(-since * 5)), f = 1 - since / 0.6; speck(o.p.x + Math.cos(a) * d, o.p.y + Math.sin(a) * d, 0.9, 0.22, 0.6 * f, 0.9 * f, 1.4 * f); }
   }
   tokens?.end();
+  showGaps(now, gapT, back); nobodies?.end();
+  heaps.count = Math.min(HEAPS, balls.length); if (heapsMoved) heaps.instanceMatrix.needsUpdate = true; heapsMoved = false;
 
   ornaments.update({ now, lit, show: showAt, camera, ball: (n) => { const i = st.names.indexOf(n), o = balls[i]; return o ? { p: o.at, s: o.r / R0, glow: o.glow, won: magic || !!(stage && ceremony.ball(i, now, tmp)?.won) } : null; } }, specks);
 
@@ -634,7 +731,7 @@ function show(now: number, dt: number) {
   writeHollow(d);
   let ap = 0;
   if (d?.text) { ap = 1; hollow.mesh.position.set(0, CY + 2.25, 0.6); hollow.mesh.scale.setScalar(0.92); hollow.mat.color.setScalar(0.92); hollow.mat.opacity = 1; }
-  else if (st.shot === "open" && st.secondsLeft) { ap = ss(0.8, 1.4, now - openAt); hollow.mesh.position.set(0, CY + 2.25, 0.6); hollow.mesh.scale.setScalar(0.92); hollow.mat.color.setScalar(0.92); hollow.mat.opacity = ap; }
+  else if (st.secondsLeft) { ap = ss(0.8, 1.4, now - openAt); hollow.mesh.position.set(0, CY + 2.25, 0.6); hollow.mesh.scale.setScalar(0.92); hollow.mat.color.setScalar(0.92); hollow.mat.opacity = ap; }
   else if (on) {
     ap = ss(0.35, 0.8, b); const closeUp = r!.best.length > 0 && r!.best.length <= 3;
     hollow.mesh.position.set(0, CY + 2.25, 0.6 + (1 - ap) * 2.5); hollow.mesh.scale.setScalar(0.92 * (1 + 0.35 * (1 - ap)));
@@ -659,7 +756,7 @@ function show(now: number, dt: number) {
 // ---- picture finishing ----
 const composer = createFinish(renderer, scene, camera);
 const LEVELS = [[1, 2], [0.8, 2], [0.65, 2], [0.5, 0]]; // pixels across, samples for smooth edges
-let level = 0, quality = 1, tried: { at: number; fps: number } | null = null, pause = 0;
+let level = 0, quality = 1, tried: { at: number; fps: number } | null = null, pause = clock() + 10; // the first seconds, while everything loads, say nothing about this PC
 function setLevel(n: number) {
   level = n; quality = LEVELS[n][0];
   for (const t of [composer.renderTarget1, composer.renderTarget2]) if (t.samples !== LEVELS[n][1]) { t.samples = LEVELS[n][1]; t.dispose(); }
@@ -711,7 +808,7 @@ raf = requestAnimationFrame(tick);
 
 // the fonts may come after the first words were drawn: write them again
 function redraw() {
-  for (const s of [...ends, ...marks, hollow, answerSign]) s.said = "";
+  for (const s of [...ends, ...marks, ...gapSigns, hollow, answerSign]) s.said = "";
   if (st.round) writeRound(st.round);
   namesKey = ""; if (!first) set({ ...st }); ornaments.redraw(); // before the game has said anything there is nothing to redraw, and the page must not count as opened
 }

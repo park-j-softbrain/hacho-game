@@ -38,6 +38,7 @@ const SHOW: [number, number, number, Shell][] = [
   [2.5, -13, -9, shell(21, 6.5, MAGIC[4], 0, 15)], [2.9, 13, -9, shell(20, 6.5, MAGIC[0], 0, 17)], [3.5, -5, -12, shell(26, 8, MAGIC[1], 0, 19)], [4.2, -21, -8, shell(17, 6, MAGIC[3], 0, 21)], [4.6, 21, -8, shell(18, 6, MAGIC[2], 0, 23)],
   [5.4, -12, -10, shell(23, 8.5, GOLDEN, WILLOW, 25)], [5.5, 12, -10, shell(23, 8.5, GOLDEN, WILLOW, 27)], [6.5, -18, -8, shell(19, 6.5, MAGIC[1], RING, 29)], [7.1, 18, -8, shell(19, 6.5, MAGIC[4], 0, 31)],
 ];
+export const BURSTS = SHOW.map((x) => x[0]); // for the sounds (moves3d.ts)
 const CALM = 9; // from here one now and then
 
 // ---- the way there: one unbroken line through the world, from the podium to before the castle ----

@@ -35,6 +35,31 @@ html.night .screen.screen3d::before { display: none; }
 .s3-exact { margin: 0; font: 800 calc(9 * var(--sh)) / 1.1 var(--serif); color: #ffe9a8; text-shadow: 0 0 0.4em #ffae2b; animation: s3-shutin 0.5s 0.2s both; }
 .s3-results.all .s3-exact { display: none; }
 
+/* a free question: the answers stand where the dial is, over the friends on the ice */
+.s3-free { position: absolute; left: 17%; right: 17%; top: calc(18 * var(--sh)); height: calc(41 * var(--sh)); display: flex; flex-direction: column; align-items: center; gap: calc(1 * var(--sh)); padding: calc(1.6 * var(--sh)) calc(2.5 * var(--sw)); box-sizing: border-box; background: #0a1c44e0; border: 2px solid #ffd777; border-radius: calc(3 * var(--sh)); box-shadow: 0 1vh 5vh #020a1e; animation: s3-in 0.5s 1.1s both; }
+.s3-free.judged { animation: s3-shutin 0.4s both; }
+.s3-free p { margin: 0; max-width: 100%; text-align: center; }
+.s3-answer { white-space: nowrap; font: 800 calc(12 * var(--sh)) / 1.15 var(--serif); color: #ffd777; }
+.s3-answer small { margin-right: 0.6em; font-size: 0.36em; color: #fff; vertical-align: 0.5em; }
+.s3-who { font: 900 calc(3.2 * var(--sh)) / 1.3 var(--font); color: #fff; }
+.s3-who b { color: #ffd777; }
+.s3-why { font: 700 calc(2.5 * var(--sh)) / 1.35 var(--font); color: #e3ebff; }
+.s3-texts { flex: 1; min-height: 0; width: 100%; height: 0; overflow: hidden; display: flex; flex-wrap: wrap; justify-content: center; align-content: center; gap: 0.35em 0.5em; font: 700 calc(4.4 * var(--sh)) / 1.3 var(--font); }
+.s3-texts span { display: flex; align-items: baseline; gap: 0.45em; max-width: 100%; padding: 0.12em 0.6em; box-sizing: border-box; background: #1b356f; border-radius: 0.5em; }
+.s3-texts b { overflow-wrap: anywhere; }
+.s3-texts small { font-size: 0.55em; color: #b9caee; }
+.s3-texts .right { background: #ffd777; color: #10214a; } .s3-texts .right small { color: #10214a; }
+.s3-texts .wrong { background: #16264d; color: #9fb0d6; }
+
+/* 途中経過: the words over the nameless friends on the ice */
+.s3-gaps { position: absolute; left: 15%; right: 15%; top: calc(8 * var(--sh)); display: flex; flex-direction: column; align-items: center; gap: calc(0.9 * var(--sh)); padding: calc(1.6 * var(--sh)) calc(2 * var(--sw)) calc(1.8 * var(--sh)); box-sizing: border-box; background: #0a1c44e0; border: 2px solid #ffd777; border-radius: calc(3 * var(--sh)); box-shadow: 0 1vh 5vh #020a1e; text-align: center; color: #fff; animation: s3-in 0.5s 0.2s both; }
+.s3-gaps h2, .s3-gaps p { margin: 0; }
+.s3-gaps h2 { font: 800 calc(5 * var(--sh)) / 1.2 var(--serif); color: #ffd777; }
+.s3-gaps p { font: 700 calc(2.9 * var(--sh)) / 1.35 var(--font); }
+.s3-gaps b { color: #ffd777; }
+.s3-gaps .s3-gaps-top { font-weight: 900; font-size: calc(5 * var(--sh)); animation: s3-shutin 0.4s 3.3s both; }
+.s3-gaps small { font: 700 calc(2.2 * var(--sh)) / 1.3 var(--font); color: #b9caee; }
+
 /* あそびかた: the 3D dial acts it out on the left, the card explains on the right */
 .screen3d .howto .ends { display: none; }
 .screen3d .howto .howto-phone { right: auto; left: 0; bottom: calc(2 * var(--sh)); width: calc(22 * var(--sw)); background: #0a1c44e6; border: 2px solid #ffd777; box-shadow: 0 1vh 4vh #020a1e; }

@@ -64,6 +64,13 @@ export function isCorrectText(answer: string, text: string): boolean {
   return t !== "" && answerKeywords(answer).some((k) => t.includes(k));
 }
 
+// Whether a table got a free question right, from the result a page is sent. Not from its points: with avg
+// they are 0 for everyone while no table has a total yet.
+export function gotRight(result: { answer?: string; texts?: Record<number, string> } | undefined, n: number): boolean {
+  const text = result?.texts?.[n];
+  return text !== undefined && isCorrectText(result!.answer ?? "", text);
+}
+
 // seconds and worth may be left out: they fall back to DEFAULT_SECONDS and DEFAULT_WORTH.
 export type QuestionInput = Omit<Question, "id" | "seconds" | "worth"> & { seconds?: number; worth?: number };
 

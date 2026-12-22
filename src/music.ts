@@ -12,13 +12,15 @@ import { onSfx, sfxSeconds, type Sfx } from "./sound";
 
 // How low each sound pushes the music (1 = untouched). Sounds not listed duck to DUCK.
 const DUCK = 0.18;
-const DUCK_BY: Partial<Record<Sfx, number>> = { tick: 1, join: 0.7, submit: 0.7, slide: 0.6, opening: 0.05, r3_opening: 0.05, r3_answer: 0.7 };
+export const LOW = DUCK;
+const DUCK_BY: Partial<Record<Sfx, number>> = { tick: 1, join: 0.7, submit: 0.7, slide: 0.6, opening: 0.05, r3_opening: 0.05, r3_answer: 0.7, r3_hello: 0.7, r3_down: 0.7, r3_santa: 1, r3_hup: 1, r3_snow: 1, r3_skate: 1 };
 const LOOP_DUCK = 0.08;
 const DOWN = 0.35; // seconds to fade down
 const UP = 1.6; // and back up
 const TAIL = 0.4; // stay down a little past the sound's end
 
 const VOL_KEY = "bgm-volume";
+const LOW_KEY = "bgm-low";
 const AT_KEY = "bgm-at";
 
 // --- The saved list (IndexedDB: one record per file, in the order added) ---
@@ -54,13 +56,24 @@ const state = {
   playing: false,
   volume: (() => {
     try {
-      const v = Number(localStorage.getItem(VOL_KEY));
-      return Number.isFinite(v) && v > 0 && v <= 1 ? v : 0.5;
+      const s = localStorage.getItem(VOL_KEY), v = Number(s);
+      return s !== null && Number.isFinite(v) && v >= 0 && v <= 1 ? v : 0.5;
     } catch {
       return 0.5;
     }
   })(),
+  // How loud the music stays under a sound, set on the admin page (1 = as loud as ever). DUCK is where it starts;
+  // sounds that push the music more or less than that keep their place around it (see lowered).
+  low: (() => {
+    try {
+      const s = localStorage.getItem(LOW_KEY), v = Number(s);
+      return s !== null && Number.isFinite(v) && v >= 0 && v <= 1 ? v : DUCK;
+    } catch {
+      return DUCK;
+    }
+  })(),
 };
+const lowered = (level: number) => (level >= 1 ? 1 : state.low <= 0 ? (level > DUCK ? level : 0) : level ** (Math.log(state.low) / Math.log(DUCK)));
 let duckUntil = 0; // performance.now() ms
 let duckLevel = 1;
 let loopOn = false;
@@ -185,6 +198,23 @@ export function setVolume(v: number) {
   notify();
 }
 
+// Heard at once: the music goes down to it for a moment, as it does under a sound.
+export function setLow(v: number) {
+  state.low = v;
+  try {
+    localStorage.setItem(LOW_KEY, String(v));
+  } catch {
+    // private window
+  }
+  holdLow();
+}
+export function holdLow() {
+  duckLevel = DUCK;
+  duckUntil = Math.max(duckUntil, performance.now() + 2500);
+  schedule();
+  notify();
+}
+
 // The music runs through Web Audio so the ducking is scheduled on the audio clock: it keeps
 // working while this window is hidden behind the projector, when timers and frames slow down.
 let ctx: AudioContext | null = null;
@@ -212,7 +242,7 @@ let shown: ReturnType<typeof setTimeout> | undefined;
 function schedule() {
   const now = performance.now();
   if (loopOn && now - loopSince > LOOP_MAX) loopOn = false;
-  const down = loopOn ? LOOP_DUCK : now < duckUntil ? duckLevel : 1;
+  const down = lowered(loopOn ? LOOP_DUCK : now < duckUntil ? duckLevel : 1);
   if (duckGain && ctx) {
     const g = duckGain.gain;
     const t = ctx.currentTime;
@@ -221,7 +251,7 @@ function schedule() {
     g.setTargetAtTime(down, t, (down < g.value ? DOWN : UP) / 3);
     if (!loopOn && now < duckUntil) g.setTargetAtTime(1, t + (duckUntil - now) / 1000, UP / 3);
   }
-  const ducked = down < 1;
+  const ducked = loopOn || now < duckUntil;
   if (ducked !== wasDucked) {
     wasDucked = ducked;
     notify();
