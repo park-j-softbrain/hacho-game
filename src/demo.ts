@@ -1,36 +1,22 @@
 import { useEffect, useState } from "preact/hooks";
-import { type View, answerKeywords, isFree, normalizeAnswer } from "../shared/game";
+import { type AdminMsg, type TableMsg, type View, answerKeywords, isFree, normalizeAnswer } from "../shared/game";
 import { storage } from "./net";
 
-// デモモード: this admin page plays every table that has no phone of its own, so one person can press through a whole game.
-// Each table joins and answers over its own connection, just as a phone does; the server knows nothing of it. It ends with
-// the page (a reload too): nothing is left running that could answer in the real game.
+// デモモード: this admin page plays every table, so one person can press through a whole game. It speaks for them over its
+// own connection, which also works where WebSockets are blocked (net.ts). A table with a phone answers for itself: the
+// server drops the demo's answer. It ends with the page (a reload too): nothing is left that could answer in the real game.
 
-const JOIN_EVERY = 350; // ms between two tables joining
+const JOIN_EVERY = 500; // ms between two tables joining
+const AGAIN = 5000; // ms: how often the server hears which tables are there (worker/game.ts DEMO_ONLINE_MS)
 const FIRST = 1200, LAST = 9000; // ms after a question comes out: the answers arrive in between
 const WRONG = ["サンタさん", "わかりません", "クリスマスケーキ", "みかん", "雪だるま", "富士山", "ひみつ"];
 
-type Seat = { n: number; ws: WebSocket | null; ping?: number };
-let seats = new Map<number, Seat>();
-let joining: number[] = [], timers: number[] = [], joinTimer = 0, on = false, asked = "", latest: View | null = null;
+type Send = (m: AdminMsg) => unknown;
+let send: Send = () => {};
+let seated: number[] = [], joining: number[] = [], timers: number[] = [], joinTimer = 0, againTimer = 0, on = false, asked = "", latest: View | null = null;
 const watchers = new Set<() => void>();
 const tell = () => watchers.forEach((f) => f());
-
-function join(n: number, token: string) {
-  const seat: Seat = { n, ws: null };
-  seats.set(n, seat);
-  const open = () => {
-    if (!on || seats.get(n) !== seat) return;
-    const ws = (seat.ws = new WebSocket(`${location.protocol === "https:" ? "wss" : "ws"}://${location.host}/ws?role=table&n=${n}&k=${token}`));
-    let refused = false;
-    ws.onopen = () => (seat.ping = window.setInterval(() => ws.readyState === WebSocket.OPEN && ws.send("ping"), 20_000));
-    ws.onmessage = (e) => { if (typeof e.data === "string" && e.data.includes('"t":"fatal"')) refused = true; };
-    ws.onclose = () => { clearInterval(seat.ping); if (!refused) setTimeout(open, 2000); };
-  };
-  open();
-}
-
-const say = (n: number, m: unknown) => { const ws = seats.get(n)?.ws; if (ws?.readyState === WebSocket.OPEN) ws.send(JSON.stringify(m)); };
+const say = (n: number, m: TableMsg) => seated.includes(n) && send({ t: "demoAnswer", n, m });
 
 // Some tables are better than others, one now and then is spot on, and one now and then is far off.
 function answer(n: number, view: View) {
@@ -57,7 +43,7 @@ function follow(view: View) {
   timers = [];
   if (!now) return;
   const last = Math.min(LAST, Math.max(FIRST, view.deadline - view.startedAt - 3000));
-  for (const n of [...seats.keys(), ...joining])
+  for (const n of [...seated, ...joining])
     timers.push(window.setTimeout(() => latest?.phase === "open" && `${latest.qid} ${latest.startedAt}` === now && answer(n, latest), FIRST + Math.random() * (last - FIRST)));
 }
 
@@ -65,16 +51,14 @@ export function startDemo(view: View) {
   if (on) return;
   on = true;
   asked = "";
-  latest = view;
-  const { tokens, tableCount } = view.admin!;
-  // a table with a phone in someone's hands is left to them
-  joining = Array.from({ length: tableCount }, (_, i) => i + 1).filter((n) => !view.tables.find((t) => t.n === n)?.online);
+  joining = Array.from({ length: view.admin!.tableCount }, (_, i) => i + 1);
   const next = () => {
-    const n = joining.shift();
-    if (n !== undefined) join(n, tokens[n]);
+    seated = [...seated, joining.shift()!];
+    send({ t: "demo", tables: seated });
     if (joining.length) joinTimer = window.setTimeout(next, JOIN_EVERY);
     tell();
   };
+  againTimer = window.setInterval(() => send({ t: "demo", tables: seated }), AGAIN);
   follow(view);
   next();
 }
@@ -82,18 +66,19 @@ export function startDemo(view: View) {
 export function stopDemo() {
   on = false;
   clearTimeout(joinTimer);
+  clearInterval(againTimer);
   timers.forEach(clearTimeout);
+  seated = [];
   joining = [];
   timers = [];
-  const old = seats;
-  seats = new Map();
-  for (const s of old.values()) { clearInterval(s.ping); s.ws?.close(); }
+  send({ t: "demo", tables: [] });
   tell();
 }
 
 // Scores the demo left behind stay marked in this browser until the game is reset.
 const LEFT = "demo-left";
-export function useDemo(view: View) {
+export function useDemo(view: View, via: Send) {
+  send = via;
   const [, redraw] = useState(0);
   useEffect(() => { const f = () => redraw((x) => x + 1); watchers.add(f); return () => void watchers.delete(f); }, []);
   useEffect(() => follow(view), [view]);
@@ -102,5 +87,5 @@ export function useDemo(view: View) {
     if (on && played) storage.set(LEFT, "1");
     if (!on && !played) storage.set(LEFT, "");
   }, [on, played]);
-  return { on, tables: seats.size, joining: joining.length, played, left: !on && played && storage.get(LEFT) === "1" };
+  return { on, tables: seated.length, joining: joining.length, played, left: !on && played && storage.get(LEFT) === "1" };
 }

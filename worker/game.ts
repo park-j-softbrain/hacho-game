@@ -21,6 +21,8 @@ type Attachment = { role: "screen" } | { role: "admin" } | { role: "table"; n: n
 // A page that asks over plain HTTPS (see poll) counts as online for this long
 // after its last request.
 const POLL_ONLINE_MS = 6000;
+// The same for the tables the admin page's demo plays, which it names again every 5 seconds.
+const DEMO_ONLINE_MS = 16000;
 // Room for a full question import; anything bigger isn't from the app.
 const MAX_BODY = 256 * 1024;
 
@@ -44,6 +46,7 @@ export class Game extends DurableObject<Env> {
   // handshake) ask over HTTPS instead: when each table last asked, and a
   // revision so an unchanged state isn't sent again.
   private polledAt = new Map<number, number>();
+  private demo = { tables: [] as number[], at: 0 };
   private rev = `${Date.now().toString(36)}-0`;
   private revCount = 0;
   private lastOnline = "";
@@ -162,6 +165,17 @@ export class Game extends DurableObject<Env> {
     let error: string | undefined;
     for (const raw of msgs) {
       const m = raw as { t?: unknown };
+      if (att.role === "admin" && m?.t === "demo") {
+        const { tables } = m as { tables?: unknown };
+        this.demo = { tables: Array.isArray(tables) ? tables.filter((n) => Number.isInteger(n) && n >= 1 && n <= this.s.tableCount) : [], at: now };
+        continue;
+      }
+      if (att.role === "admin" && m?.t === "demoAnswer") {
+        const { n, m: sent } = m as { n: number; m: TableMsg };
+        // an answer that comes too late is no error to show the admin
+        if (this.demo.tables.includes(n) && !this.phones().has(n) && !applyTable(this.s, n, sent, now)) (changed = true), (movesOnly = false);
+        continue;
+      }
       const e =
         att.role === "table"
           ? applyTable(this.s, att.n, m as TableMsg, now)
@@ -174,7 +188,10 @@ export class Game extends DurableObject<Env> {
         if (m.t !== "move") movesOnly = false;
       }
     }
-    if (!changed) return error;
+    if (!changed) {
+      if (this.onlineKey(this.online()) !== this.lastOnline) await this.broadcast();
+      return error;
+    }
     await this.save();
     // A needle move only matters to the admin and to that table's own phones.
     const only =
@@ -261,8 +278,15 @@ export class Game extends DurableObject<Env> {
     }
   }
 
-  // Tables with a phone connected: an open WebSocket, or a recent HTTPS request.
+  // Tables that are there: with a phone, or played by the admin page's demo.
   private online(atts?: Attachment[]): Set<number> {
+    const online = this.phones(atts);
+    if (Date.now() - this.demo.at < DEMO_ONLINE_MS) for (const n of this.demo.tables) online.add(n);
+    return online;
+  }
+
+  // Tables with a phone connected: an open WebSocket, or a recent HTTPS request.
+  private phones(atts?: Attachment[]): Set<number> {
     atts ??= this.ctx
       .getWebSockets()
       .filter((ws) => ws.readyState === WebSocket.READY_STATE_OPEN)

@@ -683,6 +683,8 @@ export type AdminMsg =
   | { t: "specialNext"; kind?: Award } // 特別賞 (or 島耕作特別賞): the next step, after the podium
   | { t: "specialAdjust"; n: number; delta: number; kind?: Award } // tie-break: change a table's 特別賞 miss
   | { t: "credits"; on: boolean } // the ending, after every place is named: each table's best moment
+  | { t: "demo"; tables: number[] } // デモモード: these tables are there without a phone (all of them, again every few seconds; [] ends it)
+  | { t: "demoAnswer"; n: number; m: TableMsg } // what one of them sends; dropped if the table has a phone after all
   | { t: "drumStop" } // stop the drumroll and name the place (or the 特別賞 winner)
   | { t: "addTime"; seconds: number }
   | { t: "settings"; title?: string; tableCount?: number; hideTotals?: boolean; prize?: string; shimaPrize?: string }

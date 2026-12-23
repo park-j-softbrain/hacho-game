@@ -397,7 +397,7 @@ function Console({ k, onLogout }: { k: string; onLogout: () => void }) {
 
 // デモモード (src/demo.ts): the tables join and answer by themselves; the buttons above still run the game.
 function Demo({ view, send }: { view: View; send: Send }) {
-  const demo = useDemo(view);
+  const demo = useDemo(view, send);
   const real = view.tables.filter((t) => t.online).length;
   const step = demo.on ? nextStep(view) : null;
   if (demo.on)
@@ -405,7 +405,7 @@ function Demo({ view, send }: { view: View; send: Send }) {
       <section class="panel demo demo-on">
         <h2>デモモード中</h2>
         <p>
-          {demo.joining > 0 ? `テーブルが参加しています（あと${demo.joining}）…` : `${demo.tables}テーブルが自動で参加・回答しています。`}
+          {demo.joining > 0 ? `テーブルが参加しています（あと${demo.joining}）…` : `${demo.tables}テーブルが参加しています。スマホのないテーブルは自動で回答します。`}
           「次へ」を押していくだけで、エンディングまで進みます。
         </p>
         <div class="demo-next">
@@ -444,7 +444,7 @@ function Demo({ view, send }: { view: View; send: Send }) {
     <section class="panel demo">
       <h2>デモモード</h2>
       {demo.left && <p class="banner-error">デモの得点が残っています。本番の前に、下の「ゲームをリセット」を押してください。</p>}
-      <p>全テーブルが自動で参加し、問題を出すたびに自動で回答します。リハーサルや動作確認用です。スマホで参加中のテーブルは、そのままスマホで答えられます。</p>
+      <p>全テーブルが自動で参加し、問題を出すたびに自動で回答します。リハーサルや動作確認用です。スマホで参加中のテーブルは、そのままスマホで答えられます（デモの途中からでも参加できます）。</p>
       <button
         class="secondary"
         onClick={() =>
