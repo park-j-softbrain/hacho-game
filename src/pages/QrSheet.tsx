@@ -3,6 +3,7 @@ import { renderSVG } from "uqr";
 import { storage, useGame } from "../net";
 import { Center } from "../ui";
 import { CardArt } from "../CardArt";
+import { QrArt, inkOf } from "../QrArt";
 import "../cards.css";
 import { ADMIN_KEY } from "./Admin";
 
@@ -27,6 +28,9 @@ const LAYOUT_KEY = "qr-layout";
 const LOOKS = { frame: "もみの枝の外枠", window: "森の窓", snow: "雪景色", white: "白のみ", night: "夜の森（全面・インク多め）" };
 type Look = keyof typeof LOOKS;
 const LOOK_KEY = "qr-look";
+const CODES = { team: "紺＋チームの色", color: "全部チームの色", plain: "ふつうの白黒" };
+type Code = keyof typeof CODES;
+const CODE_KEY = "qr-code";
 // A4 width in CSS px (210mm), used to shrink the on-screen pages on narrow screens
 const SHEET_PX = { portrait: (210 * 96) / 25.4, tent: (297 * 96) / 25.4 };
 
@@ -37,6 +41,14 @@ function Sheet({ k }: { k: string }) {
     const l = storage.get(LOOK_KEY);
     return l && l in LOOKS ? (l as Look) : "frame";
   });
+  const [code, setCodeState] = useState<Code>(() => {
+    const c = storage.get(CODE_KEY);
+    return c && c in CODES ? (c as Code) : "team";
+  });
+  const setCode = (c: Code) => {
+    setCodeState(c);
+    storage.set(CODE_KEY, c);
+  };
   const [getting, setGetting] = useState(false);
   const [width, setWidth] = useState(() => innerWidth);
   useEffect(() => {
@@ -103,6 +115,14 @@ function Sheet({ k }: { k: string }) {
             </label>
           ))}
         </div>
+        <div class="qr-layouts" role="radiogroup" aria-label="QRコードのデザイン">
+          {(Object.keys(CODES) as Code[]).map((c) => (
+            <label class={code === c ? "on" : ""}>
+              <input type="radio" name="qr-code" checked={code === c} onChange={() => setCode(c)} />
+              QR：{CODES[c]}
+            </label>
+          ))}
+        </div>
         <p class="qr-layout-note">
           {layout === "portrait"
             ? "A4たて。テーブルに平置き、またはカードスタンドに立てて使います。"
@@ -120,20 +140,33 @@ function Sheet({ k }: { k: string }) {
       <div class="qr-sheets" style={{ zoom }}>
         {Array.from({ length: tableCount }, (_, i) => i + 1).map((n) => {
           const url = `${location.origin}/t/${n}/${tokens[n]}`;
-          const qr = <div class="qr-code" dangerouslySetInnerHTML={{ __html: renderSVG(url, { border: 1 }) }} />;
+          const art = code !== "plain";
+          const qr = art ? (
+            <div class="qr-code qr-art">
+              <div>
+                <QrArt url={url} ink={inkOf(n)} all={code === "color"} />
+              </div>
+              <p>スマホで読み取って参加！</p>
+            </div>
+          ) : (
+            <div class="qr-code" dangerouslySetInnerHTML={{ __html: renderSVG(url, { border: 1 }) }} />
+          );
+          const team = { "--team": inkOf(n) };
           if (layout === "portrait") {
             return (
-              <div class={`qr-page-sheet qr-portrait qc qc-${look}${look === "night" ? "" : " qc-paper"}`} key={n}>
+              <div class={`qr-page-sheet qr-portrait qc qc-${look}${look === "night" ? "" : " qc-paper"}${art ? " qc-art-code" : ""}`} style={team} key={n}>
                 {back}
                 {brand}
                 {label(n)}
                 {friend(n)}
                 {qr}
-                <div class="qc-hint">
-                  スマホのカメラで読み取って
-                  <br />
-                  参加してください
-                </div>
+                {!art && (
+                  <div class="qc-hint">
+                    スマホのカメラで読み取って
+                    <br />
+                    参加してください
+                  </div>
+                )}
               </div>
             );
           }
@@ -144,17 +177,19 @@ function Sheet({ k }: { k: string }) {
               <div class="qc-text">
                 {brand}
                 {label(n)}
-                <div class="qc-hint">
-                  スマホのカメラで
-                  <br />
-                  読み取って参加！
-                </div>
+                {!art && (
+                  <div class="qc-hint">
+                    スマホのカメラで
+                    <br />
+                    読み取って参加！
+                  </div>
+                )}
               </div>
               {qr}
             </div>
           );
           return (
-            <div class={`qr-page-sheet qr-tent qc qc-${look}${look === "night" ? "" : " qc-paper"}`} key={n}>
+            <div class={`qr-page-sheet qr-tent qc qc-${look}${look === "night" ? "" : " qc-paper"}${art ? " qc-art-code" : ""}`} style={team} key={n}>
               {half(true)}
               {half(false)}
               <div class="qr-fold">

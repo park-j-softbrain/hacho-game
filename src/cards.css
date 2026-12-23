@@ -44,3 +44,16 @@
 .qc-frame .qc-half { padding: 0 20mm 0 14mm; }
 .qc-frame .qc-half .qc-friend { width: 92mm; height: 92mm; }
 .qc-frame .qc-half .qc-label b { font-size: 28mm; }
+
+/* the drawn code (QrArt.tsx): a card in the team's colour with the white code and a line of words under it */
+.qc .qr-code.qr-art { background: var(--team); border: 0; border-radius: 9mm; padding: 3.2mm 3.2mm 0; text-align: center; }
+.qc .qr-art > div { background: #fff; border-radius: 6.4mm; padding: 1.5mm; }
+.qc .qr-art svg { display: block; width: 104mm; height: 104mm; }
+.qc .qr-art p { margin: 0; color: #fff; font: 400 7.4mm/16mm var(--display); white-space: nowrap; }
+.qc-art-code.qr-portrait .qc-friend { width: 122mm; height: 122mm; margin: -10mm 0 -18.5mm; }
+.qc-art-code .qc-half .qr-code.qr-art { padding: 2.2mm 2.2mm 0; border-radius: 6.5mm; }
+.qc-art-code .qc-half .qr-art > div { border-radius: 4.6mm; padding: 0.5mm; }
+.qc-art-code .qc-half .qr-art svg { width: 71mm; height: 71mm; }
+.qc-art-code .qc-half .qr-art p { font-size: 5.1mm; line-height: 10.5mm; }
+.qc-art-code.qc-frame .qc-half .qr-art svg { width: 66mm; height: 66mm; }
+.qc-art-code.qc-paper .qc-label b { color: var(--team); }

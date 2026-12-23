@@ -1,3 +1,5 @@
+import { nextStep } from "../../shared/next";
+import { startDemo, stopDemo, useDemo } from "../demo";
 import { useRef, useState } from "preact/hooks";
 import {
   DEFAULT_SECONDS,
@@ -366,6 +368,7 @@ function Console({ k, onLogout }: { k: string; onLogout: () => void }) {
       <div class="admin-grid">
         <div class="admin-main">
           <Controls view={view} send={send} />
+          <Demo view={view} send={send} />
           <Answers view={view} />
         </div>
         <Scores view={view} send={send} />
@@ -389,6 +392,70 @@ function Console({ k, onLogout }: { k: string; onLogout: () => void }) {
         </button>
       </section>
     </div>
+  );
+}
+
+// デモモード (src/demo.ts): the tables join and answer by themselves; the buttons above still run the game.
+function Demo({ view, send }: { view: View; send: Send }) {
+  const demo = useDemo(view);
+  const real = view.tables.filter((t) => t.online).length;
+  const step = demo.on ? nextStep(view) : null;
+  if (demo.on)
+    return (
+      <section class="panel demo demo-on">
+        <h2>デモモード中</h2>
+        <p>
+          {demo.joining > 0 ? `テーブルが参加しています（あと${demo.joining}）…` : `${demo.tables}テーブルが自動で参加・回答しています。`}
+          「次へ」を押していくだけで、エンディングまで進みます。
+        </p>
+        <div class="demo-next">
+          {step ? (
+            <button
+              class="primary"
+              onClick={() => {
+                step.msgs.forEach(send);
+                if (step.ending) bgm.playNamed("We Wish You a Merry");
+              }}
+            >
+              次へ ▶ {step.label}
+            </button>
+          ) : (
+            <b>最後まで進みました。エンディングが終わったら、デモを終了してください。</b>
+          )}
+          {view.phase === "open" && (
+            <span class="muted">
+              回答済み {view.tables.filter((t) => t.answered).length} / {view.tables.length}（9秒ほどで全テーブルがそろいます）
+            </span>
+          )}
+        </div>
+        <button
+          class="danger"
+          onClick={() => {
+            const reset = confirm("デモを終了します。デモの得点も消して、待機画面に戻しますか？\n\nOK：得点を消して終了\nキャンセル：得点を残して終了");
+            stopDemo();
+            if (reset) send({ t: "reset" });
+          }}
+        >
+          デモを終了する
+        </button>
+      </section>
+    );
+  return (
+    <section class="panel demo">
+      <h2>デモモード</h2>
+      {demo.left && <p class="banner-error">デモの得点が残っています。本番の前に、下の「ゲームをリセット」を押してください。</p>}
+      <p>全テーブルが自動で参加し、問題を出すたびに自動で回答します。リハーサルや動作確認用です。スマホで参加中のテーブルは、そのままスマホで答えられます。</p>
+      <button
+        class="secondary"
+        onClick={() =>
+          (!demo.played || confirm("ゲームがすでに始まっています。デモの回答が、いまの得点に加わります。続けますか？")) &&
+          (!real || confirm(`スマホで参加中のテーブルが${real}つあります。それ以外のテーブルが自動で回答します。始めますか？`)) &&
+          startDemo(view)
+        }
+      >
+        デモを始める
+      </button>
+    </section>
   );
 }
 
