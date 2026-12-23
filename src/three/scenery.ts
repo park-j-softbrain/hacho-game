@@ -4,6 +4,7 @@
 import * as THREE from "three";
 import { Reflector } from "three/addons/objects/Reflector.js";
 import { createCabin } from "./cabin";
+import { dressCabin } from "./cottage";
 import { CABIN, TREE, fromCabin, groundY, offPath, shore } from "./places";
 
 const PINE_H = 7.5; // the height of a pine's picture in metres; it is 2/3 as wide
@@ -23,7 +24,11 @@ export const LAKE_SKY = `float skyH(vec3 p){return fract(sin(dot(p,vec3(12.9898,
     vec3 q=n*170.;vec3 id=floor(q);float s=skyH(id);vec3 f=fract(q)-.5;
     return c+step(.991,s)*smoothstep(.45,.0,length(f))*smoothstep(.05,.3,y)*(.5+.5*sin(t*2.+s*900.))*vec3(1.2,1.4,1.7)*(1.-smoothstep(.97,.99,md));}`;
 
-export function createScenery(scene: THREE.Scene) {
+// a wave of gold light running out over the snow and the forest: its radius round (0, 1) in metres, its strength, and what stays lit behind it
+const WAVE = "uniform vec3 wave;float goldAt(vec2 q){float d=length(q-vec2(0.,1.))-wave.x;return wave.y*(exp(-d*d*.022))+wave.z*smoothstep(3.,-6.,d)*exp(-max(0.,-d)*.004);}";
+
+export function createScenery(scene: THREE.Scene, fancy = false) {
+  const wave = { value: new THREE.Vector3(0, 0, 0) };
   let seed = 31;
   const rnd = () => ((seed = (seed * 16807) % 2147483647) - 1) / 2147483646;
   const R = (a: number, b: number) => a + (b - a) * rnd();
@@ -87,7 +92,13 @@ export function createScenery(scene: THREE.Scene) {
     const p = g.attributes.position, uv = g.attributes.uv;
     for (let i = 0; i < p.count; i++) { const x = p.getX(i), z = p.getZ(i); p.setY(i, groundY(x, z)); uv.setXY(i, 0.5 + x / (2 * HALF), 0.5 - z / (2 * HALF)); }
     g.computeVertexNormals();
-    scene.add(new THREE.Mesh(g, new THREE.MeshStandardMaterial({ color: 0xd2e4ff, map: groundMap, roughness: 0.88, envMapIntensity: 0.2 })));
+    const snowy = new THREE.MeshStandardMaterial({ color: 0xd2e4ff, map: groundMap, roughness: 0.88, envMapIntensity: 0.2 });
+    snowy.onBeforeCompile = (s) => {
+      s.uniforms.wave = wave;
+      s.vertexShader = s.vertexShader.replace("#include <common>", "#include <common>\nvarying vec2 vG;").replace("#include <begin_vertex>", "#include <begin_vertex>\nvG=position.xz;");
+      s.fragmentShader = s.fragmentShader.replace("#include <common>", `#include <common>\nvarying vec2 vG;${WAVE}`).replace("#include <emissivemap_fragment>", "float gw=goldAt(vG);diffuseColor.rgb*=mix(vec3(1.),vec3(1.,.5,.14),min(1.,gw));totalEmissiveRadiance+=vec3(1.,.4,.07)*gw*.8;");
+    };
+    scene.add(new THREE.Mesh(g, snowy));
   }
   // the pines' moon shadows, laid flat into the ground's picture once the trees' pictures are here
   function paintShadows(pine: CanvasImageSource) {
@@ -147,16 +158,16 @@ export function createScenery(scene: THREE.Scene) {
     const tex = loader.load(`/world3d/pine-${v + 1}.webp`, (t) => { if (v === 0) paintShadows(t.image as HTMLImageElement); });
     tex.colorSpace = THREE.SRGBColorSpace; tex.anisotropy = 4; pictures.push(tex);
     const mat = new THREE.ShaderMaterial({
-      uniforms: { map: { value: tex }, k: { value: 1 }, warm: { value: 1 }, fogC: { value: new THREE.Color() }, fogD: { value: 0 } }, alphaToCoverage: true, side: THREE.DoubleSide,
+      uniforms: { wave, map: { value: tex }, k: { value: 1 }, warm: { value: 1 }, fogC: { value: new THREE.Color() }, fogD: { value: 0 } }, alphaToCoverage: true, side: THREE.DoubleSide,
       // instanceMatrix holds the foot (x y z), the height in its y scale and the cabin's glow in its x scale
-      vertexShader: `varying vec2 u;varying float far,glow;uniform vec3 door;
-        void main(){vec3 foot=instanceMatrix[3].xyz;float hh=instanceMatrix[1][1];glow=instanceMatrix[0][0];
+      vertexShader: `varying vec2 u,vG;varying float far,glow;uniform vec3 door;
+        void main(){vec3 foot=instanceMatrix[3].xyz;vG=foot.xz;float hh=instanceMatrix[1][1];glow=instanceMatrix[0][0];
           vec3 to=cameraPosition-foot;to.y=0.;to=normalize(to);vec3 side=vec3(to.z,0.,-to.x);
           float flip=instanceMatrix[2][2];
           vec3 p=foot+side*position.x*hh*.6667*flip+vec3(0.,position.y*hh,0.);u=uv;vec4 m=viewMatrix*vec4(p,1.);far=-m.z;gl_Position=projectionMatrix*m;}`,
-      fragmentShader: `uniform sampler2D map;uniform float k,warm,fogD;uniform vec3 fogC;varying vec2 u;varying float far,glow;
+      fragmentShader: `uniform sampler2D map;uniform float k,warm,fogD;uniform vec3 fogC;varying vec2 u,vG;varying float far,glow;${WAVE}
         void main(){vec4 c=texture2D(map,u);float a=clamp((c.a-.4)/max(fwidth(c.a),.0001)+.5,0.,1.);if(a<.02)discard;
-          vec3 q=c.rgb*1.25*k;q+=c.rgb*vec3(2.6,1.15,.35)*glow*warm*smoothstep(.75,.0,u.y);
+          vec3 q=c.rgb*1.25*k;q+=c.rgb*vec3(2.6,1.15,.35)*glow*warm*smoothstep(.75,.0,u.y);float gw=goldAt(vG);q=mix(q,vec3(1.,.47,.1)*(dot(c.rgb,vec3(.33))*3.2+.04),min(.92,gw))*(1.+.5*gw);
           float f=1.-exp(-fogD*fogD*far*far);gl_FragColor=vec4(mix(q,fogC,f),a);}`,
     });
     pineMats.push(mat);
@@ -185,7 +196,7 @@ export function createScenery(scene: THREE.Scene) {
   }).catch(() => {}); // without them the flight passes the pictures
 
   // ---- the cabin, its lamps and the Christmas tree beside it ----
-  const cabin = createCabin(); const cy = 0.62;
+  const cabin = createCabin(fancy); const cy = 0.62;
   cabin.position.set(CABIN.x, cy, CABIN.z); cabin.rotation.y = CABIN.turn; cabin.scale.setScalar(CABIN.scale); scene.add(cabin);
   const local = (x: number, y: number, z: number) => { const [X, Z] = fromCabin(z * CABIN.scale, x * CABIN.scale); return new THREE.Vector3(X, cy + y * CABIN.scale, Z); };
   const porch = new THREE.PointLight(0xffa640, 26, 15, 1.6), yard = new THREE.PointLight(0xffb454, 26, 24, 1.6);
@@ -199,7 +210,7 @@ export function createScenery(scene: THREE.Scene) {
   { const im = new THREE.InstancedMesh(quad, pineMats[0], 1); im.setMatrixAt(0, new THREE.Matrix4().set(0.35, 0, 0, tx, 0, th, 0, ty, 0, 0, 1, tz, 0, 0, 0, 1)); im.frustumCulled = false; scene.add(im); }
   for (let i = 0; i < 70; i++) { const f = i / 70, a = i * 2.4, r = (1 - f) * th * 0.29 + 0.06; fairy.push([new THREE.Vector3(tx + Math.cos(a) * r, ty + 0.35 + f * (th - 0.9), tz + Math.sin(a) * r), mixC[i % 4]]); }
   const star = new THREE.Vector3(tx, ty + th * 0.9, tz);
-  const chimney = local(-0.25, 6.4, -2.5);
+  const chimney = local(-0.25, 6.4, -2.5), dress = fancy ? dressCabin(cabin, scene, cy) : null;
 
   return {
     // The camera leaves for the far gulf (castle.ts): the gulf's own dome has taken over the sky, the moon stays where
@@ -209,18 +220,18 @@ export function createScenery(scene: THREE.Scene) {
       moon.position.copy(moonDir).multiplyScalar(245).addScaledVector(camera, way?.e ?? 0);
       const k = 1 - ss(0.4, 0.95, way?.e ?? 0); ridgeMat.opacity = k; for (const m of ridges) m.visible = k > 0;
     },
-    lake, cabin, fairy, star, chimney,
+    wave: wave.value, lake, cabin, fairy, star, chimney,
     // lit: 0 dark – 1 full; flying: the camera is among the avenue's trees
     // porchK: the lamps before the door, turned down while the camera is inside, or they burn the snow white
     update(lit: number, now: number, flying: boolean, fog: THREE.FogExp2, porchK = 1) {
-      const k = 0.1 + 0.9 * lit;
+      const k = 0.1 + 0.9 * lit; dress?.update(lit);
       sky.uniforms.k.value = 0.12 + 0.88 * lit; sky.uniforms.t.value = now % 1000;
-      moonMat.color.setScalar(0.08 + 0.95 * Math.min(1, lit * 1.3)); ridgeMat.color.setScalar(0.08 + 0.92 * lit);
+      moonMat.color.setScalar(0.08 + 0.95 * Math.min(1, lit * 1.3)); const far = wave.value.y * ss(40, 66, wave.value.x) * 1.6, rk = 0.08 + 0.92 * lit; ridgeMat.color.setRGB(rk * (1 + 3 * far), rk * (1 + 0.7 * far), rk * (1 - 0.35 * far));
       for (const m of pineMats) { m.uniforms.k.value = k; m.uniforms.warm.value = 0.15 + 0.85 * lit; (m.uniforms.fogC.value as THREE.Color).copy(fog.color); m.uniforms.fogD.value = fog.density; }
       const real = flying && pines.length > 0;
       for (const p of pines) p.visible = real; for (const p of nearPictures) p.visible = !real;
       const flick = 1 + 0.04 * Math.sin(now * 7) + 0.03 * Math.sin(now * 11.3);
-      porch.intensity = 26 * (0.15 + 0.85 * lit) * flick * porchK; yard.intensity = 26 * (0.12 + 0.88 * lit) * flick * porchK;
+      porch.intensity = 26 * (0.15 + 0.85 * lit) * flick * porchK; yard.intensity = (fancy ? 13 : 26) * (0.12 + 0.88 * lit) * flick * porchK;
     },
   };
 }

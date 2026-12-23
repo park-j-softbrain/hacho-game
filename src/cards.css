@@ -20,7 +20,10 @@
 .qr-portrait .qc-hint { margin-top: 5mm; }
 .qr-portrait .qc-forest { object-position: 60% 50%; }
 
-/* Folded twice into a triangle: two faces of 105 mm (the first upside down) and a base that nobody sees, with how to fold it. */
+/* Folded three times into a triangle: two faces of 100 mm (the first upside down), and at either end a foot of 48 mm. The
+   feet lie on each other by the 20 mm of the glued strip, which makes a base 76 mm deep. */
+.qc-foot { position: relative; background: #fff; }
+.qc-foot span { position: absolute; inset: 0 0 auto; height: 20mm; box-sizing: border-box; border-bottom: 0.5mm solid #9aa6c8; background: repeating-linear-gradient(45deg, #e6ebf6 0 1mm, #fff 1mm 4mm); color: #5d688c; font: 700 4.6mm/20mm var(--font); text-align: center; }
 .qc-half { position: relative; overflow: hidden; display: flex; align-items: center; justify-content: space-between; padding: 0 15mm 0 13mm; }
 /* the trees a little darker behind the words */
 .qc-night .qc-half::before { content: ""; position: absolute; inset: 0; z-index: 1; background: linear-gradient(90deg, #0d234800 25%, #0d2348d0 38%, #0d2348d0 58%, #0d234800 70%); }
@@ -43,7 +46,7 @@
 .qc-art { position: absolute; inset: 0; width: 100%; height: 100%; }
 .qc-window .qc-forest { inset: auto; border: 1.4mm solid #d9a430; box-sizing: border-box; }
 .qc-window.qr-portrait .qc-forest { left: 27mm; top: 61mm; width: 156mm; height: 93mm; border-radius: 78mm 78mm 6mm 6mm; object-position: 58% 40%; }
-.qc-window .qc-half .qc-forest { left: 12mm; top: 15mm; width: 64mm; height: 76mm; border-radius: 32mm 32mm 6mm 6mm; object-position: 55% 40%; }
+.qc-window .qc-half .qc-forest { left: 12mm; top: 12mm; width: 64mm; height: 76mm; border-radius: 32mm 32mm 6mm 6mm; object-position: 55% 40%; }
 
 /* the drawn code (QrArt.tsx): a card in the team's colour with the white code and a line of words under it */
 .qc .qr-code.qr-art { background: var(--team); border: 0; border-radius: 9mm; padding: 3.2mm 3.2mm 0; text-align: center; }

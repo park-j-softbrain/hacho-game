@@ -2209,19 +2209,14 @@ html:has(body[data-page="qr"]) {
   width: 210mm;
   height: 296.5mm;
   display: grid;
-  grid-template-rows: 105mm 105mm 1fr;
+  grid-template-rows: 48mm 100mm 100mm 1fr;
 }
 
 .qr-fold {
   position: absolute;
   left: 0;
   right: 0;
-  top: 105mm;
   border-top: 0.8mm dashed #9aa6c8;
-}
-
-.qr-fold.second {
-  top: 210mm;
 }
 
 .qr-fold span {

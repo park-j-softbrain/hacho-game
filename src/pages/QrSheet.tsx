@@ -85,7 +85,7 @@ function Sheet({ k }: { k: string }) {
     </div>
   );
   const friend = (n: number) => <img class="qc-friend" src={`/cards/${n}.webp`} alt="" onError={(e) => (e.currentTarget.style.visibility = "hidden")} />;
-  const [w, h] = layout === "tent" ? [210, 105] : [210, 296.5];
+  const [w, h] = layout === "tent" ? [210, 100] : [210, 296.5];
   const back =
     look === "night" || look === "window" ? <img class="qc-forest" src="/opening/lobby.jpg" alt="" /> : look === "white" ? null : <CardArt look={look} w={w} h={h} />;
 
@@ -104,7 +104,7 @@ function Sheet({ k }: { k: string }) {
           </label>
           <label class={layout === "tent" ? "on" : ""}>
             <input type="radio" name="qr-layout" checked={layout === "tent"} onChange={() => setLayout("tent")} />
-            2回折って立てる（三角）
+            3回折って立てる（三角）
           </label>
         </div>
         <div class="qr-layouts" role="radiogroup" aria-label="カードの背景">
@@ -126,7 +126,7 @@ function Sheet({ k }: { k: string }) {
         <p class="qr-layout-note">
           {layout === "portrait"
             ? "A4たて。テーブルに平置き、またはカードスタンドに立てて使います。"
-            : "A4たて。2本の点線で山折りにし、白い面を底にして、はしどうしをテープで留めると三角に立ちます。両側の席から読み取れます。いちばん上の面はさかさまに印刷されます。"}
+            : "A4たて。3本の点線で山折りにし、上下の白い面を底で重ねて貼ると三角に立ちます。両側の席から読み取れます。上の面はさかさまに印刷されます。"}
         </p>
         {local && (
           <p class="banner-error">
@@ -190,24 +190,25 @@ function Sheet({ k }: { k: string }) {
           );
           return (
             <div class={`qr-page-sheet qr-tent qc qc-${look}${look === "night" ? "" : " qc-paper"}${art ? " qc-art-code" : ""}`} style={team} key={n}>
+              <div class="qc-foot">
+                <span>のりしろ（両面テープ・のり）</span>
+              </div>
               {half(true)}
               {half(false)}
               <div class="qc-base">
                 <svg viewBox="0 0 44 40" aria-hidden="true">
-                  <path d="M4 35L22 4L40 35Z" />
-                  <circle cx={4} cy={35} r={3.4} />
+                  <path d="M27 32H9L22 4L35 32H17M17 36H35" />
                 </svg>
                 <p>
-                  ① 2本の点線で山折りにする
-                  <br />② この面を底にして、はしどうしをテープで留める
+                  ① 3本の点線で山折りにする
+                  <br />② この面の内側を「のりしろ」に重ねて貼る（はしを線に合わせる）
                 </p>
               </div>
-              <div class="qr-fold">
-                <span>山折り</span>
-              </div>
-              <div class="qr-fold second">
-                <span>山折り</span>
-              </div>
+              {[48, 148, 248].map((y) => (
+                <div class="qr-fold" style={{ top: `${y}mm` }}>
+                  <span>山折り</span>
+                </div>
+              ))}
             </div>
           );
         })}

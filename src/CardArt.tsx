@@ -59,16 +59,17 @@ function Fir({ x, y, h, color }: { x: number; y: number; h: number; color: strin
 const NAVY = "#17356b", GOLD = "#d9a430", ICE = "#9cc3e6";
 
 export function CardArt({ look, w, h }: { look: "frame" | "snow"; w: number; h: number }) {
-  const wide = w > h, m = 8, y0 = h - (wide ? 11 : 17);
+  const wide = w > h, m = 8, v = wide ? 5.5 : m, // v: the faces of the folded card end at folds, not at the paper's edge
+     y0 = h - (wide ? 11 : 17);
   const ground = `M0 ${y0}Q${w * 0.25} ${y0 - (wide ? 6 : 10)} ${w * 0.5} ${y0}T${w} ${y0 - 1}`;
   return (
     <svg class="qc-art" viewBox={`0 0 ${w} ${h}`} aria-hidden="true">
       {look === "frame" ? (
         <>
-          <rect x={m} y={m} width={w - 2 * m} height={h - 2 * m} rx={6} fill="none" stroke={NAVY} stroke-width={0.9} />
-          <rect x={m + 2.2} y={m + 2.2} width={w - 2 * m - 4.4} height={h - 2 * m - 4.4} rx={4.4} fill="none" stroke={GOLD} stroke-width={0.45} />
-          <Corner x={m - 1} y={m - 1} turn={0} size={wide ? 0.62 : 1.05} />
-          <Corner x={w - m + 1} y={h - m + 1} turn={180} size={wide ? 0.62 : 1.05} />
+          <rect x={m} y={v} width={w - 2 * m} height={h - 2 * v} rx={6} fill="none" stroke={NAVY} stroke-width={0.9} />
+          <rect x={m + 2.2} y={v + 2.2} width={w - 2 * m - 4.4} height={h - 2 * v - 4.4} rx={4.4} fill="none" stroke={GOLD} stroke-width={0.45} />
+          <Corner x={m - 1} y={v - 1} turn={0} size={wide ? 0.62 : 1.05} />
+          <Corner x={w - m + 1} y={h - v + 1} turn={180} size={wide ? 0.62 : 1.05} />
           {(wide ? [[w - 100, 17, 3], [58, 18, 3.4], [w - 98, h - 17, 2.6], [18, h - 18, 3.6]] : [[w - 24, 26, 8], [w - 40, 19, 3.6], [w - 19, 43, 3.6], [24, h - 26, 8], [40, h - 19, 3.6], [19, h - 43, 3.6]]).map(([x, y, r]) => <Flake x={x} y={y} r={r} color={ICE} />)}
         </>
       ) : (

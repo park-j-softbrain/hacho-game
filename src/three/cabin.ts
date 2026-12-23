@@ -4,7 +4,8 @@ import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
 
 // The log cabin, facing +z, about 8.8 wide and 6.3 high, standing on y = 0. Built from some three hundred
 // pieces, then merged into one mesh per material so that it costs a handful of draw calls.
-export function createCabin(): THREE.Group {
+// fancy: thick, rounded snow on the roofs and walls that catch the lamps' light (cottage.ts adds the rest)
+export function createCabin(fancy = false): THREE.Group {
 let seed = 77;
 const rnd = () => ((seed = (seed * 16807) % 2147483647) - 1) / 2147483646;
 const R = (a, b) => a + (b - a) * rnd();
@@ -65,7 +66,7 @@ const logMat = new THREE.MeshStandardMaterial({
   roughness: 0.74,
 });
 const trimMat = new THREE.MeshStandardMaterial({ color: 0x522d12, roughness: 0.78 });
-const fasciaMat = new THREE.MeshStandardMaterial({ color: 0x16314a, roughness: 0.8 });
+const fasciaMat = new THREE.MeshStandardMaterial({ color: fancy ? 0x7a3a1c : 0x16314a, roughness: 0.8 });
 // A warm room seen through the glass: a lamp-lit gradient, curtains at the sides, a shelf and a
 // silhouette or two, crossed by glazing bars. Kept below white so it reads as a room, not a lamp.
 function roomTex(kind) {
@@ -312,6 +313,18 @@ for (const wx of [-3.05, 3.05]) {
   }
 }
 
+// snow lying on a slope: x along it (ridge: the side that meets the other half), z along the ridge
+function pillow(len, th, dep, ridge) {
+  const g = new THREE.BoxGeometry(len, th, dep, 40, 5, 40), p = g.attributes.position;
+  for (let i = 0; i < p.count; i++) {
+    const x = p.getX(i), z = p.getZ(i), u = (2 * x) / len, w = (2 * z) / dep, eave = Math.max(0, -u * ridge), up = p.getY(i) / th + 0.5;
+    const round = Math.sqrt(Math.max(0, 1 - Math.pow(eave, 7)) * Math.max(0, 1 - Math.pow(Math.abs(w), 9)));
+    const lumps = 1 + 0.16 * Math.sin(x * 1.7 + z * 0.9) + 0.12 * Math.sin(x * 0.8 - z * 2.1 + 1) + 0.05 * Math.sin(x * 5 + z * 4);
+    p.setY(i, -th / 2 + up * th * (0.12 + 0.88 * round) * lumps - 0.1 * Math.pow(eave, 10) * (1 + 0.6 * Math.sin(z * 3.1)));
+    p.setX(i, x - ridge * 0.1 * Math.pow(eave, 10) * Math.sin(z * 2.3) * Math.sin(up * 3.14));
+  }
+  g.computeVertexNormals(); return g;
+}
 // === MAIN ROOF + PORCH GABLE ROOF + EXPOSED LOG RAFTERS + SNOW ===
 {
   const roofSlope = Math.atan2(2.35, 4.95);
@@ -325,8 +338,8 @@ for (const wx of [-3.05, 3.05]) {
     rDeck.castShadow = rDeck.receiveShadow = true;
     cabin.add(rDeck);
 
-    const rSnow = new THREE.Mesh(new THREE.BoxGeometry(roofLen + 0.12, 0.22, roofDepth + 0.14), snowMat);
-    rSnow.position.set(sgn * 2.40, 3.90, -2.5);
+    const rSnow = new THREE.Mesh(fancy ? pillow(roofLen + 0.3, 0.52, roofDepth + 0.3, -sgn) : new THREE.BoxGeometry(roofLen + 0.12, 0.22, roofDepth + 0.14), snowMat);
+    rSnow.position.set(sgn * 2.40, fancy ? 4.07 : 3.90, -2.5);
     rSnow.rotation.z = -sgn * roofSlope;
     rSnow.castShadow = rSnow.receiveShadow = true;
     cabin.add(rSnow);
@@ -351,8 +364,8 @@ for (const wx of [-3.05, 3.05]) {
     pFascia.rotation.z = -sgn * pSlope;
     cabin.add(pFascia);
 
-    const pSnow = new THREE.Mesh(new THREE.BoxGeometry(pLen + 0.14, 0.18, pDepth + 0.16), snowMat);
-    pSnow.position.set(sgn * 0.98, 3.12, 0.9);
+    const pSnow = new THREE.Mesh(fancy ? pillow(pLen + 0.24, 0.4, pDepth + 0.26, -sgn) : new THREE.BoxGeometry(pLen + 0.14, 0.18, pDepth + 0.16), snowMat);
+    pSnow.position.set(sgn * 0.98, fancy ? 3.26 : 3.12, 0.9);
     pSnow.rotation.z = -sgn * pSlope;
     pSnow.castShadow = pSnow.receiveShadow = true;
     cabin.add(pSnow);
@@ -441,6 +454,13 @@ for (const wx of [-3.05, 3.05]) {
     if (log && mat.map.offset.x) { const uv = g.attributes.uv; for (let i = 0; i < uv.count; i++) uv.setX(i, uv.getX(i) + mat.map.offset.x); }
     const c = new Float32Array(g.attributes.position.count * 3), tint = log || plain ? mat.color : new THREE.Color(1, 1, 1);
     for (let i = 0; i < c.length; i += 3) c.set([tint.r, tint.g, tint.b], i);
+    if (fancy && (log || plain)) { // the lamps' and windows' light, painted on
+      const P = g.attributes.position;
+      for (let i = 0; i < P.count; i++) {
+        let k = 0; for (const [x, y, z, r, a] of [[0, 2.2, 1.3, 1.9, 2.4], [-1.72, 1.8, 0.4, 0.9, 2.2], [1.72, 1.8, 0.4, 0.9, 2.2], [-3.05, 1.3, 0.3, 1.1, 1.5], [3.05, 1.3, 0.3, 1.1, 1.5], [0, 3.6, 0.3, 2.2, 1.3]]) k += a * Math.exp(-((P.getX(i) - x) ** 2 + (P.getY(i) - y) ** 2 + (P.getZ(i) - z) ** 2) / (r * r));
+        c[i * 3] *= 1.35 + k; c[i * 3 + 1] *= 1.25 + k * 0.8; c[i * 3 + 2] *= 1.2 + k * 0.5;
+      }
+    }
     g.setAttribute("color", new THREE.BufferAttribute(c, 3));
     if (!groups.has(key)) groups.set(key, { mat: log ? new THREE.MeshStandardMaterial({ map: logTex, bumpMap: logTex, bumpScale: 0.6, roughness: 0.74, vertexColors: true }) : plain ? new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.82 }) : mat, geos: [] });
     groups.get(key).geos.push(g);

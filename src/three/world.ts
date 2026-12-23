@@ -9,6 +9,7 @@ import { type CastleState, createCastle } from "./castle";
 import { type CeremonyState, createCeremony } from "./ceremony";
 import { createConcierge, createPlay, createSanta } from "./friends";
 import { createCritters } from "./critters";
+import { type DialKind, dressDial } from "./dials";
 import { createNobodies } from "./tokens/buddy";
 import { type Win, createOrnaments } from "./ornaments";
 import { OUTSIDE, PATH, STAND, fromTree } from "./places";
@@ -100,7 +101,9 @@ export function createWorld(host: HTMLElement, onLost: () => void) {
   scene.fog = fog;
   const camera = new THREE.PerspectiveCamera(40, 16 / 9, 0.1, 400);
 
-const scenery = createScenery(scene), room = createRoom(scene), tree = createBigTree(scene), ceremony = createCeremony(scene, tree), bot = createConcierge(scene), ornaments = createOrnaments(scene), castle = createCastle(scene); castle.notIn(scenery.lake);
+// the other designs: /screen3d?dial=b, c or old (dials.ts), &home=old, &light=old
+const wish = new URLSearchParams(location.search), DIAL = wish.get("dial") ?? "a", KIND = DIAL === "old" ? null : ((/^[abc]$/.test(DIAL) ? DIAL : "a") as DialKind), SHOW = wish.get("light") !== "old";
+const scenery = createScenery(scene, wish.get("home") !== "old"), room = createRoom(scene), tree = createBigTree(scene), ceremony = createCeremony(scene, tree), bot = createConcierge(scene), ornaments = createOrnaments(scene), castle = createCastle(scene); castle.notIn(scenery.lake);
 const dims: [THREE.MeshBasicMaterial, THREE.Color][] = []; // [material, base colour] for things without lights, so the room can go dark
 // ---- lights ----
 const { hemi, moon } = lightScene(renderer, scene);
@@ -119,6 +122,9 @@ const glass = new THREE.MeshPhysicalMaterial({ color: 0x0b2a66, metalness: 0.15,
 {
   const g = new THREE.ExtrudeGeometry(halfRing(RI, RO), { depth: 0.5, bevelEnabled: false, curveSegments: 120 }); g.translate(0, 0, -0.35);
   dial.add(new THREE.Mesh(g, glass));
+}
+const dressed = KIND ? dressDial(KIND, { dial, stand: stand3, gold, RI, RO }) : null;
+if (!dressed) {
   for (const [r, w] of [[RO, 0.24], [RI, 0.17], [RO - 0.55, 0.04]]) {
     const m = new THREE.Mesh(new THREE.TorusGeometry(r, w, 20, 180, Math.PI), gold); if (w < 0.1) m.position.z = 0.16; dial.add(m);
   }
@@ -141,7 +147,7 @@ const glass = new THREE.MeshPhysicalMaterial({ color: 0x0b2a66, metalness: 0.15,
 const REST = 1.3; // a ball on the ice is a little larger than on the dial, to be read from the back of the room
 const BULBS = 64;
 const bulbs = new THREE.InstancedMesh(new THREE.SphereGeometry(0.12, 12, 10), new THREE.MeshBasicMaterial({ fog: false }), BULBS);
-{ const M = new THREE.Matrix4(); for (let i = 0; i < BULBS; i++) { const p = at((i + 0.5) / BULBS, RO + 0.34, 0.12); bulbs.setMatrixAt(i, M.makeTranslation(p.x, p.y, p.z)); bulbs.setColorAt(i, new THREE.Color(1, 1, 1)); } }
+{ const M = new THREE.Matrix4(); for (let i = 0; i < BULBS; i++) { const p = at((i + 0.5) / BULBS, dressed?.bulbAt[0] ?? RO + 0.34, dressed?.bulbAt[1] ?? 0.12); bulbs.setMatrixAt(i, M.makeTranslation(p.x, p.y, p.z)); bulbs.setColorAt(i, new THREE.Color(1, 1, 1)); } }
 stand3.add(bulbs);
 
 // a colour question's band, on the face of the glass
@@ -191,7 +197,7 @@ class Sign {
     this.write(txt, (g, W, H) => { fitFont(g, txt, H * size, W * 0.92); g.lineJoin = "round"; g.lineWidth = H * 0.14; g.strokeStyle = "#03102e"; g.strokeText(txt, W / 2, H * 0.53); g.fillStyle = "#fff0c4"; g.fillText(txt, W / 2, H * 0.53); });
   }
 }
-const ends = [-6.6, 6.6].map((x) => { const s = new Sign(8.2, 1.3, 100); s.mesh.position.set(x, 0.78, 1.02); dims.push([s.mat, new THREE.Color(0.95, 0.95, 0.95)]); return s; });
+const ends = [-6.6, 6.6].map((x) => { const s = new Sign(8.2, 1.3, 100); s.mesh.position.set(x, dressed?.endsY ?? 0.78, dressed ? 1.06 : 1.02); dims.push([s.mat, new THREE.Color(0.95, 0.95, 0.95)]); return s; });
 const marks = Array.from({ length: 6 }, () => { const s = new Sign(3.4, 0.95, 90); s.mesh.visible = false; dims.push([s.mat, new THREE.Color(0.95, 0.95, 0.95)]); return s; });
 const hollow = new Sign(9, 4.6, 150); // inside the arch: the countdown, then the 正解
 const answerSign = new Sign(5.4, 1.15, 100); // あそびかた: 正解 at the rim
@@ -241,7 +247,8 @@ const needle = new THREE.Group(); scene.add(needle);
   const st = new THREE.Shape(); for (let i = 0; i < 10; i++) { const a = (i / 10) * Math.PI * 2, r = i % 2 ? 0.26 : 0.62; st[i ? "lineTo" : "moveTo"](Math.cos(a) * r, Math.sin(a) * r); } st.closePath();
   const sg = new THREE.ExtrudeGeometry(st, { depth: 0.12, bevelEnabled: true, bevelSize: 0.05, bevelThickness: 0.1, bevelSegments: 2 }); sg.translate(RO + 0.6, 0, 0);
   const hot = gold.clone(); hot.emissive.set(0xffa322); hot.emissiveIntensity = 0.5; needleMat = hot;
-  needle.add(new THREE.Mesh(g, hot), new THREE.Mesh(sg, hot)); needle.position.set(0, CY, 1.5);
+  if (dressed?.cool) hot.color.set(0xeaf6ff);
+  needle.add(new THREE.Mesh(g, hot), ...(dressed ? dressed.tip(hot) : [new THREE.Mesh(sg, hot)])); needle.position.set(0, CY, 1.5);
 }
 
 // ---- the balls, one per table ----
@@ -362,7 +369,7 @@ const clock = () => performance.now() / 1000;
 
 function writeRound(r: Round3D) {
   ends[0].pale(r.left); ends[1].pale(r.right);
-  marks.forEach((s, i) => { const m = r.marks[i]; s.mesh.visible = !!m; if (m) { s.pale(m[1], 0.74); s.mesh.scale.setScalar(1.2); s.mesh.position.copy(at(m[0], RO + 1.6)); } });
+  marks.forEach((s, i) => { const m = r.marks[i]; s.mesh.visible = !!m; if (m) { s.pale(m[1], 0.74); s.mesh.scale.setScalar(1.2); s.mesh.position.copy(at(m[0], RO + (dressed ? 1.75 : 1.6), dressed ? 0.9 : 0)); } });
 }
 function set(next: WorldState) {
   const now = clock(), was = st; st = next;
@@ -547,6 +554,23 @@ function showGaps(now: number, t: number, back: number) {
   });
 }
 
+// ---- the reveal's lighting (as before with ?light=old): the engraving lights up where the needle passes, while the face glows and
+// beats faster and faster; at the answer a wave of gold runs out over the ice, the snow and the forest, and a glow stays ----
+const T3 = dressed?.tint ?? [1, 1, 1];
+function showLight(now: number, v: number, b: number, on: boolean, revealing: boolean) {
+  const T = CUTS[st.cut]; let power = 0;
+  if (SHOW && revealing && !on) {
+    const u = ss(0, T.needle + 0.5, v), left = Math.max(0.05, -b), beat = Math.pow(0.5 + 0.5 * Math.sin(9 * Math.log(1 + 6 / left) * 1.6), 3); // the beats crowd together towards the answer
+    power = u * (v > T.dark ? 0.05 + 0.2 * beat : 0.22 + 0.12 * beat);
+  } else if (SHOW && on) power = 0.3 * ss(0, 0.4, b) * Math.exp(-b * 1.1) + 0.1;
+  dressed?.update(now, lit, power, needleAt(v), SHOW && revealing && !on ? ss(T.needle, T.needle + 0.4, v) * (v > T.dark ? 0.35 : 1) : 0); if (!dressed && SHOW) glass.emissiveIntensity += power * 1.6;
+  const w = scenery.wave; if (SHOW && on) w.set(80 * (1 - Math.exp(-b * 0.5)), 2.2 * ss(0.1, 0.5, b) * Math.exp(-b * 0.4), 0.12 + 0.75 * ss(0, 0.6, b) * Math.exp(-b * 0.28)); else w.set(0, 0, 0);
+  if (SHOW && on && b < 4.5) for (let n = 0; n < 420; n++) { // glitter thrown up along the wave's front
+    const a = n * 2.39996, r = w.x * (0.86 + 0.14 * ((n * 0.618) % 1)), x = Math.cos(a) * r, z = 1 + Math.sin(a) * r * 0.62, tw = 0.35 + 0.65 * Math.abs(Math.sin(now * 9 + n * 2.7)), f = ss(0.15, 0.6, b) * Math.exp(-b * 0.6) * tw;
+    speck(x, 0.25 + ((n * 0.37) % 1) * (1 + b * 1.3), z, 0.34 + 0.2 * tw, 2 * f, 1.25 * f, 0.4 * f);
+  }
+}
+
 // ---- one frame ----
 const needleAt = (t: number) => { const T = CUTS[st.cut], u = clamp((t - T.needle) / (T.dark - T.needle)); return 0.5 - 0.47 * Math.cos(u * Math.PI * (st.cut === "full" ? 3.2 : 2.35)); };
 const pose = {} as TokenPose; // filled anew for every ball
@@ -590,11 +614,11 @@ function show(now: number, dt: number) {
     if (st.shot === "kickoff") e *= 0.35 + 1.1 * Math.max(0, Math.sin(now * 9 - i * 0.6));
     if (inRound) e *= 1 - ss(0, 0.15, c - Math.abs(f - 0.5) * 1.1);
     if (on) { const d = b - Math.abs(f - target) * 1.5; e = ss(0, 0.1, d) * (0.6 + 0.12 * Math.sin(now * 5 + i * 1.7) + 1.4 * Math.exp(-Math.max(0, d) * 4)); }
-    sum += e; bulbs.setColorAt(i, C.setRGB(0.05 + 2.4 * e, 0.035 + 1.3 * e, 0.02 + 0.42 * e));
+    sum += e; bulbs.setColorAt(i, C.setRGB(0.05 + 2.4 * e * T3[0], 0.035 + 1.3 * e * T3[1], 0.02 + 0.42 * e * T3[2]));
   }
   bulbs.instanceColor!.needsUpdate = true; warmL.intensity = warmR.intensity = (sum / BULBS) * 75;
 
-  specks.begin();
+  specks.begin(); showLight(now, v, b, on, revealing);
   const fl = 0.12 + 0.5 * lit, wt = now % 5000;
   // the snowfall is the same few cubic metres, repeated around wherever the camera is
   const cx = camera.position.x, cz = camera.position.z - 6, wrap = (a: number, c: number, w: number) => c + ((((a - c) % w) + 1.5 * w) % w) - w / 2;
@@ -613,7 +637,7 @@ function show(now: number, dt: number) {
   // the room, the big tree, the show before it, and the company in the background
   room.update({ now, shown: inside, open: st.shot === "flight" ? exitOpen(out) : 0, lit: 1 }, specks);
   const g0 = Math.max(0, treeAt(now)), since = now - growAt;
-  tree.update({ now, lit, grow: stage ? mix(g0, stage.tree, magic ? 1 : ss(0, 1.5, now - shotAt)) : g0, star: stage?.star ?? 0, blaze: stage?.blaze ?? 0 }, specks);
+  tree.update({ now, lit, grow: stage ? mix(g0, stage.tree, magic ? 1 : ss(0, 1.5, now - shotAt)) : g0, star: stage?.star ?? 0, blaze: stage?.blaze ?? (SHOW && on ? 0.9 * ss(0.4, 0.9, b) * Math.exp(-Math.max(0, b - 0.9) * 0.6) : 0) }, specks);
   if (grown > growFrom && since < 2.6 && !stage) for (let n = 0; n < 240; n++) { // gold dust flies from the dial to the tree that it makes grow
     const u = (since - (n % 60) * 0.018) / 1.5; if (u <= 0 || u >= 1) continue;
     const a = n * 2.4, w2 = 1.6 * Math.sin(u * Math.PI), e2 = 1 - (1 - u) ** 2, v2 = Math.sin(u * Math.PI);

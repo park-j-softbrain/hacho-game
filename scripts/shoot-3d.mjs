@@ -49,6 +49,9 @@ const cast = async (name, times, begin) => {
   cdp.addEventListener("message", hear); await call("Page.startScreencast", { format: "jpeg", quality: 85, maxWidth: W, maxHeight: H });
   t0 = Date.now(); await begin(); await wait(Math.max(...times) * 1000 + 200); await call("Page.stopScreencast"); cdp.removeEventListener("message", hear);
   for (const t of times) { const f = got.reduce((a, b) => (Math.abs(b[0] - t) < Math.abs(a[0] - t) ? b : a)); writeFileSync(`${OUT}/${name}-${t}.jpg`, Buffer.from(f[1], "base64")); shots.push(`${name}-${t}`); }
+  if (process.env.FILM) { // every frame, to make a film of
+    const dir = `${OUT}/${name}-film`; mkdirSync(dir, { recursive: true }); const lines = got.map(([t, d], i) => { writeFileSync(`${dir}/${i}.jpg`, Buffer.from(d, "base64")); return `file ${i}.jpg\nduration ${((got[i + 1]?.[0] ?? t + 0.03) - t).toFixed(4)}`; }); writeFileSync(`${dir}/list.txt`, lines.join("\n"));
+  }
   console.log(name, got.length, "frames");
 };
 const phones = [];
@@ -57,7 +60,7 @@ const part = async (name, f) => { if (!ONLY || ONLY.includes(name)) await f(); }
 const answers = async (count = N) => { const sc = admin.last.question.scale; for (let i = 0; i < count; i++) { (await phone(i + 1)).send(JSON.stringify({ t: "submit", v: sc.min + F[i % 23] * (sc.max - sc.min) })); await wait(15); } await wait(200); };
 const start = (i) => send({ t: "start", qid: admin.last.admin.questions[i].id });
 
-await call("Page.navigate", { url: `http://${HOST}/screen3d` }); await wait(3500);
+await call("Page.navigate", { url: `http://${HOST}/screen3d${process.env.QS ?? ""}` }); await wait(3500);
 const key = async (k) => { for (const type of ["keyDown", "keyUp"]) await call("Input.dispatchKeyEvent", { type, key: k, code: k }); };
 for (let i = 0; i < +(process.env.BRIGHT ?? 0); i++) await key("ArrowUp"); // as the host does for a dim projector
 if (process.env.TOKEN) await key(process.env.TOKEN); // 5: the small AI concierges instead of the friends
@@ -111,6 +114,18 @@ await part("tree", async () => {
   for (const i of [0, 1, 2, 3, 5]) { await start(i); await answers(i === 5 ? 3 : N); if (i === 3) await film("tree-open", [2.2]); await send({ t: "close" }); await send({ t: "reveal" }, i ? 300 : 0); if (!i) await film("tree-reveal", [10.3, 11, 13.5]); }
   await start(4); await film("tree-all", [4]); await send({ t: "close" }); await send({ t: "finale" }, 0); await film("tree-finale", [1.2, 4]);
 });
+// the dial, the cabin and the reveal's lights: QS='?dial=b' (three/dials.ts)
+if (ONLY?.includes("looks")) {
+  await start(0); await wait(5000); await snap("open"); await answers(); await wait(700); await snap("answered");
+  for (const [name, v] of [["cabin", [-17.5, 4.2, 1.5, -25.6, 4.2, -14]], ["cabin-far", [-8, 5, 14, -24, 4.5, -13]], ["dial", [7, 5.5, 20, 3.5, 6, 0]]]) {
+    const d = (await call("Runtime.evaluate", { expression: `(()=>{const w=world3d,c=w.camera,v=${JSON.stringify(v)};c.position.set(v[0],v[1],v[2]);c.lookAt(v[3],v[4],v[5]);c.updateMatrixWorld();w.composer.render();return w.renderer.domElement.toDataURL("image/jpeg",.9).slice(23)})()`, returnByValue: true })).result.result.value;
+    writeFileSync(`${OUT}/${name}.jpg`, Buffer.from(d, "base64"));
+  }
+  if (process.env.WAVE) { for (const x of process.env.WAVE.split(";")) {
+    const d = (await call("Runtime.evaluate", { expression: `(()=>{const w=world3d;w.scenery.wave.set(${x});w.composer.render();return w.renderer.domElement.toDataURL("image/jpeg",.9).slice(23)})()`, returnByValue: true })).result.result.value;
+    writeFileSync(`${OUT}/wave-${x}.jpg`, Buffer.from(d, "base64")); } if (logs.size) console.log([...logs].join("\n")); process.exit(0); }
+  await send({ t: "close" }); await wait(7000); await cast("rev", [1.2, 2.6, 4.2, 4.95, 5.3, 5.9, 6.8, 9, 13.8], () => send({ t: "reveal" }, 0));
+}
 // the same with many questions
 await part("many", async () => {
   await send({ t: "questions", questions: Array.from({ length: 16 }, (_, i) => ({ ...Q[0], prompt: `${i + 1}問目`, target: 2100 + ((i * 1130) % 2800) })) });
