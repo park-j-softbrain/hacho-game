@@ -202,7 +202,8 @@ export function createCastle(scene: THREE.Scene) {
   function botPose(now: number, t: number): Pose {
     prize(t, P); const u = ss(0, 1, (t - 1.6) / 1.7), a = (1 - u) ** 2, b = 2 * u * (1 - u), c = u * u, air = 1 - ss(0.85, 1, u); // u1: the camera's right
     const x = a * -13 - b * 9 - c * 3.6, y = a * 7 + b * 5 - c * 1 + 0.2 * Math.sin(now * 2.2);
-    return { x: FAR.x + P.x + u1.x * x, y: FAR.y + P.y + y, z: FAR.z + P.z + u1.z * x + b * 3, yaw: Math.atan2(-u0.x, -u0.z) - 0.3 - 0.5 * air, scale: 1.5, mood: "happy", wave: 1, tilt: 0.3 * air, lean: 0.3 * air, squash: 1, flat: true };
+    const eye = winShot(t), px = P.x + u1.x * x, pz = P.z + u1.z * x + b * 3; // turned to the camera, and from the picture's edge a little inwards, to the winner
+    return { x: FAR.x + P.x + u1.x * x, y: FAR.y + P.y + y, z: FAR.z + P.z + u1.z * x + b * 3, yaw: Math.atan2(eye[0] - px, eye[2] - pz) + 0.2 + 0.4 * air, scale: 1.5, mood: "happy", wave: 1, tilt: 0.3 * air, lean: 0.3 * air, squash: 1, flat: true };
   }
 
   // ---- one frame ----

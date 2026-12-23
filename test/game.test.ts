@@ -30,6 +30,7 @@ import {
   snap,
   tableCountLocked,
   arrivalOrder,
+  bestMoments,
   roundRanks,
   standings,
   type GameState,
@@ -1334,5 +1335,60 @@ describe("wins (the 3D tree's ornaments)", () => {
     const view = (role: "screen" | "table") => buildView(s, role === "screen" ? { role } : { role, n: 1 }, new Set(), 1000);
     expect(view("screen").wins).toEqual([{ q: s.questions[0].id, ns: [1, 2] }, { q: s.questions[1].id, ns: [] }]);
     expect(view("table").wins).toBeUndefined();
+  });
+});
+
+describe("the ending", () => {
+  const play = (s: GameState, i: number, v: Record<number, number>, t = 0) => {
+    applyAdmin(s, { t: "start", qid: s.questions[i].id }, t);
+    for (const [n, x] of Object.entries(v)) applyTable(s, Number(n), { t: "submit", v: x }, t);
+    applyAdmin(s, { t: "close" }, t);
+    applyAdmin(s, { t: "reveal" }, t);
+  };
+  const game = () => {
+    const s = initialState([
+      { prompt: "A", left: "0%", right: "100%", target: 50 },
+      { prompt: "B", left: "0%", right: "100%", target: 20 },
+      { prompt: "C", left: "", right: "", target: 0, answer: "雪" },
+      { prompt: "練習", left: "0%", right: "100%", target: 10, practice: true },
+    ]);
+    s.tableCount = 5;
+    return s;
+  };
+
+  it("finds each table its best moment, and never the practice question's", () => {
+    const s = game();
+    play(s, 3, { 1: 10, 2: 10, 3: 10, 4: 10, 5: 10 });
+    play(s, 0, { 1: 50, 2: 60, 3: 90, 4: 70 });
+    play(s, 1, { 1: 25, 2: 24, 3: 60, 4: 40 });
+    applyAdmin(s, { t: "start", qid: s.questions[2].id }, 0);
+    applyTable(s, 3, { t: "submitText", text: "雪" }, 0);
+    applyTable(s, 4, { t: "submitText", text: "雨" }, 0);
+    applyAdmin(s, { t: "reveal" }, 0);
+    expect(bestMoments(s).map((m) => [m.n, m.kind, m.prompt, m.miss])).toEqual([
+      [1, "exact", "A", 0], [2, "best", "B", 4], [3, "right", "C", 0], [4, "miss", "A", 20], [5, "none", "", 0],
+    ]);
+  });
+
+  it("starts only once 1位 is named, and goes with the next 全問終了", () => {
+    const s = game();
+    play(s, 0, { 1: 50, 2: 60, 3: 90, 4: 70, 5: 30 });
+    applyAdmin(s, { t: "finale" }, 0);
+    expect(applyAdmin(s, { t: "credits", on: true }, 0)).toBeTruthy();
+    let t = 0;
+    for (const _ of podium(s)) {
+      applyAdmin(s, { t: "finaleNext" }, t);
+      expect(applyAdmin(s, { t: "credits", on: true }, t)).toBeTruthy(); // the drumroll is on
+      applyAdmin(s, { t: "drumStop" }, (t += DRUM_MIN_MS));
+    }
+    expect(applyAdmin(s, { t: "credits", on: true }, t)).toBeUndefined();
+    const view = (role: "screen" | "table") => buildView(s, role === "table" ? { role, n: 1 } : { role }, new Set(), t);
+    expect(view("screen").credits).toMatchObject({ at: t, moments: { length: 5 } });
+    expect(view("table").credits!.moments).toEqual([]); // the phones don't get the others' results
+    applyAdmin(s, { t: "credits", on: false }, t);
+    expect(view("screen").credits).toBeUndefined();
+    applyAdmin(s, { t: "credits", on: true }, t);
+    applyAdmin(s, { t: "finale" }, t);
+    expect(view("screen").credits).toBeUndefined();
   });
 });

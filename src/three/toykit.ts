@@ -280,6 +280,7 @@ export function move(p: TokenPose, i: number, now: number): Act {
         const R = ROUTINE; if (c < R.spin - 0.1) flip(c - R.flip, 0.9, 1.7); else if (c < R.twirl - 0.05) headspin(c - R.spin, 2.2, 1); else twirl(c - R.twirl, 0.85, 1.3, 3);
         hands(1.13, 0.85, 0.2, g(5.45, 5.8)); if (c > R.spin && c < R.twirl) break;
       } else cheer(w, 0.42);
+      if (p.turn !== undefined) a.turn = 0;
       const u = (t * 0.7) % 1; mark(Math.floor(t * 0.7) % 2 ? MARKS.heart : MARKS.note, (Math.floor(t * 0.7) % 2 ? -1 : 1) * 1.02, 0.95 + 0.75 * u, 0.5 * Math.min(1, u * 6, (1 - u) * 4), 0.25 * sin(u * 6)); break;
     }
     case "glad": { // 3位 is glad, 2位 a little prouder: it stands higher (world.ts gilds them .55 and .12)
@@ -342,7 +343,7 @@ const still = new THREE.Matrix4(); // as `stand`, but not turning with its trick
 export const stand = new THREE.Matrix4(), body = new THREE.Matrix4();
 export function place(p: TokenPose, a: Act, cam: THREE.Camera) {
   const dx = cam.position.x - p.x, dy = cam.position.y - p.y, dz = cam.position.z - p.z;
-  e.set(-0.75 * Math.atan2(dy, Math.hypot(dx, dz)), Math.atan2(dx, dz), 0);
+  e.set(-0.75 * Math.atan2(dy, Math.hypot(dx, dz)), Math.atan2(dx, dz) + (p.turn ?? 0), 0);
   stand.compose(v.set(p.x, p.y, p.z), q.setFromEuler(e), s3.setScalar(p.r)); still.copy(stand);
   if (a.up || a.spin || a.flip || a.roll) stand.multiply(tmp.compose(v.set(0, a.up, 0), q.setFromAxisAngle(UP, a.spin).multiply(q2.setFromAxisAngle(ACROSS, a.flip)).multiply(q2.setFromAxisAngle(OUT, a.roll)), s3.setScalar(1)));
   const wide = 1 / Math.sqrt(a.tall); e.set(a.lean, a.turn, a.tilt);

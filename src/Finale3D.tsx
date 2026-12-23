@@ -1,6 +1,7 @@
 import { useEffect, useLayoutEffect, useRef, useState } from "preact/hooks";
 import type { Place, View } from "../shared/game";
 import { fmt } from "./Dial";
+import { Ending } from "./Ending";
 import { Finale, Special } from "./Finale";
 import { useFitText } from "./fit";
 import { type Sfx, play, startLoop, stopLoop } from "./sound";
@@ -12,6 +13,7 @@ import "./three/finale3d.css";
 export function Finale3D({ view }: { view: View }) {
   const f = view.finale!;
   const opened = useRef({ shown: f.shown, special: view.special?.step ?? 0, shima: view.shima?.step ?? 0 }).current;
+  if (view.credits) return <Ending view={view} />;
   if (view.special) return <Special key="special" sp={view.special} from={opened.special} over />;
   if (view.shima) return <Award key="shima" view={view} fresh={view.shima.step > opened.shima} />;
   if (f.shown === 0) return <Finale view={view} />;

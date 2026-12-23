@@ -11,14 +11,14 @@ import { createConcierge, createPlay, createSanta } from "./friends";
 import { createCritters } from "./critters";
 import { createNobodies } from "./tokens/buddy";
 import { type Win, createOrnaments } from "./ornaments";
-import { OUTSIDE, PATH, STAND } from "./places";
+import { OUTSIDE, PATH, STAND, fromTree } from "./places";
 import { ROOM_EXIT, ROOM_STAND, createRoom, exitBall, exitOpen, inRoom, roomExit } from "./room";
 import { FOG, createFinish, createRenderer, lightScene } from "./look";
 import { createScenery } from "./scenery";
 import { createSpecks } from "./specks";
 import { type Feel, MOOD_OF, type TokenPose, type TokenSet } from "./tokens";
 import { SKINS, type Skin } from "./skins";
-import { type Cut, CUTS, FREE, GAPS, FLY, DOWN, LANDED, LAUNCH, ROUTINE, SKIM, flyGap } from "./timing";
+import { type Cut, CUTS, ENDING, FREE, GAPS, FLY, DOWN, LANDED, LAUNCH, ROUTINE, SKIM, endingStep, flyGap } from "./timing";
 
 export type Shot = "lobby" | "flight" | "howto" | "kickoff" | "open" | "closed" | "reveal" | "free" | "scores" | "finale" | "castle";
 export type Round3D = {
@@ -49,6 +49,7 @@ export type WorldState = {
   questions: number; // how many there will be
   award: CastleState | null; // the 特別賞, at the castle
   finale: Pick<CeremonyState, "ranks" | "shown" | "drumming" | "places"> | null;
+  ending: { at: number } | null; // the names roll beside the tree since then (performance.now() ms)
   demo?: (() => Demo) | null;
   shot: Shot;
   names: number[]; // the number on each ball
@@ -336,7 +337,7 @@ const sparks = Array.from({ length: 900 }, () => { const a = R(0, 6.283), u = R(
 const dust = Array.from({ length: 700 }, () => { const a = R(0, 6.283); return [Math.cos(a), Math.sin(a), R(8, 24), R(0.5, 4), R(0.2, 0.7)]; });
 
 // ---- what the game shows ----
-let st: WorldState = { shot: "lobby", grow: 0, wins: [], questions: 1, award: null, finale: null, names: [], lit: [], here: [], round: null, closedAt: -Infinity, revealAt: -Infinity, cut: "short", secondsLeft: null, gaps: null, quiz: null };
+let st: WorldState = { shot: "lobby", grow: 0, wins: [], questions: 1, award: null, ending: null, finale: null, names: [], lit: [], here: [], round: null, closedAt: -Infinity, revealAt: -Infinity, cut: "short", secondsLeft: null, gaps: null, quiz: null };
 let roundKey = "", answersKey = "", namesKey = "", openAt = -99, shotAt = -99;
 let revealKeys: Key[] = [];
 const from = [...ROOM_STAND], cam = [...from];
@@ -384,6 +385,7 @@ function set(next: WorldState) {
     act = f && { ...f, tables: next.names, since: now, live: actKey !== "" };
     actKey = fk; ceremony.set(act);
   }
+  if (!next.ending) endFrom = null;
   const onShow = next.shot === "finale" || next.shot === "castle";
   if (!onShow) showAt = null; else if (showAt === null) showAt = first ? now - 1000 : now;
   castle.set(next.shot === "castle" ? next.award : null, now, !first, lit, cam, balls);
@@ -440,11 +442,22 @@ function flightAim(all: number): number[] {
   const c = roomExit(ROOM_EXIT), h = STAND.howto, d = (j: number) => c[j + 3] + pathP.getComponent(j) - c[j]; // looking on the way the exit did, at first
   return [pathP.x, pathP.y, pathP.z, mix(mix(d(0), pathQ.x, a), h[3], z), mix(mix(d(1), pathQ.y + 0.5, a), h[4], z), mix(mix(d(2), pathQ.z, a), h[5], z)];
 }
+// The ending: the tree and the podium stand on the left of the names, the camera rises a little, then comes to the middle.
+const byTree = (s: number, y: number, d: number, ls: number, ly: number, ld: number) => { const a = fromTree(d, s), b = fromTree(ld, ls); return [a[0], y, a[1], b[0], ly, b[1]]; };
+const LAST = byTree(-5, 4.2, 33, 0, 8.6, 0);
+let endFrom: number[] | null = null;
+function endingAim(now: number, before: number[]): number[] {
+  const t = now - st.ending!.at / 1000, over = ENDING.head + balls.length * endingStep(balls.length);
+  endFrom ??= [...before];
+  const sway = Math.sin(now * 0.16), last = LAST.map((v, j) => v + (j === 0 ? sway * 1.5 : 0)), mixed = (a: number[], b: number[], u: number) => a.map((v, j) => mix(v, b[j], u));
+  const u = ss(0, over, t), roll = byTree(7.4 + sway * 0.6, mix(2.8, 6.5, u), mix(35, 32.5, u), 7.6, mix(6.4, 7.8, u), 0);
+  return mixed(mixed(endFrom, roll, ss(0, ENDING.head, t)), last, ss(over - 1, over + 4, t));
+}
 function shotAim(now: number): number[] {
   const sway = Math.sin(now * 0.16), rest = (v: number[], x: number, y = 0) => [v[0] + sway * x, v[1] + y * Math.sin(now * 0.11), v[2], v[3], v[4], v[5]];
   switch (st.shot) {
     case "lobby": return rest(ROOM_STAND, 0.25, 0.05);
-    case "finale": return ceremony.aim(now);
+    case "finale": { const c = ceremony.aim(now); return st.ending ? endingAim(now, c) : c; }
     case "castle": return castle.aim(now);
     case "flight": return flightAim(now - shotAt);
     case "howto": return rest(STAND.howto, 0.5);
@@ -666,6 +679,7 @@ function show(now: number, dt: number) {
     const miss = revealing && o.on ? Math.abs(o.f - target) : 0, shown = v - T.win;
     const feel: Feel = st.shot === "flight" ? "soar"
       : magic ? (gilt > 0.5 ? "joy" : drums ? "pray" : st.award?.winner != null ? "clap" : st.award!.step <= 1 && o.speed > (o.feel === "soar" ? 12 : 40) ? "soar" : "awe")
+      : st.ending && now - st.ending.at / 1000 > ENDING.head ? "joy"
       : stage ? (prize?.won ? (prize.crown ? "joy" : prize.gold > 0.6 ? "awe" : "glad") : drums ? "pray" : hailed ? "clap" : "listen")
       : st.shot === "lobby" ? (dull ? "sleep" : "join")
       : st.shot === "open" ? (!dull ? "done" : !st.here[i] ? "sleep" : (st.secondsLeft?.() ?? 99) <= 10 ? "hurry" : "think")
@@ -679,7 +693,7 @@ function show(now: number, dt: number) {
     o.speed += (o.at.distanceTo(tmp) / Math.max(dt, 0.004) - o.speed) * (1 - Math.exp(-dt * 10));
     const rush = clamp((o.at.distanceTo(tmp) / Math.max(dt, 0.004) - 2) / 8); o.fly += (rush - o.fly) * (1 - Math.exp(-dt * 10));
     o.at.copy(tmp); o.r = R0 * s; o.glow = glow;
-    Object.assign(pose, { x: tmp.x, y: tmp.y, z: tmp.z, r: o.r, glow, gilt, dull, lit, fade: glow < 0.08 && prize ? 0.25 : mix(1, 0.25, dark), mood: MOOD_OF[feel], since: now - o.moodAt, feel, felt: now - o.feltAt, near: feel === "tense" ? Math.exp(-(((o.f - nf) * 16) ** 2)) * nIn : 0, fly: magic && feel !== "soar" ? 0 : o.fly, crown: !!prize?.crown });
+    Object.assign(pose, { x: tmp.x, y: tmp.y, z: tmp.z, r: o.r, glow, gilt, dull, lit, fade: glow < 0.08 && prize ? 0.25 : mix(1, 0.25, dark), mood: MOOD_OF[feel], since: now - o.moodAt, feel, felt: now - o.feltAt, near: feel === "tense" ? Math.exp(-(((o.f - nf) * 16) ** 2)) * nIn : 0, fly: magic && feel !== "soar" ? 0 : o.fly, crown: !!prize?.crown, turn: magic && st.award?.winner === i ? 0.12 : undefined });
     if (seen < 0.02) continue;
     pose.r *= seen; tokens?.put(i, pose);
     const g = Math.min(1.4, glow) * (inside || out < FLIGHT ? 0.12 : 0.45);

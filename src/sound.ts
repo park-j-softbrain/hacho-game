@@ -167,7 +167,10 @@ const notify = () => listeners.forEach((f) => f());
 
 // What plays, said to anyone listening (the admin window's music ducks under it), in this
 // window and in the others on this PC. Said whether or not this window can play it.
-export type SfxEvent = { t: "play"; name: Sfx; rate?: number; vol?: number; from?: number } | { t: "loop"; on: boolean };
+export type SfxEvent = { t: "play"; name: Sfx; rate?: number; vol?: number; from?: number } | { t: "loop"; on: boolean } | { t: "mood"; mood: Mood };
+// What the music does round an answer (music.ts): muffled from 締め切り while everybody waits, gone in the dark, open again as it lands.
+export type Mood = "open" | "under" | "silent";
+export const setMood = (mood: Mood) => void (muted || announce({ t: "mood", mood }));
 const sfxListeners = new Set<(e: SfxEvent) => void>();
 let sfxChannel: BroadcastChannel | null | undefined;
 function announce(e: SfxEvent) {

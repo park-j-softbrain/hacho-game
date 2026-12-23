@@ -5207,6 +5207,21 @@ label.check {
   font-size: min(5.2vw, 3.4vh);
 }
 
+/* the table's own friend (Friend.tsx), in the header and on the waiting screens */
+.friend { position: relative; }
+.friend img { display: block; width: 100%; height: auto; }
+.friend-badge { flex: none; width: 58px; margin: -6px -2px -4px -4px; }
+.friend-phone { width: min(56vw, 34vh); margin: 0 auto 8px; }
+.friend-phone img { transform-origin: 50% 85%; animation: friend-hop 2.6s ease-in-out infinite; }
+.friend-phone .mascot-say { left: 74%; top: 2%; font-family: var(--display); font-weight: 400; font-size: min(5.2vw, 3.4vh); }
+@keyframes friend-hop {
+  0%, 60%, 100% { transform: none; }
+  66% { transform: scale(1.06, 0.92); }
+  76% { transform: translateY(-9%) scale(0.97, 1.04); }
+  88% { transform: scale(1.04, 0.95); }
+}
+@media (prefers-reduced-motion: reduce) { .friend-phone img { animation: none; } }
+
 /* 1位's mascot (Finale.tsx ChampionBot): beside the crown, above the dark and the beams, under the confetti.
    While it is out, the header's mascot is gone: it is the one that flew down. */
 .champion-bot {

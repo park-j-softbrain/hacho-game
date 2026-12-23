@@ -21,6 +21,9 @@ export const FREE = { done: 2, back: 8 };
 // times), and once the band is lit they feel it
 export const GAPS = { drop: 1.2, over: 1.4, fall: 0.45, feel: 3.3 };
 export type Cut = keyof typeof CUTS;
+// The ending: a title, each table for a while, then 「Merry Christmas」 for as long as it is left on
+export const ENDING = { head: 5, all: 54, tail: 4 };
+export const endingStep = (n: number) => Math.min(3.4, Math.max(1.8, ENDING.all / Math.max(1, n)));
 
 // The 特別賞 on /screen3d: from the press, the camera takes off after a star, over the forest and a saddle in the
 // mountains, down a pass and out before the castle, and the title's show begins. (sfx r3_journey is made on these.)

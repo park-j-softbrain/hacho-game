@@ -43,6 +43,7 @@ export type TokenPose = {
   feel: Feel; felt: number; // the finer mood, and how many seconds it has been in that
   near: number; // 0–1: the searching needle is right beside it
   fly: number; // 0–1: in the air and moving fast
+  turn?: number; // stands turned this much (radians, + to the right of the picture) from facing the camera, and holds still there
   crown: boolean; // a gold crown (ceremony.ts draws it) sits on it: 0.86 r above the middle, about r wide. No own hat then
 };
 export type TokenSet = {

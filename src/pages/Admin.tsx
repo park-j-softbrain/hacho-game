@@ -528,7 +528,7 @@ function FinaleButtons({ view, send }: { view: View; send: Send }) {
   const podiumDrum = f.drumming && !view.special && !view.shima;
   // the 島耕作特別賞 goes just before 1位, which waits until it is out (or was never marked or played)
   const beforeLast = f.shown === f.places.length - 1;
-  const sh = view.admin!.shima;
+  const sh = view.admin!.shima, sp = view.admin!.special;
   const shimaFirst = beforeLast && !!sh && sh.rows.length > 0 && (sh.step < 3 || f.drumming);
   return (
     <>
@@ -557,6 +557,11 @@ function FinaleButtons({ view, send }: { view: View; send: Send }) {
       )}
       <SpecialControls view={view} send={send} kind="shima" ready={beforeLast && !podiumDrum} />
       <SpecialControls view={view} send={send} kind="special" ready={!next && !podiumDrum} />
+      {view.credits ? (
+        <button class="secondary" onClick={() => send({ t: "credits", on: false })}>エンディングを終える</button>
+      ) : !next && !f.drumming && (!sp || sp.rows.length === 0 || sp.step >= 3) ? (
+        <button class="primary" onClick={() => { send({ t: "credits", on: true }); bgm.playNamed("We Wish You a Merry"); }}>エンディングを流す（全テーブルの名場面）</button>
+      ) : null}
     </>
   );
 }

@@ -1,6 +1,6 @@
 import { useEffect, useState } from "preact/hooks";
 import { adminFile } from "./net";
-import { onSfx, sfxSeconds, type Sfx } from "./sound";
+import { onSfx, sfxSeconds, type Mood, type Sfx } from "./sound";
 
 // Background music, played in the admin window, one song after another, round and round.
 // The songs in public/bgm are listed by themselves (the server gives them to the admin's key only).
@@ -219,6 +219,8 @@ export function holdLow() {
 // working while this window is hidden behind the projector, when timers and frames slow down.
 let ctx: AudioContext | null = null;
 let volGain: GainNode | null = null;
+let tone: BiquadFilterNode | null = null; // how muffled the music is
+let hush: GainNode | null = null; // and whether it is there at all
 let duckGain: GainNode | null = null;
 function graph() {
   if (ctx) return;
@@ -227,7 +229,32 @@ function graph() {
   ctx = new AC();
   volGain = ctx.createGain();
   duckGain = ctx.createGain();
-  ctx.createMediaElementSource(el()).connect(duckGain).connect(volGain).connect(ctx.destination);
+  hush = ctx.createGain();
+  tone = ctx.createBiquadFilter();
+  tone.type = "lowpass";
+  tone.frequency.value = CLEAR;
+  tone.Q.value = 0.8;
+  ctx.createMediaElementSource(el()).connect(tone).connect(hush).connect(duckGain).connect(volGain).connect(ctx.destination);
+}
+
+// Round an answer the music goes under water, stops, and comes up clear with the 正解 (the projector says when).
+// Muffled it is mostly bass, so the game's sounds needn't push it down as far to be heard: see duckFor.
+const CLEAR = 20000, MUFFLED = 420; // Hz
+const FLOOR = 0.6; // no sound lowers it further than this while it is muffled, or as it comes back
+const MOOD_MAX = 600_000; // the projector closed before it said "open": the music doesn't stay muffled
+let mood: Mood = "open", openedAt = -Infinity, forgotten: ReturnType<typeof setTimeout> | undefined;
+export function setMood(m: Mood) {
+  if (m === mood) return;
+  if (m === "open") openedAt = performance.now();
+  mood = m;
+  clearTimeout(forgotten);
+  if (m !== "open") forgotten = setTimeout(() => setMood("open"), MOOD_MAX);
+  if (!ctx || !tone || !hush) return;
+  const t = ctx.currentTime, f = tone.frequency, g = hush.gain;
+  for (const p of [f, g]) { const v = p.value; p.cancelScheduledValues(t); p.setValueAtTime(v, t); }
+  if (m === "under") { f.setTargetAtTime(MUFFLED, t, 0.16); g.setTargetAtTime(1.5, t, 0.1); } // a little louder: most of it is filtered away
+  else if (m === "silent") g.setTargetAtTime(0, t, 0.07);
+  else { f.exponentialRampToValueAtTime(CLEAR, t + 1.4); g.setTargetAtTime(1, t, 0.12); }
 }
 
 function apply() {
@@ -263,7 +290,7 @@ function schedule() {
 let wasDucked = false;
 
 function duckFor(name: Sfx) {
-  const level = DUCK_BY[name] ?? DUCK;
+  const own = DUCK_BY[name] ?? DUCK, level = mood !== "open" || performance.now() - openedAt < 1500 ? Math.max(own, FLOOR) : own;
   if (level >= 1) return;
   const now = performance.now();
   const until = now + (sfxSeconds(name) + TAIL) * 1000;
@@ -282,6 +309,7 @@ export function useMusic() {
     loadSaved();
     const off = onSfx((e) => {
       if (e.t === "play") duckFor(e.name);
+      else if (e.t === "mood") setMood(e.mood);
       else {
         loopOn = e.on;
         loopSince = performance.now();
@@ -294,4 +322,10 @@ export function useMusic() {
     };
   }, []);
   return { ...state, ducked: wasDucked };
+}
+
+// The ending has a song of its own when it is there: the one whose name holds these words, from its start.
+export function playNamed(words: string) {
+  const i = state.tracks.findIndex((t) => t.name.toLowerCase().includes(words.toLowerCase()));
+  if (i >= 0) playAt(i);
 }

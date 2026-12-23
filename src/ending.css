@@ -1,0 +1,30 @@
+/* The ending over the 3D picture (Ending.tsx). Units as in screen3d.css. */
+.screen3d.with-ending .screen-head { opacity: 0; transition: opacity 1s; }
+.end { position: absolute; inset: 0; pointer-events: none; color: #fff; font-family: var(--serif); text-align: center; }
+.end h3, .end p { margin: 0; }
+.end b { font-weight: 800; }
+.end-title, .end-last { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; text-shadow: 0 0 0.3em #020a1e, 0 0 1em #020a1e; }
+.end-title { animation: end-in 1.4s both, end-out 1s 3.9s forwards; }
+.end-title small { font: 700 calc(4 * var(--sh)) / 1.6 var(--serif); color: #dbe7ff; letter-spacing: 0.12em; }
+.end-title b { font-size: calc(12 * var(--sh)); line-height: 1.2; letter-spacing: 0.06em; color: #ffe9bd; }
+
+/* rolling up on the right, the tree on the left */
+.end-roll { position: absolute; top: -6vh; bottom: -6vh; right: 0; width: calc(50 * var(--sw)); overflow: hidden; mask-image: linear-gradient(#0000 5%, #000 20%, #000 80%, #0000 95%); }
+.end-roll::before { content: ""; position: absolute; inset: 0; background: linear-gradient(90deg, #020a1e00, #020a1ea8 30%, #020a1ea8 80%, #020a1e00); }
+.end-list { position: absolute; left: 0; right: 0; top: 0; padding: 0 calc(3 * var(--sw)); animation: end-roll linear both; will-change: transform; }
+.end-one { padding: calc(3.6 * var(--sh)) 0; }
+.end-one h3 { font: 800 calc(6.4 * var(--sh)) / 1.25 var(--serif); overflow-wrap: anywhere; }
+.end-one p { font: 700 calc(3 * var(--sh)) / 1.4 var(--font); color: #cfdcf8; text-wrap: balance; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; }
+.end-one b { display: block; font-size: calc(4.8 * var(--sh)); line-height: 1.4; color: #ffd777; }
+.end .miss b, .end .none b { color: #ffe9bd; }
+
+
+.end-last { justify-content: flex-end; padding-bottom: calc(5 * var(--sh)); box-sizing: border-box; animation: end-in 2.4s both; }
+.end-last::before { content: ""; position: absolute; z-index: -1; left: -50vw; right: -50vw; bottom: -50vh; height: calc(42 * var(--sh) + 50vh); background: linear-gradient(#020a1e00, #020a1ec4 calc(20 * var(--sh))); }
+.end-last b { font: 700 calc(15 * var(--sh)) / 1.15 "Pinyon Script", "Snell Roundhand", var(--serif); background: linear-gradient(#fffbe6 15%, #ffe08a 50%, #f2a93a 88%); -webkit-background-clip: text; background-clip: text; color: transparent; padding: 0 0.2em; text-shadow: none; filter: drop-shadow(0 0 0.12em #020a1e); }
+.end-last span { font: 800 calc(6 * var(--sh)) / 1.2 var(--serif); letter-spacing: 0.3em; text-indent: 0.3em; color: #ffe9bd; }
+.end-last small { font: 700 calc(3 * var(--sh)) / 1.6 var(--serif); color: #dbe7ff; }
+
+@keyframes end-in { from { opacity: 0; transform: translateY(2vh); } }
+@keyframes end-out { to { opacity: 0; } }
+@keyframes end-roll { from { transform: translateY(100vh); } to { transform: translateY(-100%); } }

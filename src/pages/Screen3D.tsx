@@ -9,7 +9,7 @@ import { useFitText } from "../fit";
 import { noteOf, quizReactions, reactions, useMoveSounds } from "../moves3d";
 import { serverNow, useGame } from "../net";
 import { SWEEP_MS, type Stage, useScreenSounds } from "../reveal";
-import { SCREEN_SOUNDS, play, useScreenSound } from "../sound";
+import { SCREEN_SOUNDS, play, setMood, useScreenSound } from "../sound";
 import { CUTS, type Cut, FREE, FLY, LAUNCH, SKIM, flyGap } from "../three/timing";
 import { type Skin, SKIN_KEYS } from "../three/skins";
 import { type Demo, type Gaps3D, type Round3D, type Shot, type World, FLIGHT, createWorld } from "../three/world";
@@ -63,7 +63,7 @@ function Screen3D({ onLost }: { onLost: () => void }) {
       {!view ? (
         <Center>接続中…</Center>
       ) : (
-        <div class={`screen screen3d${inRound(view) || gapsOn(view) ? " in-round" : ""}${view.phase === "finale" ? " with-finale" : ""}`}>
+        <div class={`screen screen3d${inRound(view) || gapsOn(view) ? " in-round" : ""}${view.phase === "finale" ? " with-finale" : ""}${view.credits ? " with-ending" : ""}`}>
           <Banner status={status} error={null} />
           <header class="screen-head">
             <h1 class="s3-title">{view.title}</h1>
@@ -129,6 +129,12 @@ function useShow(view: View | null): Show {
   const T = CUTS[s.cut];
   const doneAt = dial ? T.win : FREE.done;
 
+  // the music goes muffled as answering closes and comes back with the 正解 (music.ts)
+  useEffect(() => {
+    if (view?.phase === "closed") setMood("under");
+    else if (view && !(view.phase === "reveal" && isFinite(s.revealAt))) setMood("open");
+  }, [view?.phase, view?.qid, s.revealAt]);
+
   // sounds on the picture's own timeline
   useEffect(() => {
     if (!dial || view!.phase !== "closed" || !isFinite(s.closedAt)) return;
@@ -144,12 +150,14 @@ function useShow(view: View | null): Show {
     if (view?.phase !== "reveal" || !isFinite(s.revealAt)) return;
     const cues: [number, () => void][] = [[doneAt, () => redraw((n) => n + 1)]];
     if (dial) {
+      cues.push([Math.max(0, T.needle - 0.2), () => setMood("under")], [T.dark, () => setMood("silent")], [T.boom, () => setMood("open")]);
       cues.push([T.needle, () => play(s.cut === "full" ? "r3_search_full" : "r3_search_short")], [T.boom, () => play("r3_boom")], [T.back, () => redraw((n) => n + 1)]);
       const exact = view.result?.pittari;
       cues.push(...reactions(view, T.win, T.back));
       if (view.result?.best) cues.push([T.win, () => play(exact === undefined ? "r3_win" : exact === 1 ? "pittari_b" : "pittari_a")]);
     }
     else {
+      cues.push([0, () => setMood("under")], [FREE.done, () => setMood("open")]);
       cues.push([FREE.back, () => redraw((n) => n + 1)], ...quizReactions(view));
     }
     const timers = cues.map(([t, f]) => setTimeout(f, Math.max(0, s.revealAt + t * 1000 - performance.now())));
@@ -234,6 +242,7 @@ function useWorld(view: View | null, show: Show, flying: boolean, bright: number
       award: view.special ? { step: view.special.step, drumming: view.special.drumming, winner: view.special.winner ? view.tables.findIndex((t) => t.n === view.special!.winner!.n) : null } : null,
       // a drumroll for one of the 特別賞 isn't the podium's
       finale: view.phase === "finale" && view.finale ? { ...view.finale, drumming: view.finale.drumming && !view.special && !view.shima } : null,
+      ending: view.credits ? { at: performance.now() - (serverNow() - view.credits.at) } : null,
       round: dial ? round3D(view) : view.phase === "howto" ? EXAMPLE_ROUND : null,
       demo: view.phase === "howto" ? () => demo : null,
       closedAt: show.closedAt,

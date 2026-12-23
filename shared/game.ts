@@ -324,6 +324,7 @@ export type GameState = {
   // When the drumroll for the podium place now out (or the 特別賞 winner, at specialStep 3) began; missing
   // when no drumroll is going. The roll runs until the admin stops it, and only then is the place named.
   drum?: number;
+  credits?: number; // when the ending (every table's best moment) began; missing when it isn't on
 };
 
 export const DEFAULT_PRIZE = "東京ディズニーランド ペアチケット";
@@ -622,6 +623,32 @@ export function pittariTurn(s: GameState, id: string): 0 | 1 | undefined {
   return exact ? 1 : 0;
 }
 
+// ---- the ending ----
+// One good moment for each table, so that nobody goes home without one: on the 正解, else the closest of all, else
+// within a point, else a free question it got right, else its smallest miss.
+export type Moment = { n: number; name: string; kind: "exact" | "best" | "near" | "right" | "miss" | "none"; prompt: string; miss: number };
+const MOMENT_ORDER: Moment["kind"][] = ["exact", "best", "near", "right", "miss", "none"];
+export function bestMoments(s: GameState): Moment[] {
+  const all = new Map<number, Moment>(tableNumbers(s).map((n) => [n, { n, name: nameOf(s, n), kind: "none", prompt: "", miss: 0 }]));
+  for (const id of scoredOrder(s)) {
+    const q = s.questions.find((x) => x.id === id), r = s.results[id];
+    if (!q || !r) continue;
+    const ranks = roundRanks(r), half = isFree(q) ? 0 : (scaleOf(q).step / 2) * (1 + 1e-9);
+    for (const [n, was] of all) {
+      let kind: Moment["kind"];
+      const miss = isFree(q) ? 0 : (r.points[n] ?? 0);
+      if (isFree(q)) {
+        if (!gotRight({ answer: q.answer, texts: r.texts }, n)) continue;
+        kind = "right";
+      } else if (!(n in r.answers)) continue;
+      else kind = Math.abs(r.answers[n] - q.target) <= half ? "exact" : ranks[n] === 1 ? "best" : miss <= PITTARI ? "near" : "miss";
+      const by = MOMENT_ORDER.indexOf(kind) - MOMENT_ORDER.indexOf(was.kind);
+      if (by < 0 || (by === 0 && miss < was.miss)) all.set(n, { n, name: was.name, kind, prompt: q.prompt, miss });
+    }
+  }
+  return [...all.values()];
+}
+
 export function currentQuestion(s: GameState): Question | null {
   return s.questions.find((q) => q.id === s.qid) ?? null;
 }
@@ -654,6 +681,7 @@ export type AdminMsg =
   | { t: "special"; id: string | null; kind?: Award } // make this question the 特別賞 (or 島耕作特別賞) question (null: none)
   | { t: "specialNext"; kind?: Award } // 特別賞 (or 島耕作特別賞): the next step, after the podium
   | { t: "specialAdjust"; n: number; delta: number; kind?: Award } // tie-break: change a table's 特別賞 miss
+  | { t: "credits"; on: boolean } // the ending, after every place is named: each table's best moment
   | { t: "drumStop" } // stop the drumroll and name the place (or the 特別賞 winner)
   | { t: "addTime"; seconds: number }
   | { t: "settings"; title?: string; tableCount?: number; hideTotals?: boolean; prize?: string }
@@ -780,6 +808,7 @@ export function applyAdmin(s: GameState, m: AdminMsg, now: number): string | und
       s.specialStep = 0;
       s.shimaStep = 0;
       delete s.drum;
+      delete s.credits;
       return;
     case "special": {
       const k = m.kind ?? "special";
@@ -811,7 +840,18 @@ export function applyAdmin(s: GameState, m: AdminMsg, now: number): string | und
       if (step >= SPECIAL_STEPS) return `${name}は発表しました`;
       if (step === SPECIAL_STEPS - 1 && specialTie(rows)) return `${name}が同点です。調整してから発表してください`;
       s[STEP_KEY[k]] = step + 1;
+      delete s.credits;
       if (step + 1 === SPECIAL_STEPS) s.drum = now;
+      return;
+    }
+    case "credits": {
+      if (!m.on) {
+        delete s.credits;
+        return;
+      }
+      if (s.phase !== "finale" || placesNamed(s) < podium(s).length) return "エンディングは、1位を発表したあとに流せます";
+      if (s.drum != null) return "ドラムロール中です。先に「ドラムロールを止める」を押してください";
+      s.credits = now;
       return;
     }
     case "drumStop": {
@@ -1199,6 +1239,8 @@ export type View = {
   // ranks: the places there are (3位 is missing when two tables share 2位), for the empty steps
   finale?: { total: number; shown: number; places: Place[]; drumming: boolean; ranks: number[] };
   // 特別賞 on the projector, once the admin has started it after the podium
+  // the ending: when it began (server time), and each table's best moment
+  credits?: { at: number; moments: Moment[] };
   special?: AwardView;
   shima?: AwardView; // the 島耕作特別賞, just before 1位; gone once 1位's drumroll starts
   admin?: {
@@ -1368,7 +1410,10 @@ export function buildView(s: GameState, viewer: Viewer, online: Set<number>, now
     const named = Math.min(placesNamed(s), places.length);
     const out = places.slice(0, shown).map((p, i) => (i < named ? p : { rank: p.rank, tables: p.tables.map(() => ({ n: 0, name: "", score: 0 })) }));
     view.finale = { total: places.length, shown, places: viewer.role === "admin" ? places : out, drumming: s.drum != null, ranks: places.map((p) => p.rank) };
-    for (const k of ["shima", "special"] as const) {
+    // the 特別賞 leaves the projector for it
+    const ending = s.credits != null;
+    if (ending) view.credits = { at: s.credits!, moments: viewer.role === "table" ? [] : bestMoments(s) };
+    for (const k of ending ? [] : (["shima", "special"] as const)) {
       const sq = specialQuestion(s, k);
       const step = Math.min(awardStep(s, k), SPECIAL_STEPS);
       const rows = specialRows(s, k);
