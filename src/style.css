@@ -2206,10 +2206,10 @@ html:has(body[data-page="qr"]) {
 }
 
 .qr-tent {
-  width: 297mm;
-  height: 209.5mm;
+  width: 210mm;
+  height: 296.5mm;
   display: grid;
-  grid-template-rows: 105mm 1fr;
+  grid-template-rows: 105mm 105mm 1fr;
 }
 
 .qr-fold {
@@ -2218,6 +2218,10 @@ html:has(body[data-page="qr"]) {
   right: 0;
   top: 105mm;
   border-top: 0.8mm dashed #9aa6c8;
+}
+
+.qr-fold.second {
+  top: 210mm;
 }
 
 .qr-fold span {

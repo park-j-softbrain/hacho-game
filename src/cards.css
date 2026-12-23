@@ -20,30 +20,30 @@
 .qr-portrait .qc-hint { margin-top: 5mm; }
 .qr-portrait .qc-forest { object-position: 60% 50%; }
 
-.qc-half { position: relative; overflow: hidden; display: flex; align-items: center; justify-content: space-between; padding: 0 13mm 0 8mm; }
+/* Folded twice into a triangle: two faces of 105 mm (the first upside down) and a base that nobody sees, with how to fold it. */
+.qc-half { position: relative; overflow: hidden; display: flex; align-items: center; justify-content: space-between; padding: 0 15mm 0 13mm; }
 /* the trees a little darker behind the words */
-.qc-night .qc-half::before { content: ""; position: absolute; inset: 0; z-index: 1; background: linear-gradient(90deg, #0d234800 25%, #0d2348d0 42%, #0d2348d0 58%, #0d234800 75%); }
+.qc-night .qc-half::before { content: ""; position: absolute; inset: 0; z-index: 1; background: linear-gradient(90deg, #0d234800 25%, #0d2348d0 38%, #0d2348d0 58%, #0d234800 70%); }
 .qc-half > :not(.qc-forest, .qc-art) { z-index: 2; }
 .qc-half.flip { transform: rotate(180deg); }
-.qc-half .qc-friend { width: 100mm; height: 100mm; margin-right: -4mm; flex: none; }
+.qc-half .qc-friend { width: 74mm; height: 74mm; margin: 14mm -9mm 0 -6mm; flex: none; }
 .qc-half .qc-text { position: relative; flex: 1; display: flex; flex-direction: column; align-items: center; gap: 6mm; }
-.qc-half .qc-brand { font-size: 6mm; }
+.qc-half .qc-brand { font-size: 5mm; white-space: nowrap; }
 .qc-half .qc-label { flex-direction: column; align-items: center; gap: 2mm; font-size: 8mm; }
-.qc-half .qc-label b { font-size: 32mm; }
-.qc-half .qc-hint { font-size: 6mm; }
+.qc-half .qc-label b { font-size: 25mm; }
+.qc-half .qc-hint { font-size: 4.6mm; }
 .qc-half .qr-code { flex: none; border-width: 1.4mm; border-radius: 6mm; padding: 3mm; }
-.qc-half .qr-code svg { width: 76mm; height: 76mm; }
-.qc-night .qr-fold { border-color: #fff; }
+.qc-half .qr-code svg { width: 66mm; height: 66mm; }
+.qc-base { display: flex; align-items: center; justify-content: center; gap: 8mm; background: #fff; color: #7c86a6; }
+.qc-base svg { width: 22mm; fill: none; stroke: #9aa6c8; stroke-width: 1.6; stroke-linejoin: round; }
+.qc-base circle { stroke: #e0384b; }
+.qc-base p { margin: 0; font: 700 4.6mm/1.8 var(--font); }
 
 /* on white paper: the drawing (CardArt.tsx) behind everything, or the forest in a window behind the friend only */
 .qc-art { position: absolute; inset: 0; width: 100%; height: 100%; }
 .qc-window .qc-forest { inset: auto; border: 1.4mm solid #d9a430; box-sizing: border-box; }
 .qc-window.qr-portrait .qc-forest { left: 27mm; top: 61mm; width: 156mm; height: 93mm; border-radius: 78mm 78mm 6mm 6mm; object-position: 58% 40%; }
-.qc-window .qc-half .qc-forest { left: 13mm; top: 9mm; width: 90mm; height: 87mm; border-radius: 45mm 45mm 6mm 6mm; object-position: 55% 40%; }
-.qc-frame .qc-half .qr-code svg { width: 65mm; height: 65mm; }
-.qc-frame .qc-half { padding: 0 20mm 0 14mm; }
-.qc-frame .qc-half .qc-friend { width: 92mm; height: 92mm; }
-.qc-frame .qc-half .qc-label b { font-size: 28mm; }
+.qc-window .qc-half .qc-forest { left: 12mm; top: 15mm; width: 64mm; height: 76mm; border-radius: 32mm 32mm 6mm 6mm; object-position: 55% 40%; }
 
 /* the drawn code (QrArt.tsx): a card in the team's colour with the white code and a line of words under it */
 .qc .qr-code.qr-art { background: var(--team); border: 0; border-radius: 9mm; padding: 3.2mm 3.2mm 0; text-align: center; }
@@ -53,7 +53,6 @@
 .qc-art-code.qr-portrait .qc-friend { width: 122mm; height: 122mm; margin: -10mm 0 -18.5mm; }
 .qc-art-code .qc-half .qr-code.qr-art { padding: 2.2mm 2.2mm 0; border-radius: 6.5mm; }
 .qc-art-code .qc-half .qr-art > div { border-radius: 4.6mm; padding: 0.5mm; }
-.qc-art-code .qc-half .qr-art svg { width: 71mm; height: 71mm; }
+.qc-art-code .qc-half .qr-art svg { width: 66mm; height: 66mm; }
 .qc-art-code .qc-half .qr-art p { font-size: 5.1mm; line-height: 10.5mm; }
-.qc-art-code.qc-frame .qc-half .qr-art svg { width: 66mm; height: 66mm; }
 .qc-art-code.qc-paper .qc-label b { color: var(--team); }

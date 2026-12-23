@@ -32,7 +32,7 @@ const CODES = { team: "紺＋チームの色", color: "全部チームの色", p
 type Code = keyof typeof CODES;
 const CODE_KEY = "qr-code";
 // A4 width in CSS px (210mm), used to shrink the on-screen pages on narrow screens
-const SHEET_PX = { portrait: (210 * 96) / 25.4, tent: (297 * 96) / 25.4 };
+const SHEET_PX = (210 * 96) / 25.4;
 
 function Sheet({ k }: { k: string }) {
   const { view, fatal } = useGame(`role=admin&k=${encodeURIComponent(k)}`);
@@ -76,7 +76,7 @@ function Sheet({ k }: { k: string }) {
   const { tableCount, tokens } = view.admin;
   const local = ["localhost", "127.0.0.1"].includes(location.hostname);
   // On screen only: scale pages down to fit narrow windows (print ignores it)
-  const zoom = Math.min(1, (width - 32) / SHEET_PX[layout]);
+  const zoom = Math.min(1, (width - 32) / SHEET_PX);
 
   const brand = <div class="qc-brand">{view.title}</div>;
   const label = (n: number) => (
@@ -85,13 +85,13 @@ function Sheet({ k }: { k: string }) {
     </div>
   );
   const friend = (n: number) => <img class="qc-friend" src={`/cards/${n}.webp`} alt="" onError={(e) => (e.currentTarget.style.visibility = "hidden")} />;
-  const [w, h] = layout === "tent" ? [297, 104.75] : [210, 296.5];
+  const [w, h] = layout === "tent" ? [210, 105] : [210, 296.5];
   const back =
     look === "night" || look === "window" ? <img class="qc-forest" src="/opening/lobby.jpg" alt="" /> : look === "white" ? null : <CardArt look={look} w={w} h={h} />;
 
   return (
     <div class="qr-page">
-      <style>{`@page { size: A4 ${layout === "tent" ? "landscape" : "portrait"}; margin: 0 }`}</style>
+      <style>{"@page { size: A4 portrait; margin: 0 }"}</style>
       <div class="no-print qr-intro">
         <h1>テーブル用QRコード（{tableCount}枚）</h1>
         <p>
@@ -100,11 +100,11 @@ function Sheet({ k }: { k: string }) {
         <div class="qr-layouts" role="radiogroup" aria-label="印刷のレイアウト">
           <label class={layout === "portrait" ? "on" : ""}>
             <input type="radio" name="qr-layout" checked={layout === "portrait"} onChange={() => setLayout("portrait")} />
-            たて・1枚置き
+            1枚置き
           </label>
           <label class={layout === "tent" ? "on" : ""}>
             <input type="radio" name="qr-layout" checked={layout === "tent"} onChange={() => setLayout("tent")} />
-            よこ・二つ折りテント
+            2回折って立てる（三角）
           </label>
         </div>
         <div class="qr-layouts" role="radiogroup" aria-label="カードの背景">
@@ -126,7 +126,7 @@ function Sheet({ k }: { k: string }) {
         <p class="qr-layout-note">
           {layout === "portrait"
             ? "A4たて。テーブルに平置き、またはカードスタンドに立てて使います。"
-            : "A4よこ。真ん中の点線で山折りにして立てると、両側の席から読み取れます。上半分はさかさまに印刷されます。"}
+            : "A4たて。2本の点線で山折りにし、白い面を底にして、はしどうしをテープで留めると三角に立ちます。両側の席から読み取れます。いちばん上の面はさかさまに印刷されます。"}
         </p>
         {local && (
           <p class="banner-error">
@@ -192,7 +192,20 @@ function Sheet({ k }: { k: string }) {
             <div class={`qr-page-sheet qr-tent qc qc-${look}${look === "night" ? "" : " qc-paper"}${art ? " qc-art-code" : ""}`} style={team} key={n}>
               {half(true)}
               {half(false)}
+              <div class="qc-base">
+                <svg viewBox="0 0 44 40" aria-hidden="true">
+                  <path d="M4 35L22 4L40 35Z" />
+                  <circle cx={4} cy={35} r={3.4} />
+                </svg>
+                <p>
+                  ① 2本の点線で山折りにする
+                  <br />② この面を底にして、はしどうしをテープで留める
+                </p>
+              </div>
               <div class="qr-fold">
+                <span>山折り</span>
+              </div>
+              <div class="qr-fold second">
                 <span>山折り</span>
               </div>
             </div>
