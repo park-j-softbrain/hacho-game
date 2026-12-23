@@ -8,9 +8,9 @@ import { tickStep } from "../GapChart";
 import { useFitText } from "../fit";
 import { noteOf, quizReactions, reactions, useMoveSounds } from "../moves3d";
 import { serverNow, useGame } from "../net";
-import { SWEEP_MS, type Stage, useScreenSounds } from "../reveal";
+import { SWEEP_MS, type Stage, isLast, useScreenSounds } from "../reveal";
 import { SCREEN_SOUNDS, play, setMood, useScreenSound } from "../sound";
-import { CUTS, type Cut, FREE, FLY, LAUNCH, SKIM, flyGap } from "../three/timing";
+import { CUTS, type Cut, FREE, FLY, LAST_CARD, LAUNCH, SKIM, flyGap } from "../three/timing";
 import { type Skin, SKIN_KEYS } from "../three/skins";
 import { type Demo, type Gaps3D, type Round3D, type Shot, type World, FLIGHT, createWorld } from "../three/world";
 import { Banner, Center, PHASE_LABEL } from "../ui";
@@ -72,6 +72,7 @@ function Screen3D({ onLost }: { onLost: () => void }) {
           {view.phase === "lobby" && <Lobby view={view} />}
           {view.phase === "howto" && !flying && <Howto view={view} Demo={HowtoDemo3D} />}
           {view.phase === "kickoff" && <Kickoff view={view} />}
+          {view.phase === "open" && isLast(view) && serverNow() - (view.startedAt ?? 0) < 1500 + LAST_CARD * 1000 && <p class="s3-last" key={`last${view.startedAt}`}><span>最終問題</span></p>}
           {isDialRound(view) && <Words view={view} show={show} />}
           {view.question?.free && inRound(view) && <FreeWords view={view} show={show} />}
           {view.phase === "finale" && view.finale && <Finale3D view={view} />}
@@ -84,6 +85,24 @@ function Screen3D({ onLost }: { onLost: () => void }) {
         </div>
       )}
     </>
+  );
+}
+
+// A thin gold ornament over and under the question, on a soft veil that keeps its words clear of the sky. The one under it
+// is short, to stand between the numbers on the dial's rim, and gives way to a number in the middle (foot).
+function Frame({ on, foot = true }: { on: boolean; foot?: boolean }) {
+  const line = (long: boolean) => (
+    <svg viewBox="0 0 1000 24" aria-hidden="true">
+      {long && <path d="M40 12H455M545 12H960" stroke="url(#s3-gold)" stroke-width="1.6" fill="none" />}
+      <path d="M452 12q14-10 26 0q-12 10-26 0zM548 12q-14-10-26 0q12 10 26 0z" fill="none" stroke="#ffd777" stroke-width="1.6" />
+      <path d="M500 2l3.4 6.6L510 12l-6.6 3.4L500 22l-3.4-6.6L490 12l6.600-3.400z" fill="#ffe9a8" />
+    </svg>
+  );
+  return (
+    <div class={`s3-frame${on ? " on" : ""}`} aria-hidden="true">
+      <svg class="s3-defs" width="0" height="0"><linearGradient id="s3-gold" gradientUnits="userSpaceOnUse" x1="40" y1="0" x2="960" y2="0"><stop offset="0" stop-color="#ffd777" stop-opacity="0" /><stop offset=".3" stop-color="#ffd777" /><stop offset=".7" stop-color="#ffd777" /><stop offset="1" stop-color="#ffd777" stop-opacity="0" /></linearGradient></svg>
+      {line(true)}{foot && line(false)}
+    </div>
   );
 }
 
@@ -250,6 +269,7 @@ function useWorld(view: View | null, show: Show, flying: boolean, bright: number
       cut: show.cut,
       gaps: gapsOn(view) ? gaps3D(view.spread!, seenBefore.current) : null,
       quiz: view.question?.free && inRound(view) ? { key: `${view.qid}`, phase: view.phase as "open" | "closed" | "reveal", right: view.phase === "reveal" ? view.tables.flatMap((t, i) => (gotRight(view.result, t.n) ? [i] : [])) : [] } : null,
+      last: inRound(view) && isLast(view),
       secondsLeft: view.phase === "open" ? () => (view.deadline - serverNow()) / 1000 : null,
     });
     seenBefore.current = true;
@@ -351,6 +371,7 @@ function Words({ view, show }: { view: View; show: Show }) {
   const asking = view.phase === "open" || settled;
   return (
     <>
+      <Frame on={asking} foot={!marksOf(q.left, q.scale).some(([f]) => Math.abs(f - 0.5) < 0.095)} />
       <h2 class={`s3-prompt${asking ? " on" : ""}`} ref={prompt}>{q.prompt}</h2>
       {view.phase === "open" && (
         <p class="s3-count">
@@ -377,6 +398,7 @@ function FreeWords({ view, show }: { view: View; show: Show }) {
   const texts = useFitText<HTMLDivElement>(`${view.phase}|${!!r}|${list.map(([t, n]) => t + n).join()}`, "height"), big = useFitText<HTMLParagraphElement>(`${answer}|${!!r}`);
   return (
     <>
+      <Frame on />
       <h2 class="s3-prompt on" ref={prompt}>{q.prompt}</h2>
       {view.phase === "open" && (
         <p class="s3-count">

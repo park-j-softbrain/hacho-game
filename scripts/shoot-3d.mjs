@@ -126,6 +126,25 @@ if (ONLY?.includes("looks")) {
     writeFileSync(`${OUT}/wave-${x}.jpg`, Buffer.from(d, "base64")); } if (logs.size) console.log([...logs].join("\n")); process.exit(0); }
   await send({ t: "close" }); await wait(7000); await cast("rev", [1.2, 2.6, 4.2, 4.95, 5.3, 5.9, 6.8, 9, 13.8], () => send({ t: "reveal" }, 0));
 }
+// the evening of the first question, the night of a middle one, the last one with its gold and its aurora, and the last ten seconds
+if (ONLY?.some((x) => x.startsWith("sky"))) {
+  await send({ t: "questions", questions: Q.map((q) => ({ ...q, seconds: 20 })) }, 1200);
+  const over = async () => { await send({ t: "close" }, 60); await send({ t: "reveal" }, 200); };
+  if (ONLY.includes("sky")) {
+    await start(0); await film("sky-first", [4]); await over(); await start(4); await film("sky-free", [3]); await over();
+    await start(3); await film("sky-mid", [6]); await answers(); await over();
+  } else for (const i of [0, 4, 3]) { await start(i); await over(); }
+  if (ONLY.includes("skycost")) { // milliseconds a picture takes on this graphics card, with each new thing on and off
+    await start(1); await wait(5000); await snap("sky-long");
+    const cost = `(()=>{const w=world3d,g=w.renderer.getContext(),px=new Uint8Array(4),sky=w.scene.children.find((o)=>o.material?.uniforms?.au),run=(du,au)=>{sky.material.uniforms.dusk.value=du;sky.material.uniforms.au.value=au;const t=performance.now();for(let i=0;i<60;i++){w.composer.render();g.readPixels(0,0,1,1,g.RGBA,g.UNSIGNED_BYTE,px)}return +((performance.now()-t)/60).toFixed(2)};run(0,0);return JSON.stringify([[0,0],[1,0],[0,1],[0,0],[0,1]].map(([a,b])=>[a,b,run(a,b)]))})()`;
+    console.log("dusk, aurora, ms:", (await call("Runtime.evaluate", { expression: cost, returnByValue: true })).result.result.value);
+  }
+  if (ONLY.includes("skylast")) {
+    for (const i of [1, 2]) { await start(i); await answers(3); await over(); }
+    await wait(1500); await cast("sky-last", [0.5, 1, 1.5, 2.2, 3, 4.5, 8, 10.1, 11.03, 11.4, 13.03, 15.03], () => start(5)); await answers(); await send({ t: "close" }); await wait(6000);
+    await cast("sky-reveal", [3, 5.3, 7, 12, 16], () => send({ t: "reveal" }, 0)); await send({ t: "finale" }, 0); await film("sky-finale", [2, 6]);
+  }
+}
 // the same with many questions
 await part("many", async () => {
   await send({ t: "questions", questions: Array.from({ length: 16 }, (_, i) => ({ ...Q[0], prompt: `${i + 1}問目`, target: 2100 + ((i * 1130) % 2800) })) });

@@ -27,8 +27,26 @@ export const LAKE_SKY = `float skyH(vec3 p){return fract(sin(dot(p,vec3(12.9898,
 // a wave of gold light running out over the snow and the forest: its radius round (0, 1) in metres, its strength, and what stays lit behind it
 const WAVE = "uniform vec3 wave;float goldAt(vec2 q){float d=length(q-vec2(0.,1.))-wave.x;return wave.y*(exp(-d*d*.022))+wave.z*smoothstep(3.,-6.,d)*exp(-max(0.,-d)*.004);}";
 
+// The evening before the night, and the great aurora of the last question: this dome's own, never the gulf's.
+const EVENING = `uniform float dusk,au;
+  vec3 evening(vec3 c,vec3 n){float y=max(0.,n.y);
+    vec3 e=mix(vec3(.78,.3,.27),vec3(.34,.15,.38),smoothstep(.0,.17,y));e=mix(e,vec3(.07,.075,.27),smoothstep(.12,.42,y));e=mix(e,vec3(.02,.03,.13),smoothstep(.35,.9,y));
+    e+=vec3(.6,.26,.1)*exp(-y*13.)*pow(max(0.,dot(normalize(vec3(n.x,0.,n.z)),normalize(vec3(.35,0.,-1.)))),6.)*.7;
+    return mix(c,e+c*.35,dusk);}
+  vec3 aurora(vec3 n,float t){float y=n.y,x=atan(n.x,-n.z);vec3 s=vec3(0.);
+    for(int i=0;i<3;i++){float k=float(i),w=x*(2.1+k*.8)+k*2.3;
+      float foot=.075+k*.055+.04*sin(w*1.7+t*.11*(1.+k*.3))+.018*sin(w*4.3-t*.19);
+      float h=y-foot,ray=.62+.25*sin(x*(44.+k*13.)+sin(w*3.+t*.3)*3.)+.13*sin(x*(97.+k*21.)-t*.7);
+      float a=smoothstep(-.004,.022,h)*exp(-max(0.,h)*(9.-k*1.5))*ray*(.55+.45*sin(w*1.3-t*.16+k));
+      s+=a*mix(vec3(.06,.95,.5),vec3(.5,.16,.95),smoothstep(.02,.2,h))*(1.-k*.18);}
+    return s;}`;
+
+// the street lamps on the shore: where they stand
+const LAMPS: [number, number][] = [[-18.6, -7], [-32.5, -5], [27.4, -9.4], [31.8, -4.4]];
+const POOLS = `const vec2 lampAt[${LAMPS.length}]=vec2[${LAMPS.length}](${LAMPS.map(([x, z]) => `vec2(${x.toFixed(2)},${z.toFixed(2)})`).join()});float poolAt(vec2 q){float s=0.;for(int i=0;i<${LAMPS.length};i++){vec2 d=q-lampAt[i];s+=exp(-dot(d,d)*.085);}return s;}`;
+
 export function createScenery(scene: THREE.Scene, fancy = false) {
-  const wave = { value: new THREE.Vector3(0, 0, 0) };
+  const wave = { value: new THREE.Vector3(0, 0, 0) }, lampK = { value: 1 }, tint = { value: new THREE.Color(1, 1, 1) };
   let seed = 31;
   const rnd = () => ((seed = (seed * 16807) % 2147483647) - 1) / 2147483646;
   const R = (a: number, b: number) => a + (b - a) * rnd();
@@ -37,9 +55,9 @@ export function createScenery(scene: THREE.Scene, fancy = false) {
   // ---- sky ----
   const moonDir = MOON_DIR;
   const sky = new THREE.ShaderMaterial({
-    side: THREE.BackSide, depthWrite: false, fog: false, uniforms: { k: { value: 1 }, t: { value: 0 }, m: { value: moonDir } },
+    side: THREE.BackSide, depthWrite: false, fog: false, uniforms: { k: { value: 1 }, t: { value: 0 }, m: { value: moonDir }, dusk: { value: 0 }, au: { value: 0 } },
     vertexShader: "varying vec3 d;void main(){d=normalize(position);gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}",
-    fragmentShader: `varying vec3 d;uniform float k,t;uniform vec3 m;${LAKE_SKY}void main(){gl_FragColor=vec4(lakeSky(normalize(d),m,t)*k,1.);}`,
+    fragmentShader: `varying vec3 d;uniform float k,t;uniform vec3 m;${LAKE_SKY}${EVENING}void main(){vec3 n=normalize(d),c=lakeSky(n,m,t);if(dusk>0.)c=evening(c,n);if(au>0.)c=c*(1.-.55*au)+aurora(n,t)*au*.85;gl_FragColor=vec4(c*k,1.);}`,
   });
   const skyBall = new THREE.Mesh(new THREE.SphereGeometry(300, 48, 24), sky); scene.add(skyBall);
   const moonMat = new THREE.SpriteMaterial({ map: moonPicture(), fog: false, depthWrite: false, transparent: true });
@@ -69,7 +87,7 @@ export function createScenery(scene: THREE.Scene, fancy = false) {
   const spots: Spot[] = [];
   const free = (x: number, z: number, gap: number) => spots.every((s) => Math.hypot(s.x - x, s.z - z) > gap);
   const clear = (x: number, z: number) => {
-    if (shore(x, z) < 1.16) return false;
+    if (shore(x, z) < 1.16 || LAMPS.some(([a, b]) => Math.hypot(x - a, z - b) < 2.2)) return false;
     const dx = x - CABIN.x, dz = z - CABIN.z, d = dx * Math.sin(CABIN.turn) + dz * Math.cos(CABIN.turn), s = dx * Math.cos(CABIN.turn) - dz * Math.sin(CABIN.turn);
     if (d > -9 && d < 34 && Math.abs(s) < 9 + Math.max(0, d) * 0.12) return false; // the cabin and its view of the lake
     const ex = x - TREE.x, ez = z - TREE.z, td = ex * Math.sin(TREE.turn) + ez * Math.cos(TREE.turn), ts = ex * Math.cos(TREE.turn) - ez * Math.sin(TREE.turn);
@@ -94,9 +112,9 @@ export function createScenery(scene: THREE.Scene, fancy = false) {
     g.computeVertexNormals();
     const snowy = new THREE.MeshStandardMaterial({ color: 0xd2e4ff, map: groundMap, roughness: 0.88, envMapIntensity: 0.2 });
     snowy.onBeforeCompile = (s) => {
-      s.uniforms.wave = wave;
+      s.uniforms.wave = wave; s.uniforms.lampK = lampK;
       s.vertexShader = s.vertexShader.replace("#include <common>", "#include <common>\nvarying vec2 vG;").replace("#include <begin_vertex>", "#include <begin_vertex>\nvG=position.xz;");
-      s.fragmentShader = s.fragmentShader.replace("#include <common>", `#include <common>\nvarying vec2 vG;${WAVE}`).replace("#include <emissivemap_fragment>", "float gw=goldAt(vG);diffuseColor.rgb*=mix(vec3(1.),vec3(1.,.5,.14),min(1.,gw));totalEmissiveRadiance+=vec3(1.,.4,.07)*gw*.8;");
+      s.fragmentShader = s.fragmentShader.replace("#include <common>", `#include <common>\nvarying vec2 vG;uniform float lampK;${WAVE}${POOLS}`).replace("#include <emissivemap_fragment>", "float lp=poolAt(vG)*lampK;totalEmissiveRadiance+=diffuseColor.rgb*vec3(1.,.5,.16)*lp*.62;float gw=goldAt(vG);diffuseColor.rgb*=mix(vec3(1.),vec3(1.,.5,.14),min(1.,gw));totalEmissiveRadiance+=vec3(1.,.4,.07)*gw*.8;");
     };
     scene.add(new THREE.Mesh(g, snowy));
   }
@@ -158,22 +176,22 @@ export function createScenery(scene: THREE.Scene, fancy = false) {
     const tex = loader.load(`/world3d/pine-${v + 1}.webp`, (t) => { if (v === 0) paintShadows(t.image as HTMLImageElement); });
     tex.colorSpace = THREE.SRGBColorSpace; tex.anisotropy = 4; pictures.push(tex);
     const mat = new THREE.ShaderMaterial({
-      uniforms: { wave, map: { value: tex }, k: { value: 1 }, warm: { value: 1 }, fogC: { value: new THREE.Color() }, fogD: { value: 0 } }, alphaToCoverage: true, side: THREE.DoubleSide,
+      uniforms: { wave, tint, map: { value: tex }, k: { value: 1 }, warm: { value: 1 }, fogC: { value: new THREE.Color() }, fogD: { value: 0 } }, alphaToCoverage: true, side: THREE.DoubleSide,
       // instanceMatrix holds the foot (x y z), the height in its y scale and the cabin's glow in its x scale
       vertexShader: `varying vec2 u,vG;varying float far,glow;uniform vec3 door;
         void main(){vec3 foot=instanceMatrix[3].xyz;vG=foot.xz;float hh=instanceMatrix[1][1];glow=instanceMatrix[0][0];
           vec3 to=cameraPosition-foot;to.y=0.;to=normalize(to);vec3 side=vec3(to.z,0.,-to.x);
           float flip=instanceMatrix[2][2];
           vec3 p=foot+side*position.x*hh*.6667*flip+vec3(0.,position.y*hh,0.);u=uv;vec4 m=viewMatrix*vec4(p,1.);far=-m.z;gl_Position=projectionMatrix*m;}`,
-      fragmentShader: `uniform sampler2D map;uniform float k,warm,fogD;uniform vec3 fogC;varying vec2 u,vG;varying float far,glow;${WAVE}
+      fragmentShader: `uniform sampler2D map;uniform float k,warm,fogD;uniform vec3 fogC,tint;varying vec2 u,vG;varying float far,glow;${WAVE}
         void main(){vec4 c=texture2D(map,u);float a=clamp((c.a-.4)/max(fwidth(c.a),.0001)+.5,0.,1.);if(a<.02)discard;
-          vec3 q=c.rgb*1.25*k;q+=c.rgb*vec3(2.6,1.15,.35)*glow*warm*smoothstep(.75,.0,u.y);float gw=goldAt(vG);q=mix(q,vec3(1.,.47,.1)*(dot(c.rgb,vec3(.33))*3.2+.04),min(.92,gw))*(1.+.5*gw);
+          vec3 q=c.rgb*1.25*k*tint;q+=c.rgb*vec3(2.6,1.15,.35)*glow*warm*smoothstep(.75,.0,u.y);float gw=goldAt(vG);q=mix(q,vec3(1.,.47,.1)*(dot(c.rgb,vec3(.33))*3.2+.04),min(.92,gw))*(1.+.5*gw);
           float f=1.-exp(-fogD*fogD*far*far);gl_FragColor=vec4(mix(q,fogC,f),a);}`,
     });
     pineMats.push(mat);
     for (const near of [false, true]) {
       const list = spots.filter((s, i) => i % 3 === v && s.near === near), im = new THREE.InstancedMesh(quad, mat, list.length), M = new THREE.Matrix4();
-      list.forEach((s, i) => { const hh = (s.h / 7) * PINE_H, glow = Math.exp(-((Math.hypot(s.x - door[0], s.z - door[1]) / 9) ** 2)); M.set(glow, 0, 0, s.x, 0, hh, 0, groundY(s.x, s.z) - 0.25, 0, 0, i % 2 ? 1 : -1, s.z, 0, 0, 0, 1); im.setMatrixAt(i, M); });
+      list.forEach((s, i) => { const hh = (s.h / 7) * PINE_H, glow = Math.min(1, Math.exp(-((Math.hypot(s.x - door[0], s.z - door[1]) / 9) ** 2)) + LAMPS.reduce((n, [x, z]) => n + 0.9 * Math.exp(-((Math.hypot(s.x - x, s.z - z) / 5) ** 2)), 0)); M.set(glow, 0, 0, s.x, 0, hh, 0, groundY(s.x, s.z) - 0.25, 0, 0, i % 2 ? 1 : -1, s.z, 0, 0, 0, 1); im.setMatrixAt(i, M); });
       im.frustumCulled = false; scene.add(im); if (near) nearPictures.push(im);
     }
   }
@@ -212,7 +230,22 @@ export function createScenery(scene: THREE.Scene, fancy = false) {
   const star = new THREE.Vector3(tx, ty + th * 0.9, tz);
   const chimney = local(-0.25, 6.4, -2.5), dress = fancy ? dressCabin(cabin, scene, cy) : null;
 
+  // ---- the street lamps: a post, an arm of iron and a lantern each; their light is painted (POOLS and the pines' glow), not a lamp of three's ----
+  const lanterns: THREE.Vector3[] = [], lampGlass = new THREE.MeshBasicMaterial({ fog: false });
+  {
+    const iron = new THREE.MeshStandardMaterial({ color: 0x16233f, metalness: 0.7, roughness: 0.45 }), snowCap = new THREE.MeshStandardMaterial({ color: 0xe6f0ff, roughness: 0.9, envMapIntensity: 0.2 });
+    const post = new THREE.LatheGeometry([[0.26, 0], [0.26, 0.16], [0.17, 0.26], [0.13, 0.62], [0.075, 0.74], [0.065, 2.7], [0.13, 2.78], [0.07, 2.88], [0.22, 3.02], [0.24, 3.08], [0, 3.08]].map(([x, y]) => new THREE.Vector2(x, y)), 14);
+    const cage = new THREE.CylinderGeometry(0.29, 0.2, 0.56, 6), roof = new THREE.ConeGeometry(0.4, 0.3, 6), snowTop = new THREE.SphereGeometry(0.36, 14, 8, 0, 7, 0, 1.45), foot = new THREE.SphereGeometry(0.62, 16, 8);
+    const many = (g: THREE.BufferGeometry, m: THREE.Material, y: number, sy = 1) => { const im = new THREE.InstancedMesh(g, m, LAMPS.length), M = new THREE.Matrix4(); LAMPS.forEach(([x, z], i) => im.setMatrixAt(i, M.makeScale(1, sy, 1).setPosition(x, groundY(x, z) + y, z))); im.frustumCulled = false; scene.add(im); };
+    many(post, iron, -0.05); many(cage, lampGlass, 3.34); many(roof, iron, 3.76); many(snowTop, snowCap, 3.7, 0.72); many(foot, snowCap, -0.06, 0.4);
+    for (const [x, z] of LAMPS) lanterns.push(new THREE.Vector3(x, groundY(x, z) + 3.36, z));
+  }
+  // grains of snow that catch the light: [x, y, z, when, how fast]
+  const glints: number[][] = [];
+  for (let i = 0; i < 20000 && glints.length < 900; i++) { const x = R(-46, 46), z = R(-34, 40); if (shore(x, z) > 1.08) glints.push([x, groundY(x, z) + 0.07, z, R(0, 6.3), R(0.7, 2.2)]); }
+
   return {
+    lanterns, glints,
     // The camera leaves for the far gulf (castle.ts): the gulf's own dome has taken over the sky, the moon stays where
     // it is seen, and the painted ridges give way to the real mountains behind them. a: 0 at the lake – 1 gone
     leave(way: { a: number; e: number } | null, camera: THREE.Vector3) {
@@ -223,10 +256,11 @@ export function createScenery(scene: THREE.Scene, fancy = false) {
     wave: wave.value, lake, cabin, fairy, star, chimney,
     // lit: 0 dark – 1 full; flying: the camera is among the avenue's trees
     // porchK: the lamps before the door, turned down while the camera is inside, or they burn the snow white
-    update(lit: number, now: number, flying: boolean, fog: THREE.FogExp2, porchK = 1) {
+    update(lit: number, now: number, flying: boolean, fog: THREE.FogExp2, porchK = 1, dusk = 0, aurora = 0) {
       const k = 0.1 + 0.9 * lit; dress?.update(lit);
-      sky.uniforms.k.value = 0.12 + 0.88 * lit; sky.uniforms.t.value = now % 1000;
-      moonMat.color.setScalar(0.08 + 0.95 * Math.min(1, lit * 1.3)); const far = wave.value.y * ss(40, 66, wave.value.x) * 1.6, rk = 0.08 + 0.92 * lit; ridgeMat.color.setRGB(rk * (1 + 3 * far), rk * (1 + 0.7 * far), rk * (1 - 0.35 * far));
+      sky.uniforms.k.value = 0.12 + 0.88 * lit; sky.uniforms.t.value = now % 1000; sky.uniforms.dusk.value = dusk; sky.uniforms.au.value = aurora;
+      tint.value.setRGB(1 + 0.55 * dusk, 1 - 0.02 * dusk + 0.12 * aurora, 1 - 0.12 * dusk); lampK.value = (0.1 + 0.9 * lit) * porchK; lampGlass.color.setRGB(2.3, 1.35, 0.5).multiplyScalar(0.12 + 0.88 * lit);
+      moonMat.color.setScalar(0.08 + 1.5 * Math.min(1, lit * 1.3)); const far = wave.value.y * ss(40, 66, wave.value.x) * 1.6, rk = (0.08 + 0.92 * lit) * (1 - 0.3 * aurora); ridgeMat.color.setRGB(rk * (1 + 3 * far + 1.5 * dusk), rk * (1 + 0.7 * far - 0.05 * dusk + 0.25 * aurora), rk * (1 - 0.35 * far - 0.12 * dusk));
       for (const m of pineMats) { m.uniforms.k.value = k; m.uniforms.warm.value = 0.15 + 0.85 * lit; (m.uniforms.fogC.value as THREE.Color).copy(fog.color); m.uniforms.fogD.value = fog.density; }
       const real = flying && pines.length > 0;
       for (const p of pines) p.visible = real; for (const p of nearPictures) p.visible = !real;

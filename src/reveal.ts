@@ -55,6 +55,9 @@ export function useReveal(view: View | null) {
   return { stage, before: before.current, live: at != null };
 }
 
+// The last question that counts; of one alone nothing is made.
+export const isLast = (view: View) => !!view.question && !view.question.practice && view.qCount > 1 && view.qNo === view.qCount;
+
 // The other sounds, keyed off changes in what the server sends.
 export function useScreenSounds(view: View | null, stage: Stage, live: boolean, hp: boolean) {
   const last = useRef<{ phase?: string; qid?: string | null; online?: number; howto?: number }>({});
@@ -75,7 +78,7 @@ export function useScreenSounds(view: View | null, stage: Stage, live: boolean, 
         // slides 2–4 play their own sounds as their example acts out (Screen.tsx HowtoDemo)
       }
       if (view.phase === "kickoff" && p.phase !== "kickoff") play("kickoff");
-      if (view.phase === "open" && (p.phase !== "open" || p.qid !== view.qid)) play("question_start");
+      if (view.phase === "open" && (p.phase !== "open" || p.qid !== view.qid)) play(isLast(view) ? "r3_last" : "question_start");
       if (view.phase === "closed" && p.phase === "open" && timeUp.current !== view.qid) {
         timeUp.current = view.qid;
         play("time_up");

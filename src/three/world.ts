@@ -19,7 +19,7 @@ import { createScenery } from "./scenery";
 import { createSpecks } from "./specks";
 import { type Feel, MOOD_OF, type TokenPose, type TokenSet } from "./tokens";
 import { SKINS, type Skin } from "./skins";
-import { type Cut, CUTS, ENDING, FREE, GAPS, FLY, DOWN, LANDED, LAUNCH, ROUTINE, SKIM, endingStep, flyGap } from "./timing";
+import { type Cut, CUTS, ENDING, FREE, LAST_CARD, GAPS, FLY, DOWN, LANDED, LAUNCH, ROUTINE, SKIM, endingStep, flyGap } from "./timing";
 
 export type Shot = "lobby" | "flight" | "howto" | "kickoff" | "open" | "closed" | "reveal" | "free" | "scores" | "finale" | "castle";
 export type Round3D = {
@@ -62,6 +62,7 @@ export type WorldState = {
   cut: Cut;
   secondsLeft: (() => number) | null; // the countdown in the dial's hollow
   gaps: Gaps3D | null; // 途中経過 without the names
+  last?: boolean; // the last question is on, whichever kind it is
   quiz: { key: string; phase: "open" | "closed" | "reveal"; right: number[] } | null; // a free question (shot "free"): the indexes of those who had it right, once revealed
 };
 
@@ -233,7 +234,7 @@ function writeHollow(d: Demo | null) {
     const s = Math.max(0, Math.ceil(st.secondsLeft()));
     hollow.write(`c|${s}`, (g, W, H) => {
       veil(g, W, H); g.font = `800 ${H * 0.17}px ${SERIF}`; g.fillStyle = "#fff"; g.fillText("残り時間", W / 2, H * 0.17);
-      g.font = `800 ${H * 0.72}px ${SERIF}`; g.fillStyle = s <= 10 ? "#ff8d7a" : goldInk(g, H * 0.35, H * 0.95); g.fillText(String(s), W / 2, H * 0.62);
+      g.font = `800 ${H * 0.72}px ${SERIF}`; g.fillStyle = s <= 10 ? "#ff7259" : goldInk(g, H * 0.35, H * 0.95); g.fillText(String(s), W / 2, H * 0.62);
     });
   }
 }
@@ -563,7 +564,7 @@ function showLight(now: number, v: number, b: number, on: boolean, revealing: bo
     const u = ss(0, T.needle + 0.5, v), left = Math.max(0.05, -b), beat = Math.pow(0.5 + 0.5 * Math.sin(9 * Math.log(1 + 6 / left) * 1.6), 3); // the beats crowd together towards the answer
     power = u * (v > T.dark ? 0.05 + 0.2 * beat : 0.22 + 0.12 * beat);
   } else if (SHOW && on) power = 0.3 * ss(0, 0.4, b) * Math.exp(-b * 1.1) + 0.1;
-  dressed?.update(now, lit, power, needleAt(v), SHOW && revealing && !on ? ss(T.needle, T.needle + 0.4, v) * (v > T.dark ? 0.35 : 1) : 0); if (!dressed && SHOW) glass.emissiveIntensity += power * 1.6;
+  dressed?.update(now, lit, power, needleAt(v), SHOW && revealing && !on ? ss(T.needle, T.needle + 0.4, v) * (v > T.dark ? 0.35 : 1) : 0, gild); if (!dressed && SHOW) glass.emissiveIntensity += power * 1.6;
   const w = scenery.wave; if (SHOW && on) w.set(80 * (1 - Math.exp(-b * 0.5)), 2.2 * ss(0.1, 0.5, b) * Math.exp(-b * 0.4), 0.12 + 0.75 * ss(0, 0.6, b) * Math.exp(-b * 0.28)); else w.set(0, 0, 0);
   if (SHOW && on && b < 4.5) for (let n = 0; n < 420; n++) { // glitter thrown up along the wave's front
     const a = n * 2.39996, r = w.x * (0.86 + 0.14 * ((n * 0.618) % 1)), x = Math.cos(a) * r, z = 1 + Math.sin(a) * r * 0.62, tw = 0.35 + 0.65 * Math.abs(Math.sin(now * 9 + n * 2.7)), f = ss(0.15, 0.6, b) * Math.exp(-b * 0.6) * tw;
@@ -576,6 +577,9 @@ const needleAt = (t: number) => { const T = CUTS[st.cut], u = clamp((t - T.needl
 const pose = {} as TokenPose; // filled anew for every ball
 const tmp = V(0, 0, 0), C = new THREE.Color();
 let lit = 0.5;
+let dusk = -1, aurora = 0, gild = 0; // how much evening is left, the great aurora, and how far along the dial the gold has come
+const EVE_SKY = new THREE.Color(0xb79ae6), EVE_SNOW = new THREE.Color(0x5b4680), EVE_MOON = new THREE.Color(0xffd3c0), EVE_FOG = new THREE.Color(0x46305f), AURORA = new THREE.Color(0x6fe0c0);
+const NIGHT_SKY = hemi.color.clone(), NIGHT_SNOW = hemi.groundColor.clone(), NIGHT_MOON = moon.color.clone(), NIGHT_FOG = new THREE.Color(FOG);
 function show(now: number, dt: number) {
   const T = CUTS[st.cut], r = st.round, revealing = st.shot === "reveal" && r?.target != null;
   const inRound = st.shot === "closed" || revealing;
@@ -596,17 +600,26 @@ function show(now: number, dt: number) {
   const want = on ? mix(0.3, 0.6, ss(0, 1.2, b)) : inRound ? mix(0.42, 0.035, dark) : quizzed > 0 ? 0.95 : quiz && quiz.phase !== "open" ? mix(0.5, 0.16, ss(0, 1.2, quizV)) : st.shot === "scores" && !st.gaps ? 0.7 : 0.95;
   lit += (want - lit) * (1 - Math.exp(-dt * (inRound ? 9 : 2.2)));
   if (stage) lit = magic ? stage.lit : mix(lit, stage.lit, ss(0, 1.5, now - shotAt)); // the show keeps its own time
+  // the evening goes with the questions: a violet dusk at the first, deep night well before the last, and always night for the show
+  const eve = stage ? 0 : clamp(1 - Math.max(0, treeAt(now)) * 1.6), go = 1 - Math.exp(-dt * 0.6);
+  if (dusk < 0 || magic) dusk = eve; dusk += (eve - dusk) * go;
+  if (magic) aurora = 0; else aurora += ((st.last ? 1 : 0) - aurora) * go;
+  if (dusk < 0.002) dusk = 0; if (aurora < 0.002) aurora = 0;
+  gild = clamp(gild + dt * (st.last && r && now - openAt > 0.5 ? 0.6 : st.last && r ? 0 : -0.9));
+  hemi.color.copy(NIGHT_SKY).lerp(EVE_SKY, dusk).lerp(AURORA, aurora * 0.35); hemi.groundColor.copy(NIGHT_SNOW).lerp(EVE_SNOW, dusk); moon.color.copy(NIGHT_MOON).lerp(EVE_MOON, dusk);
   hemi.intensity = lit; moon.intensity = 1.6 * lit; scene.environmentIntensity = 0.12 + 0.88 * lit;
   glass.emissiveIntensity = 0.4 * lit; glass.clearcoat = st.shot === "kickoff" ? 0.05 : 1; glass.roughness = st.shot === "kickoff" ? 0.6 : 0.16; // no window-like shine behind ここから本番！
   const far = castle.away(now); fog.density = mix(0.0095, 0.0012, far); scenery.leave(castle.leaving(now), camera.position);
-  fog.color.setHex(FOG).multiplyScalar(0.1 + 0.9 * lit);
+  fog.color.copy(NIGHT_FOG).lerp(EVE_FOG, dusk).multiplyScalar(0.1 + 0.9 * lit);
   for (const [m, base] of dims) m.color.copy(base).multiplyScalar(0.05 + 0.95 * lit);
-  scenery.cabin.visible = !inside; scenery.update(lit, now, st.shot === "flight", fog, inside ? mix(0.12, 1, ss(2.4, ROOM_EXIT, st.shot === "flight" ? out : 0)) : 1);
+  scenery.cabin.visible = !inside; scenery.update(lit, now, st.shot === "flight", fog, inside ? mix(0.12, 1, ss(2.4, ROOM_EXIT, st.shot === "flight" ? out : 0)) : 1, dusk, aurora);
   bandMat.color.setScalar(0.06 + 0.8 * lit);
   for (const s of ends) s.mesh.visible = !!r; bandMesh.visible = !!r?.band; if (!r) for (const s of marks) s.mesh.visible = false;
 
   // the chain of bulbs: lights up along the dial for a new question, goes out at the close, lit again outwards from the answer
   let sum = 0;
+  // the last ten seconds: a beat with every tick, and the rim reddens
+  const leftNow = st.secondsLeft?.() ?? 99, late = leftNow > 0 && leftNow <= 10, thump = late ? Math.exp(-(Math.ceil(leftNow) - leftNow) * 5.5) : 0, red = late ? 0.88 + 0.12 * thump : 0;
   for (let i = 0; i < BULBS; i++) {
     const f = (i + 0.5) / BULBS;
     let e = st.shot === "open" ? ss(0, 0.15, now - openAt - 0.5 - f * 0.9) : 1;
@@ -614,11 +627,18 @@ function show(now: number, dt: number) {
     if (st.shot === "kickoff") e *= 0.35 + 1.1 * Math.max(0, Math.sin(now * 9 - i * 0.6));
     if (inRound) e *= 1 - ss(0, 0.15, c - Math.abs(f - 0.5) * 1.1);
     if (on) { const d = b - Math.abs(f - target) * 1.5; e = ss(0, 0.1, d) * (0.6 + 0.12 * Math.sin(now * 5 + i * 1.7) + 1.4 * Math.exp(-Math.max(0, d) * 4)); }
-    sum += e; bulbs.setColorAt(i, C.setRGB(0.05 + 2.4 * e * T3[0], 0.035 + 1.3 * e * T3[1], 0.02 + 0.42 * e * T3[2]));
+    e *= 1 + 0.7 * thump; sum += e; bulbs.setColorAt(i, C.setRGB(0.05 + 2.4 * e * mix(T3[0], 1, red), 0.035 + 1.3 * e * mix(T3[1], 0.05, red), 0.02 + 0.42 * e * mix(T3[2], 0.1, red)));
   }
   bulbs.instanceColor!.needsUpdate = true; warmL.intensity = warmR.intensity = (sum / BULBS) * 75;
 
   specks.begin(); showLight(now, v, b, on, revealing);
+  if (gild > 0 && gild < 1 && st.last) for (let n = 0; n < 130; n++) { const p = at(gild - ((n * 0.618) % 1) * 0.07, RI + (RO - RI) * ((n * 0.37) % 1), 0.5), tw = 0.3 + 0.7 * Math.abs(Math.sin(now * 11 + n * 2.3)); speck(p.x, p.y, p.z, 0.3 + 0.3 * tw, 1.6 * tw, 0.95 * tw, 0.25 * tw); }
+  if (thump > 0.03) speck(0, CY + 2, 0.4, 13, 0.75 * thump, 0.1 * thump, 0.05 * thump);
+  // the snow's glints, and the lanterns' glow
+  if (!inside && !magic) {
+    for (const [x, y, z, ph, sp] of scenery.glints) { const s = Math.sin(now * sp + ph); if (s < 0.8) continue; const a = ((s - 0.8) / 0.2) ** 2 * lit; speck(x, y, z, 0.17, 1.5 * a, 1.75 * a, 2.1 * a); }
+    for (const l of scenery.lanterns) { const a = 0.15 + 0.85 * lit; speck(l.x, l.y, l.z, 3.6, 0.5 * a, 0.27 * a, 0.09 * a); }
+  }
   const fl = 0.12 + 0.5 * lit, wt = now % 5000;
   // the snowfall is the same few cubic metres, repeated around wherever the camera is
   const cx = camera.position.x, cz = camera.position.z - 6, wrap = (a: number, c: number, w: number) => c + ((((a - c) % w) + 1.5 * w) % w) - w / 2;
@@ -771,7 +791,7 @@ function show(now: number, dt: number) {
   writeHollow(d);
   let ap = 0;
   if (d?.text) { ap = 1; hollow.mesh.position.set(0, CY + 2.25, 0.6); hollow.mesh.scale.setScalar(0.92); hollow.mat.color.setScalar(0.92); hollow.mat.opacity = 1; }
-  else if (st.secondsLeft) { ap = ss(0.8, 1.4, now - openAt); hollow.mesh.position.set(0, CY + 2.25, 0.6); hollow.mesh.scale.setScalar(0.92); hollow.mat.color.setScalar(0.92); hollow.mat.opacity = ap; }
+  else if (st.secondsLeft) { ap = ss(0.8, 1.4, now - openAt - (st.last ? LAST_CARD : 0)); hollow.mesh.position.set(0, CY + 2.25, 0.6); hollow.mesh.scale.setScalar(0.92 * (1 + 0.26 * thump)); hollow.mat.color.setScalar(0.92 + 0.5 * thump); hollow.mat.opacity = ap; }
   else if (on) {
     ap = ss(0.35, 0.8, b); const closeUp = r!.best.length > 0 && r!.best.length <= 3;
     hollow.mesh.position.set(0, CY + 2.25, 0.6 + (1 - ap) * 2.5); hollow.mesh.scale.setScalar(0.92 * (1 + 0.35 * (1 - ap)));

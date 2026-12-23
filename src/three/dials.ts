@@ -31,6 +31,16 @@ export function dressDial(kind: DialKind, o: { dial: THREE.Group; stand: THREE.G
   if (kind === "a") paintSky(); else if (kind === "b") paintIce(); else paintSunburst();
   const map = new THREE.CanvasTexture(c); map.colorSpace = THREE.SRGBColorSpace; map.anisotropy = 8;
   const face = new THREE.MeshStandardMaterial({ map, emissiveMap: map, emissive: 0xffffff, emissiveIntensity: 0.5, roughness: 0.3, metalness: 0.1, envMapIntensity: 0.5 });
+  // the last question: gold runs along it from the left, dark bronze under bright engraving
+  const gildAt = { value: 0 };
+  face.onBeforeCompile = (s) => {
+    s.uniforms.gildAt = gildAt;
+    s.vertexShader = s.vertexShader.replace("#include <common>", "#include <common>\nvarying vec2 vQ;").replace("#include <begin_vertex>", "#include <begin_vertex>\nvQ=position.xy;");
+    s.fragmentShader = s.fragmentShader.replace("#include <common>", "#include <common>\nvarying vec2 vQ;uniform float gildAt;").replace("#include <emissivemap_fragment>", `#include <emissivemap_fragment>
+      float gf=1.-atan(vQ.y,vQ.x)/3.14159265,gd=gildAt*1.1-.05-gf,gg=gildAt<=0.?0.:smoothstep(-.02,.02,gd),gl=dot(diffuseColor.rgb,vec3(.3,.5,.2));
+      vec3 gc=mix(vec3(.3,.13,.018),vec3(1.,.72,.3),smoothstep(.02,.55,gl))*(.86+.14*sin(gf*75.)*sin(gf*31.+length(vQ)));
+      diffuseColor.rgb=mix(diffuseColor.rgb,gc,gg);totalEmissiveRadiance=mix(totalEmissiveRadiance,gc*emissive*.8,gg);totalEmissiveRadiance+=vec3(1.,.6,.2)*exp(-gd*gd*1800.)*step(.001,gildAt)*step(gildAt,.999)*1.6;`);
+  };
   // the face again, only its bright lines, where the needle is
   const trail = new THREE.ShaderMaterial({
     transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, fog: false, uniforms: { map: { value: map }, at: { value: 0.5 }, a: { value: 0 } },
@@ -104,6 +114,7 @@ export function dressDial(kind: DialKind, o: { dial: THREE.Group; stand: THREE.G
   const bodyMat = kind === "a" ? new THREE.MeshPhysicalMaterial({ color: 0x0a1c4a, roughness: 0.25, metalness: 0.2, clearcoat: 0.6, envMapIntensity: 0.6 })
     : kind === "b" ? new THREE.MeshPhysicalMaterial({ color: 0x3f8fca, roughness: 0.2, emissive: 0x123f75, emissiveIntensity: 0.6, clearcoat: 0.8, envMapIntensity: 0.9 })
     : new THREE.MeshPhysicalMaterial({ color: 0x5c0a1a, roughness: 0.35, clearcoat: 0.6, envMapIntensity: 0.6 });
+  const bodyWas = bodyMat.color.clone(), bodyMetal = bodyMat.metalness, BRONZE = new THREE.Color(0x7a4a12);
   block(25.6, 1.5, 2, 0.86, bodyMat); block(26, 0.16, 2.35, TOP - 0.06, metal); block(26.6, 0.26, 2.8, 0.13, metal);
   // frames round the two values
   for (const x of [-6.6, 6.6]) for (const [w, h, dx, dy] of [[9.4, 0.06, 0, 0.6], [9.4, 0.06, 0, -0.6], [0.06, 1.26, -4.7, 0], [0.06, 1.26, 4.7, 0]]) add(stand, new THREE.BoxGeometry(w, h, 0.06), bright, x + dx, 0.95 + dy, 1.02);
@@ -162,7 +173,8 @@ export function dressDial(kind: DialKind, o: { dial: THREE.Group; stand: THREE.G
     },
     // needle: where it points, 0–1; near: how much the face lights up there
     // lit: how lit the night is; power: 0–1+ of the light behind the face while the answer is awaited
-    update(now: number, lit: number, power: number, needle: number, near: number) {
+    update(now: number, lit: number, power: number, needle: number, near: number, gild = 0) {
+      gildAt.value = gild; bodyMat.color.copy(bodyWas).lerp(BRONZE, gild); bodyMat.metalness = bodyMetal + (0.75 - bodyMetal) * gild;
       trail.uniforms.at.value = needle; trail.uniforms.a.value = near;
       face.emissiveIntensity = (kind === "b" ? 0.5 : 0.62) * lit + power; bodyMat.emissiveIntensity = 0.6 * lit; bright.emissiveIntensity = 0.45 * lit + power;
       for (const m of glows) m.emissiveIntensity = 0.12 + 0.6 * lit + power * 1.6;

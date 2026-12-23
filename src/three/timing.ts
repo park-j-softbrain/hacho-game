@@ -28,3 +28,4 @@ export const endingStep = (n: number) => Math.min(3.4, Math.max(1.8, ENDING.all 
 // The 特別賞 on /screen3d: from the press, the camera takes off after a star, over the forest and a saddle in the
 // mountains, down a pass and out before the castle, and the title's show begins. (sfx r3_journey is made on these.)
 export const TAKEOFF = 1.25, SADDLE = 4.1, REVEAL = 6.9, CASTLE_LEAD = 9;
+export const LAST_CARD = 2; // seconds 「最終問題」 stands in the dial before the countdown is shown there

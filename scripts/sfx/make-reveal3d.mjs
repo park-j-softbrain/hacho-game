@@ -8,7 +8,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 
 const out = process.env.OUT ?? join(import.meta.dirname, "../../public/sfx");
-const LUFS = { r3_skim: -24, r3_search_full: -20, r3_search_short: -20, r3_boom: -14, r3_win: -17, r3_journey: -17, r3_answer: -24, r3_tree: -18, r3_home: -24, r3_go: -36, r3_land: -27, r3_trick: -28, r3_spin: -25, r3_down: -25, r3_hello: -27, r3_cheer: -24, r3_aww: -24, r3_grow: -22, r3_wait: -20, r3_pop: -25, r3_crown: -21, r3_hup: -36, r3_snow: -35, r3_skate: -37, r3_opening: -18, r3_opening_a: -17, r3_opening_c: -18 };
+const LUFS = { r3_skim: -24, r3_search_full: -20, r3_search_short: -20, r3_boom: -14, r3_win: -17, r3_journey: -17, r3_last: -17, r3_answer: -24, r3_tree: -18, r3_home: -24, r3_go: -36, r3_land: -27, r3_trick: -28, r3_spin: -25, r3_down: -25, r3_hello: -27, r3_cheer: -24, r3_aww: -24, r3_grow: -22, r3_wait: -20, r3_pop: -25, r3_crown: -21, r3_hup: -36, r3_snow: -35, r3_skate: -37, r3_opening: -18, r3_opening_a: -17, r3_opening_c: -18 };
 const STEREO = /^r3_opening/; // the rest are mono
 // the openings that were not picked are only rendered when named, into OUT=<folder>
 const MOCKS = ["r3_opening_a", "r3_opening_c"];
@@ -176,6 +176,15 @@ function synth() {
       noise(1.35, 0.12, 900, 7000, { a: 1.15, q: 0.8, at: 6.65 }); // up to the title
     }],
     r3_boom: [6, () => { tone(120, 2.6, 0.9, { to: 27 }); noise(2.2, 0.7, 5000, 90, { type: "lowpass", a: 0.004 }); [220, 277.2, 329.6, 440, 554.4, 659.3].forEach((f, i) => { tone(f, 3.6, 0.07, { type: "sawtooth", a: 0.03 }); bell(f * 2, 0.08, 3, 0.1 + i * 0.05); }); }],
+    // 「最終問題」: a roll that swells, a hit as the words land, horns climbing in fifths, and glitter as the gold runs along the dial
+    r3_last: [4.6, () => {
+      for (let t = 0, i = 0; t < 0.5; i++, t += 0.052) timp(38, 0.1 + 0.4 * (t / 0.5) ** 1.5, t, 0.3);
+      noise(0.55, 0.2, 2500, 8500, { a: 0.5, q: 0.6 });
+      timp(38, 0.95, 0.55, 2); tone(73.4, 1.8, 0.5, { to: 36, at: 0.55 }); cymbal(0.2, 0.55, 2.6);
+      [[50, 0.55, 0.42], [57, 0.55, 0.42], [57, 1.02, 0.2], [62, 1.02, 0.2], [62, 1.27, 1.5], [66, 1.27, 1.5], [69, 1.27, 1.5], [50, 1.27, 1.5]].forEach(([m, at, d]) => voice(N(m), d, 0.13, { at, a: 0.035, rel: 0.5, cut: 2300, from: 600, n: 3, spread: 7, vib: 6 }));
+      timp(45, 0.5, 1.02, 0.5); timp(38, 0.8, 1.27, 1.6);
+      [74, 78, 81, 86, 90, 93, 98].forEach((m, i) => box(m, 0.1, 1.35 + i * 0.1, 1.6)); jingle(0.12, 1.27);
+    }],
     r3_win: [5, () => { [0, 2, 4, 5, 7, 9, 10, 12].forEach((n, i) => bell(note(n + 3), 0.13, 1.8, i * 0.06)); [293.7, 370, 440, 587.3].forEach((f) => tone(f, 2.8, 0.07, { type: "triangle", a: 0.05, at: 0.5 })); noise(1.6, 0.08, 6000, 11000, { a: 0.3, at: 0.4 }); }],
   };
   return async (name, ch) => {
