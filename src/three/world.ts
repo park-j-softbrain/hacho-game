@@ -82,7 +82,7 @@ type Ball = {
   at: THREE.Vector3; r: number; glow: number; // where it was drawn last, its radius and its light
   feel: Feel; feltAt: number; moodAt: number; fly: number; speed: number;
   up: boolean; downAt: number; downFrom: THREE.Vector3; // on the dial in the last frame; when and from where it left it
-  home: THREE.Vector3; size: number; litAt: number; spin: number;
+  home: THREE.Vector3; size: number; tight: number; litAt: number; spin: number;
   f: number; p: THREE.Vector3; mid: THREE.Vector3; order: number; // on the dial, when on is true
   on: boolean;
 };
@@ -264,27 +264,35 @@ function makeBalls(names: number[]) {
   balls = names.map((_, i) => {
     const row = Math.floor(i / per), inRow = Math.min(per, n - row * per), k = i - row * per - (inRow - 1) / 2, gap = Math.min(2.1, 25 / per);
     const home = V(k * gap, 0.44 * size * REST, 6.6 + row * (n > 36 ? 3.5 : 6) + Math.abs(k * gap) * -0.06);
-    return { at: home.clone(), r: R0, glow: 0, feel: "sleep", feltAt: -99, moodAt: -99, fly: 0, speed: 0, up: false, downAt: -99, downFrom: home.clone(), home, size, litAt: -1, spin: R(0, 6), f: 0, p: home.clone(), mid: home.clone(), order: 0, on: false };
+    return { at: home.clone(), r: R0, glow: 0, feel: "sleep", feltAt: -99, moodAt: -99, fly: 0, speed: 0, up: false, downAt: -99, downFrom: home.clone(), home, size, tight: 1, litAt: -1, spin: R(0, 6), f: 0, p: home.clone(), mid: home.clone(), order: 0, on: false };
   });
 }
-// where each answer sits: as near the rim as it can without covering another
+// Where each answer sits: as near the rim and to its own place as it can without touching another. A crowd on the same
+// answer spreads to both sides along the dial, a little smaller if that isn't enough; only when even that is full does one
+// stand clear in front of the others. Two at the same depth must never overlap: they would cut into each other.
 function placeAnswers(answers: [number, number][]) {
   for (const b of balls) b.on = false;
-  const taken: THREE.Vector3[] = [], size = balls[0]?.size ?? 1, room = size;
-  const slots = Array.from({ length: Math.floor(3.3 / (1.08 * size)) + 1 }, (_, i) => 8.75 - i * 1.08 * size);
-  const list = answers.filter(([i]) => balls[i]).sort((a, b) => a[1] - b[1]);
-  for (const [i, f] of list) {
-    let p = at(f, slots[0], 0.75), score = -1;
-    for (const r of slots) {
-      const q = at(f, r, 0.75), d = Math.min(9, ...taken.map((o) => o.distanceTo(q)));
-      if (d >= room) { p = q; break; }
-      if (d > score) { score = d; p = q; }
+  const size = balls[0]?.size ?? 1, list = answers.filter(([i]) => balls[i]).sort((a, b) => a[1] - b[1]);
+  const fill = (s: number) => {
+    const rows = Array.from({ length: Math.floor(3.3 / (1.1 * s)) + 1 }, (_, i) => 8.75 - i * 1.1 * s), put: { a: number; p: THREE.Vector3 }[] = []; let far = 0;
+    for (const [, f] of list) {
+      let best: { a: number; p: THREE.Vector3 } | null = null, cost = 1e9, off = 0;
+      for (let layer = 0; layer < 8 && !best; layer++) for (const [n, r] of rows.entries()) {
+        const low = Math.asin((0.6 * s) / r); // their feet stay above the base
+        for (let k = -20; k <= 20; k++) {
+          const d = k * 0.16 * s, a = clamp(ang(f) - d / r, low, Math.PI - low), c = Math.abs(d) + n * 0.12 * s; if (c >= cost) continue;
+          const q = V(Math.cos(a) * r, CY + Math.sin(a) * r, 0.75 + layer * s * 1.02);
+          if (put.every((o) => Math.hypot(o.p.x - q.x, o.p.y - q.y) >= (Math.abs(o.p.z - q.z) < 0.1 ? 1.08 : 0.7) * s)) { best = { a, p: q }; cost = c; off = Math.abs(d); }
+        }
+      }
+      best ??= { a: ang(f), p: at(f, rows[0], 0.75 + 8 * s) }; put.push(best); far = Math.max(far, off + (best.p.z > 0.8 ? 9 : 0));
     }
-    // several tables on the very same answer: fan out towards the room instead of hiding each other
-    if (score >= 0 && score < room * 0.3) p.z += 0.25 * taken.filter((o) => o.distanceTo(p) < room * 0.3).length;
-    taken.push(p); const b = balls[i];
-    b.on = true; b.f = f; b.p = p; b.mid = V(p.x * 0.4 + R(-10, 10), R(11, 19), R(13, 21));
-  }
+    return { put, far };
+  };
+  let tight = 1, { put, far } = fill(size);
+  for (const t of [0.9, 0.8, 0.72]) { if (far <= 0.9) break; const next = fill(size * t); if (next.far < far) { tight = t; put = next.put; far = next.far; } }
+  put.sort((x, y) => y.a - x.a); // whoever answered further left stands further left
+  list.forEach(([i, f], k) => { const o = balls[i], p = put[k].p; o.on = true; o.f = f; o.tight = tight; o.p = p; o.mid = V(p.x * 0.4 + R(-10, 10), R(11, 19), R(13, 21)); });
   const seq = list.map(([i]) => i);
   for (let i = seq.length - 1; i > 0; i--) { const j = Math.floor(rnd() * (i + 1)); [seq[i], seq[j]] = [seq[j], seq[i]]; }
   seq.forEach((n, k) => (balls[n].order = k));
@@ -715,7 +723,7 @@ function show(now: number, dt: number) {
     } else { glow = 0.03; dull = 1; }
     if (stage) { glow = prize ? prize.glow : Math.max(0.5, glow * 0.8); dull = 0; }
     const gilt = Math.max(mine, prize?.gold ?? 0, quizzed > 0 && quiz!.right.includes(i) ? ss(0, 0.5, quizzed) : 0);
-    const s = (flown ? o.size * mix(REST, 1, e) : base1) * (prize ? 1 : pop) * (1 + mine * (0.85 + 0.05 * Math.sin(now * 5)));
+    const s = (flown ? o.size * mix(REST, o.tight, e) : base1) * (prize ? 1 : pop) * (1 + mine * (0.85 + 0.05 * Math.sin(now * 5)));
     tmp.z += mine * 2.2;
     const won = quizzed > 0 && quiz!.right.includes(i) ? ss(0, 0.5, quizzed) : 0, lost = quizzed > 0 && !quiz!.right.includes(i) && !dull; // of a free question
     tmp.z += won * 0.9; tmp.y += won * 0.1;

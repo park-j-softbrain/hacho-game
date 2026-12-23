@@ -99,7 +99,7 @@ export function Shima({ aw, from }: { aw: AwardView; from: number }) {
           <div class="sh-box sh-a">
             <i class="sh-lines" aria-hidden="true" />
             <span>正解</span>
-            <b>{aw.target}</b>
+            <Answer text={aw.target} />
           </div>
         </div>
       )}
@@ -162,6 +162,12 @@ function Prompt({ text }: { text: string }) {
       {text}
     </p>
   );
+}
+
+// on one line, however long: 2008年, a date, a number in the millions
+function Answer({ text }: { text: string }) {
+  const fit = useFitText<HTMLElement>(text, "width", 0.15);
+  return <b ref={fit}>{text}</b>;
 }
 
 function Prize({ text, cls }: { text: string; cls: string }) {

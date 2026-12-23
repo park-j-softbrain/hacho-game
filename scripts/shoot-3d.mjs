@@ -145,6 +145,18 @@ if (ONLY?.some((x) => x.startsWith("sky"))) {
     await cast("sky-reveal", [3, 5.3, 7, 12, 16], () => send({ t: "reveal" }, 0)); await send({ t: "finale" }, 0); await film("sky-finale", [2, 6]);
   }
 }
+// many tables on nearly the same answer, in the middle and at both ends of the dial
+if (ONLY?.includes("crowd")) for (const [name, f] of [["mid", (i) => 0.5 + 0.018 * Math.sin(i * 2.4)], ["ends", (i) => (i % 2 ? 1 - (i % 5) * 0.006 : (i % 6) * 0.006)], ["two", (i) => (i < 15 ? 0.3 + (i % 4) * 0.008 : 0.7)]]) {
+  await start(1); const sc = admin.last.question.scale; for (let i = 0; i < N; i++) { (await phone(i + 1)).send(JSON.stringify({ t: "submit", v: sc.min + f(i) * (sc.max - sc.min) })); await wait(15); } await wait(200);
+  await send({ t: "close" }); await wait(7000); await snap(`crowd-${name}`);
+}
+// the 島耕作 award's question and answer, a date and a number
+if (ONLY?.includes("shima")) {
+  await send({ t: "questions", questions: [{ prompt: "島耕作が社長に就任したのは何年？", left: "1990年", right: "2020年", target: 2008 }, { prompt: "日付の問題", left: "1990年1月1日", right: "2020年12月31日", target: 6900 }, { prompt: "大きな数の問題", left: "0人", right: "5,000,000人", target: 3770000 }] }, 1200);
+  for (const i of [0, 1, 2]) { await send({ t: "special", id: admin.last.admin.questions[i].id, kind: "shima" }); if (!i) for (const k of [0, 1, 2]) { await start(k); await answers(); await send({ t: "close" }, 60); await send({ t: "reveal" }, 200); }
+    await send({ t: "finale" }, 300); for (let k = 0; k < 2; k++) { await send({ t: "finaleNext" }, 4300); await send({ t: "drumStop" }, 600); }
+    await send({ t: "specialNext", kind: "shima" }, 400); await send({ t: "specialNext", kind: "shima" }, 3000); await snap(`shima-${i}`); }
+}
 // the same with many questions
 await part("many", async () => {
   await send({ t: "questions", questions: Array.from({ length: 16 }, (_, i) => ({ ...Q[0], prompt: `${i + 1}問目`, target: 2100 + ((i * 1130) % 2800) })) });

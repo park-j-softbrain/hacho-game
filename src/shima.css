@@ -234,12 +234,12 @@
   flex-direction: column;
   justify-content: center;
 }
-.sh-q { flex: 1.4; padding: 6vh 4vw; }
-.sh-a { flex: 1; align-items: center; }
+.sh-q { flex: 1.4; min-width: 0; padding: 6vh 4vw; }
+.sh-a { flex: 1; min-width: 0; align-items: center; }
 .sh-a .sh-lines { inset: -60%; }
 .sh-a span, .sh-a b { position: relative; background: #fff; padding: 0 1.5vw; }
 .sh-a span { font-size: 5vh; }
-.sh-a b { font-size: 14vh; line-height: 1.1; transform: skew(-8deg); }
+.sh-a b { box-sizing: border-box; max-width: 92%; white-space: nowrap; font-size: 14vh; line-height: 1.1; transform: skew(-8deg); }
 .sh-chip {
   align-self: flex-start;
   background: #000;

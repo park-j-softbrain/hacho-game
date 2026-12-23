@@ -8,7 +8,7 @@ import { tickStep } from "../GapChart";
 import { useFitText } from "../fit";
 import { noteOf, quizReactions, reactions, useMoveSounds } from "../moves3d";
 import { serverNow, useGame } from "../net";
-import { SWEEP_MS, type Stage, isLast, useScreenSounds } from "../reveal";
+import { SWEEP_MS, type Stage, cutOf, isLast, useScreenSounds } from "../reveal";
 import { SCREEN_SOUNDS, play, setMood, useScreenSound } from "../sound";
 import { CUTS, type Cut, FREE, FLY, LAST_CARD, LAUNCH, SKIM, flyGap } from "../three/timing";
 import { type Skin, SKIN_KEYS } from "../three/skins";
@@ -123,9 +123,6 @@ function Chip({ view }: { view: View }) {
 
 // ---- the show: when answering closed and when the answer was announced, as this page saw it ----
 type Show = { stage: Stage; live: boolean; closedAt: number; revealAt: number; cut: Cut };
-
-// The long cut only for the first and the last question; the others would drag.
-const cutOf = (view: View): Cut => (!view.question?.practice && (view.qNo === 1 || view.qNo === view.qCount) ? "full" : "short");
 
 function useShow(view: View | null): Show {
   const [, redraw] = useState(0);

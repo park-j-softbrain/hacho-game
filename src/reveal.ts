@@ -1,3 +1,4 @@
+import { CUTS, type Cut, FREE } from "./three/timing";
 import { useEffect, useRef, useState } from "preact/hooks";
 import type { TableRow, View } from "../shared/game";
 import { serverNow } from "./net";
@@ -57,6 +58,28 @@ export function useReveal(view: View | null) {
 
 // The last question that counts; of one alone nothing is made.
 export const isLast = (view: View) => !!view.question && !view.question.practice && view.qCount > 1 && view.qNo === view.qCount;
+
+// The long cut of the 3D reveal only for the first and the last question; the others would drag.
+export const cutOf = (view: View): Cut => (!view.question?.practice && (view.qNo === 1 || view.qNo === view.qCount) ? "full" : "short");
+
+// A phone's side of the reveal: whether the projector has shown the answer yet, so that no phone gives it away before.
+// True at once for a page opened (or reloaded) after it began.
+export function useAnswerOut(view: View): boolean {
+  const s = useRef({ phase: "", qid: null as string | null, from: -Infinity }).current;
+  const [, bump] = useState(0);
+  if (view.phase !== s.phase || view.qid !== s.qid) {
+    if (view.phase === "reveal") s.from = view.qid === s.qid && (s.phase === "open" || s.phase === "closed") ? performance.now() : -Infinity;
+    s.phase = view.phase;
+    s.qid = view.qid;
+  }
+  const wait = (view.question?.free ? FREE.done : CUTS[cutOf(view)].win) * 1000 + 300;
+  useEffect(() => {
+    if (view.phase !== "reveal" || !isFinite(s.from)) return;
+    const t = setTimeout(() => bump((n) => n + 1), Math.max(0, s.from + wait - performance.now()) + 20);
+    return () => clearTimeout(t);
+  }, [view.phase, view.qid]);
+  return performance.now() - s.from >= wait;
+}
 
 // The other sounds, keyed off changes in what the server sends.
 export function useScreenSounds(view: View | null, stage: Stage, live: boolean, hp: boolean) {

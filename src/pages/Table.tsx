@@ -1,9 +1,7 @@
 import type { ComponentChildren } from "preact";
 import { useEffect, useRef, useState } from "preact/hooks";
 import {
-  type Band,
   type Extreme,
-  bandLabel,
   HOWTO_EXAMPLE,
   HOWTO_STEPS,
   MONTH,
@@ -27,7 +25,7 @@ import { useFitText } from "../fit";
 import { Friend } from "../Friend";
 import { Banner, Burst, Center, Countdown, Fit, isNight } from "../ui";
 import { Mascot } from "../Mascot";
-import { GapChart } from "../GapChart";
+import { useAnswerOut } from "../reveal";
 import { Dim, WinnerPhone } from "../WinnerPhone";
 
 export function TablePage({ n, k }: { n: number; k: string }) {
@@ -40,7 +38,7 @@ export function TablePage({ n, k }: { n: number; k: string }) {
   if (fatal) return <Center>{fatal}</Center>;
   if (!view?.me) return <Center>接続中…</Center>;
   const me = view.me;
-  const canName = view.phase === "lobby" || view.phase === "scores";
+  const canName = view.phase === "lobby" || view.phase === "scores"; // in the middle of the game only when asked for
 
   return (
     <div class="phone">
@@ -53,15 +51,13 @@ export function TablePage({ n, k }: { n: number; k: string }) {
             <span class="phone-table">テーブル{me.n}</span>
           )}
         </div>
-        {view.secret ? (
-          bandOfMe(view) && <span class="score-pill">{bandLabel(bandOfMe(view)!)}</span>
-        ) : (
+        {!view.secret && ( // while the totals are hidden, nothing on the phone says where the table stands
           <span class="score-pill">
             <b>{fmt(me.score)}</b>点
           </span>
         )}
       </header>
-      {canName && (!me.hasName || renaming) ? (
+      {canName && ((view.phase === "lobby" && !me.hasName) || renaming) ? (
         <NameForm
           n={me.n}
           initial={me.hasName ? me.name : ""}
@@ -88,7 +84,8 @@ function Body({
   onRename: () => void;
 }) {
   const me = view.me!;
-  switch (view.phase) {
+  const out = useAnswerOut(view);
+  switch (view.phase === "reveal" && !out ? "closed" : view.phase) {
     case "lobby":
       return (
         <Center>
@@ -180,6 +177,9 @@ function Body({
               <span class="points points-none">回答なし</span>
             )}
           </Burst>
+          {!me.answer && !view.question!.practice && points != null && (
+            <p class="small">回答がないときは、正解からいちばん遠い答えと同じ<b>{fmt(points)}点</b>になります</p>
+          )}
           {result.ranks[me.n] != null && (
             <Fit tag="p" class="total-pill">
               今回 <b>{result.ranks[me.n]}</b>位
@@ -207,13 +207,7 @@ function Body({
           {me.answer && points != null && <Spread best={result.best} worst={result.worst} mine={points} />}
           {view.question!.practice ? (
             <PracticeNote />
-          ) : view.secret ? (
-            bandOfMe(view) && (
-              <Fit tag="p" class="total-pill">
-                トップとの差 <b>{bandGap(bandOfMe(view)!)}</b>
-              </Fit>
-            )
-          ) : (
+          ) : view.secret ? null : (
             <Fit tag="p" class="total-pill">
               合計 <b>{fmt(me.score)}</b>点・<b>{me.rank}</b>位
             </Fit>
@@ -491,13 +485,7 @@ function FreeResult({ view }: { view: View }) {
       {right && !view.question!.practice && <p class="small">合計から{fmt(-points)}点ひかれます（少ないほど上位）</p>}
       {view.question!.practice ? (
         <PracticeNote />
-      ) : view.secret ? (
-        bandOfMe(view) && (
-          <Fit tag="p" class="total-pill">
-            トップとの差 <b>{bandGap(bandOfMe(view)!)}</b>
-          </Fit>
-        )
-      ) : (
+      ) : view.secret ? null : (
         <Fit tag="p" class="total-pill">
           合計 <b>{fmt(me.score)}</b>点・<b>{me.rank}</b>位
         </Fit>
@@ -637,45 +625,14 @@ function Spread({ best, worst, mine }: { best: Extreme | null; worst: Extreme | 
   );
 }
 
-// A band as a gap from the top: 「10点以内」 or 「20〜40点」.
-function bandGap(b: Band): string {
-  return b.lo === 0 ? `${fmt(b.hi)}点以内` : `${fmt(b.lo)}〜${fmt(b.hi)}点`;
-}
-
-// This table's 途中経過 band while the totals are hidden.
-function bandOfMe(view: View): Band | null {
-  const i = view.me?.band;
-  return (i !== undefined && view.spread?.bands[i]) || null;
-}
-
-// The 途中経過 screen while the totals are hidden: the projector's chart, with this table's band marked
-// instead of the top one. The band has three or more tables, so it doesn't give away the rank.
+// 途中経過 while the totals are hidden: the projector shows the gaps without names, and the phone doesn't say which is
+// its own either (paku-j, 2026-12-23): it would tell the top tables, and the last, how the 表彰式 is going to end.
 function GapNow({ view, onRename }: { view: View; onRename: () => void }) {
-  const sp = view.spread;
-  const b = bandOfMe(view);
   return (
     <Center>
-      <h2 class="display">途中経過</h2>
-      {sp && b ? (
-        <div class="gap-phone">
-          <GapChart
-            spread={sp}
-            band={view.me!.band!}
-            bin={6}
-            label={
-              <>
-                あなたのテーブルはこの中
-                <br />
-                <b>{bandLabel(b)}</b>・{b.n}チーム
-              </>
-            }
-          />
-        </div>
-      ) : (
-        <p>―</p>
-      )}
-      <p class="small">点はトップからの差です。だれがどれかは分かりません。この中の順位も分かりません</p>
-      <p>スクリーンをご覧ください</p>
+      <Friend n={view.me!.n} class="friend-phone" say="どこかな？" instead={<h2 class="display">途中経過</h2>} />
+      <p class="big">途中経過を発表しています</p>
+      <p>だれがどこかは、<br />最後の結果発表までないしょです。<br />スクリーンをご覧ください</p>
       <button class="link" onClick={onRename}>
         チーム名を変更
       </button>
@@ -787,7 +744,7 @@ function FinaleWaiting({ view }: { view: View }) {
         <p class="big">
           全ての問題が完了しました。
           <br />
-          結果発表までもうしばらくお待ちください
+          結果発表まで<br />もうしばらくお待ちください
         </p>
       ) : (
         <p class="big">結果発表中です</p>
