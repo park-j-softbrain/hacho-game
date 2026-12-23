@@ -350,7 +350,7 @@ function Console({ k, onLogout }: { k: string; onLogout: () => void }) {
           </span>
         </div>
         <nav>
-          <a href="/screen" target="_blank">
+          <a href="/screen3d" target="_blank">
             スクリーンを開く
           </a>
           <a href="/admin/qr" target="_blank">
@@ -1359,6 +1359,7 @@ function Settings({ view, send }: { view: View; send: Send }) {
   const admin = view.admin!;
   const [title, setTitle] = useState(view.title);
   const [prize, setPrize] = useState(admin.prize);
+  const [shimaPrize, setShimaPrize] = useState(admin.shimaPrize);
   return (
     <section class="panel">
       <h2>設定</h2>
@@ -1366,7 +1367,7 @@ function Settings({ view, send }: { view: View; send: Send }) {
         class="settings"
         onSubmit={(e) => {
           e.preventDefault();
-          send({ t: "settings", title, prize });
+          send({ t: "settings", title, prize, shimaPrize });
         }}
       >
         <label>
@@ -1383,6 +1384,14 @@ function Settings({ view, send }: { view: View; send: Send }) {
             value={prize}
             maxLength={40}
             onInput={(e) => setPrize(e.currentTarget.value)}
+          />
+        </label>
+        <label>
+          島耕作特別賞の賞品（空欄なら表示しません）
+          <input
+            value={shimaPrize}
+            maxLength={40}
+            onInput={(e) => setShimaPrize(e.currentTarget.value)}
           />
         </label>
         <button class="primary" type="submit">

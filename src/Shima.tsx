@@ -84,8 +84,9 @@ export function Shima({ aw, from }: { aw: AwardView; from: number }) {
             <div class="sh-titlebox">
               <small>その前に――</small>島耕作特別賞
             </div>
-            <p class="sh-sfx sh-don" aria-hidden="true">ドンッ!!</p>
+            <p class={`sh-sfx sh-don${aw.prize ? " sh-don-up" : ""}`} aria-hidden="true">ドンッ!!</p>
             <p class="sh-note">この1問だけで、いちばん近かったチームに</p>
+            {aw.prize && <Prize text={aw.prize} cls="sh-prize-title" />}
           </div>
         </div>
       )}
@@ -133,6 +134,7 @@ export function Shima({ aw, from }: { aw: AwardView; from: number }) {
                 <small>受賞は……</small>
                 <Name name={`${w.name}！`} />
               </div>
+              {aw.prize && <Prize text={aw.prize} cls="sh-prize-win" />}
               <p class="sh-miss">ズレ {w.miss}</p>
             </div>
           )}
@@ -158,6 +160,16 @@ function Prompt({ text }: { text: string }) {
   return (
     <p class="sh-prompt" ref={fit}>
       {text}
+    </p>
+  );
+}
+
+function Prize({ text, cls }: { text: string; cls: string }) {
+  const fit = useFitText<HTMLElement>(text);
+  return (
+    <p class={`sh-prize ${cls}${text.length > 13 ? " sh-prize-long" : ""}`}>
+      <span>賞品</span>
+      <b ref={fit}>{text}</b>
     </p>
   );
 }

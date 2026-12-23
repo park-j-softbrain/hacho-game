@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
+  DEFAULT_PRIZE,
   answerShown,
   scoreOf,
   DAY,
@@ -1275,6 +1276,9 @@ describe("島耕作特別賞", () => {
     next(s, "shima");
     next(s, "shima");
     expect(buildView(s, { role: "screen" }, new Set(), 600).shima).toMatchObject({ step: 3, drumming: true, prize: "" });
+    applyAdmin(s, { t: "settings", shimaPrize: " ワイン " }, 600); // its own, apart from the 特別賞's
+    expect(buildView(s, { role: "screen" }, new Set(), 600).shima!.prize).toBe("ワイン");
+    expect(buildView(s, { role: "admin", tokens: {} }, new Set(), 600).admin).toMatchObject({ prize: DEFAULT_PRIZE, shimaPrize: "ワイン" });
     applyAdmin(s, { t: "drumStop" }, 600 + DRUM_MIN_MS);
     expect(buildView(s, { role: "screen" }, new Set(), 600).shima!.winner!.n).toBe(2);
     expect(next(s, "shima")).toBeTruthy(); // done

@@ -1,0 +1,46 @@
+/* The printed QR cards (pages/QrSheet.tsx), in mm: the table's friend standing on its QR code, in the lobby's snowy forest
+   or, to save ink, on white paper. */
+.qc { --ink: #fff; --gold: #ffd66b; --line: #ffd66b; font-family: var(--display); }
+.qc-paper { --ink: #17356b; --gold: #17356b; --line: #e0384b; }
+.qc-night { background: #0d2348; color: #fff; }
+
+.qc-forest { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+.qc-brand { position: relative; color: var(--ink); font-size: 8mm; line-height: 1; }
+.qc-label { position: relative; display: flex; align-items: baseline; gap: 4mm; color: var(--ink); font-size: 12mm; line-height: 1; white-space: nowrap; }
+.qc-label b { font-weight: 400; font-size: 30mm; color: var(--gold); }
+.qc-friend { position: relative; display: block; }
+.qc-hint { position: relative; color: var(--ink); font: 900 8mm/1.4 var(--font); text-align: center; }
+.qc .qr-code { position: relative; background: #fff; border: 1.8mm solid var(--line); border-radius: 8mm; padding: 4mm; line-height: 0; box-shadow: none; }
+.qc .qr-code svg { width: 98mm; height: 98mm; }
+
+.qr-portrait { width: 210mm; height: 296.5mm; display: flex; flex-direction: column; align-items: center; padding: 13mm 15mm 0; }
+.qr-portrait .qc-label { margin-top: 5mm; }
+/* the picture has room under the feet: pulled down so they stand on the QR code's frame */
+.qr-portrait .qc-friend { width: 116mm; height: 116mm; margin: -10mm 0 -18mm; z-index: 1; }
+.qr-portrait .qc-hint { margin-top: 5mm; }
+.qr-portrait .qc-forest { object-position: 60% 50%; }
+
+.qc-half { position: relative; overflow: hidden; display: flex; align-items: center; justify-content: space-between; padding: 0 13mm 0 8mm; }
+/* the trees a little darker behind the words */
+.qc-night .qc-half::before { content: ""; position: absolute; inset: 0; z-index: 1; background: linear-gradient(90deg, #0d234800 25%, #0d2348d0 42%, #0d2348d0 58%, #0d234800 75%); }
+.qc-half > :not(.qc-forest, .qc-art) { z-index: 2; }
+.qc-half.flip { transform: rotate(180deg); }
+.qc-half .qc-friend { width: 100mm; height: 100mm; margin-right: -4mm; flex: none; }
+.qc-half .qc-text { position: relative; flex: 1; display: flex; flex-direction: column; align-items: center; gap: 6mm; }
+.qc-half .qc-brand { font-size: 6mm; }
+.qc-half .qc-label { flex-direction: column; align-items: center; gap: 2mm; font-size: 8mm; }
+.qc-half .qc-label b { font-size: 32mm; }
+.qc-half .qc-hint { font-size: 6mm; }
+.qc-half .qr-code { flex: none; border-width: 1.4mm; border-radius: 6mm; padding: 3mm; }
+.qc-half .qr-code svg { width: 76mm; height: 76mm; }
+.qc-night .qr-fold { border-color: #fff; }
+
+/* on white paper: the drawing (CardArt.tsx) behind everything, or the forest in a window behind the friend only */
+.qc-art { position: absolute; inset: 0; width: 100%; height: 100%; }
+.qc-window .qc-forest { inset: auto; border: 1.4mm solid #d9a430; box-sizing: border-box; }
+.qc-window.qr-portrait .qc-forest { left: 27mm; top: 61mm; width: 156mm; height: 93mm; border-radius: 78mm 78mm 6mm 6mm; object-position: 58% 40%; }
+.qc-window .qc-half .qc-forest { left: 13mm; top: 9mm; width: 90mm; height: 87mm; border-radius: 45mm 45mm 6mm 6mm; object-position: 55% 40%; }
+.qc-frame .qc-half .qr-code svg { width: 65mm; height: 65mm; }
+.qc-frame .qc-half { padding: 0 20mm 0 14mm; }
+.qc-frame .qc-half .qc-friend { width: 92mm; height: 92mm; }
+.qc-frame .qc-half .qc-label b { font-size: 28mm; }

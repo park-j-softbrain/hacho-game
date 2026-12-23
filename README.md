@@ -8,7 +8,7 @@ an admin page.
 | Page | Who | URL |
 | --- | --- | --- |
 | Table | one phone per table, opened from the printed QR card | `/t/<table>/<token>` |
-| Projector | the big screen | `/screen` |
+| Projector | the big screen | `/screen3d` (in 2D, as a spare: `/screen`) |
 | Admin | staff (password) | `/admin` |
 | QR cards | staff, for printing | `/admin/qr` |
 

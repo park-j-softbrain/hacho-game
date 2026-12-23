@@ -2,9 +2,12 @@ import { useEffect, useState } from "preact/hooks";
 import { renderSVG } from "uqr";
 import { storage, useGame } from "../net";
 import { Center } from "../ui";
+import { CardArt } from "../CardArt";
+import "../cards.css";
 import { ADMIN_KEY } from "./Admin";
 
-// Printable cards, one per table. Each QR opens that table's page with its token.
+// Printable cards, one per table, with the friend the 3D projector shows for it (public/cards, scripts/make-friends.mjs)
+// in the lobby's forest. Each QR opens that table's page with its token.
 export function QrSheetPage() {
   const key = storage.get(ADMIN_KEY);
   if (!key) {
@@ -21,12 +24,20 @@ export function QrSheetPage() {
 
 type Layout = "portrait" | "tent";
 const LAYOUT_KEY = "qr-layout";
+const LOOKS = { frame: "もみの枝の外枠", window: "森の窓", snow: "雪景色", white: "白のみ", night: "夜の森（全面・インク多め）" };
+type Look = keyof typeof LOOKS;
+const LOOK_KEY = "qr-look";
 // A4 width in CSS px (210mm), used to shrink the on-screen pages on narrow screens
 const SHEET_PX = { portrait: (210 * 96) / 25.4, tent: (297 * 96) / 25.4 };
 
 function Sheet({ k }: { k: string }) {
   const { view, fatal } = useGame(`role=admin&k=${encodeURIComponent(k)}`);
   const [layout, setLayoutState] = useState<Layout>(() => (storage.get(LAYOUT_KEY) === "tent" ? "tent" : "portrait"));
+  const [look, setLookState] = useState<Look>(() => {
+    const l = storage.get(LOOK_KEY);
+    return l && l in LOOKS ? (l as Look) : "frame";
+  });
+  const [getting, setGetting] = useState(false);
   const [width, setWidth] = useState(() => innerWidth);
   useEffect(() => {
     const on = () => setWidth(innerWidth);
@@ -37,6 +48,17 @@ function Sheet({ k }: { k: string }) {
     setLayoutState(l);
     storage.set(LAYOUT_KEY, l);
   };
+  const setLook = (l: Look) => {
+    setLookState(l);
+    storage.set(LOOK_KEY, l);
+  };
+  // the browser prints pictures that are still loading as blanks
+  const printAll = async () => {
+    setGetting(true);
+    await Promise.all([document.fonts.ready, ...[...document.images].map((i) => i.decode().catch(() => {}))]);
+    setGetting(false);
+    print();
+  };
   if (fatal) return <Center>{fatal}</Center>;
   if (!view?.admin) return <Center>接続中…</Center>;
   const { tableCount, tokens } = view.admin;
@@ -44,15 +66,16 @@ function Sheet({ k }: { k: string }) {
   // On screen only: scale pages down to fit narrow windows (print ignores it)
   const zoom = Math.min(1, (width - 32) / SHEET_PX[layout]);
 
-  const brand = (
-    <div class="qr-brand">
-      <span class="qr-dots">
-        <i />
-        <i />
-      </span>
-      {view.title}
+  const brand = <div class="qc-brand">{view.title}</div>;
+  const label = (n: number) => (
+    <div class="qc-label">
+      テーブル<b>{n}</b>
     </div>
   );
+  const friend = (n: number) => <img class="qc-friend" src={`/cards/${n}.webp`} alt="" onError={(e) => (e.currentTarget.style.visibility = "hidden")} />;
+  const [w, h] = layout === "tent" ? [297, 104.75] : [210, 296.5];
+  const back =
+    look === "night" || look === "window" ? <img class="qc-forest" src="/opening/lobby.jpg" alt="" /> : look === "white" ? null : <CardArt look={look} w={w} h={h} />;
 
   return (
     <div class="qr-page">
@@ -72,6 +95,14 @@ function Sheet({ k }: { k: string }) {
             よこ・二つ折りテント
           </label>
         </div>
+        <div class="qr-layouts" role="radiogroup" aria-label="カードの背景">
+          {(Object.keys(LOOKS) as Look[]).map((l) => (
+            <label class={look === l ? "on" : ""}>
+              <input type="radio" name="qr-look" checked={look === l} onChange={() => setLook(l)} />
+              {LOOKS[l]}
+            </label>
+          ))}
+        </div>
         <p class="qr-layout-note">
           {layout === "portrait"
             ? "A4たて。テーブルに平置き、またはカードスタンドに立てて使います。"
@@ -82,8 +113,8 @@ function Sheet({ k }: { k: string }) {
             このページは localhost で開いているため、スマホからは読み取れません。公開後のURL（または同じWi-FiのPCのIPアドレス）で開き直して印刷してください。
           </p>
         )}
-        <button class="primary" onClick={() => print()}>
-          印刷する
+        <button class="primary" disabled={getting} onClick={printAll}>
+          {getting ? "画像を準備中…" : "印刷する"}
         </button>
       </div>
       <div class="qr-sheets" style={{ zoom }}>
@@ -92,14 +123,13 @@ function Sheet({ k }: { k: string }) {
           const qr = <div class="qr-code" dangerouslySetInnerHTML={{ __html: renderSVG(url, { border: 1 }) }} />;
           if (layout === "portrait") {
             return (
-              <div class="qr-page-sheet qr-portrait" key={n}>
+              <div class={`qr-page-sheet qr-portrait qc qc-${look}${look === "night" ? "" : " qc-paper"}`} key={n}>
+                {back}
                 {brand}
-                <div class="qr-mid">
-                  <div class="qr-lbl">テーブル</div>
-                  <div class="qr-num">{n}</div>
-                </div>
+                {label(n)}
+                {friend(n)}
                 {qr}
-                <div class="qr-hint">
+                <div class="qc-hint">
                   スマホのカメラで読み取って
                   <br />
                   参加してください
@@ -108,18 +138,23 @@ function Sheet({ k }: { k: string }) {
             );
           }
           const half = (flip: boolean) => (
-            <div class={`qr-half${flip ? " flip" : ""}`}>
-              <div>
+            <div class={`qc-half${flip ? " flip" : ""}`}>
+              {back}
+              {friend(n)}
+              <div class="qc-text">
                 {brand}
-                <div class="qr-lbl">テーブル</div>
-                <div class="qr-num">{n}</div>
-                <div class="qr-hint">スマホのカメラで読み取って参加してください</div>
+                {label(n)}
+                <div class="qc-hint">
+                  スマホのカメラで
+                  <br />
+                  読み取って参加！
+                </div>
               </div>
               {qr}
             </div>
           );
           return (
-            <div class="qr-page-sheet qr-tent" key={n}>
+            <div class={`qr-page-sheet qr-tent qc qc-${look}${look === "night" ? "" : " qc-paper"}`} key={n}>
               {half(true)}
               {half(false)}
               <div class="qr-fold">

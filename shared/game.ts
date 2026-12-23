@@ -321,6 +321,7 @@ export type GameState = {
   shimaStep?: number; // the 島耕作特別賞's specialStep
   shimaAdjust?: Record<number, number>; // the 島耕作特別賞's specialAdjust
   prize?: string; // 特別賞の賞品, shown on the projector
+  shimaPrize?: string; // 島耕作特別賞の賞品, the same; missing or empty: none is shown
   // When the drumroll for the podium place now out (or the 特別賞 winner, at specialStep 3) began; missing
   // when no drumroll is going. The roll runs until the admin stops it, and only then is the place named.
   drum?: number;
@@ -684,7 +685,7 @@ export type AdminMsg =
   | { t: "credits"; on: boolean } // the ending, after every place is named: each table's best moment
   | { t: "drumStop" } // stop the drumroll and name the place (or the 特別賞 winner)
   | { t: "addTime"; seconds: number }
-  | { t: "settings"; title?: string; tableCount?: number; hideTotals?: boolean; prize?: string }
+  | { t: "settings"; title?: string; tableCount?: number; hideTotals?: boolean; prize?: string; shimaPrize?: string }
   | { t: "rename"; n: number; name: string }
   | { t: "adjust"; n: number; delta: number }
   | { t: "setScore"; n: number; score: number }
@@ -893,6 +894,7 @@ export function applyAdmin(s: GameState, m: AdminMsg, now: number): string | und
       if (m.tableCount !== undefined) s.tableCount = clampInt(m.tableCount, 1, MAX_TABLES);
       if (m.hideTotals !== undefined) s.hideTotals = !!m.hideTotals;
       if (m.prize !== undefined) s.prize = clean(m.prize, 40);
+      if (m.shimaPrize !== undefined) s.shimaPrize = clean(m.shimaPrize, 40);
       return;
     case "rename":
       setName(s, m.n, m.name);
@@ -1251,6 +1253,7 @@ export type View = {
     tokens: Record<number, string>;
     results: Record<string, RoundResult>; // every revealed question, for looking back at who sent first
     prize: string;
+    shimaPrize: string;
     // the 特別賞 question's closest tables (all of them, closest first), whether the first ones are tied,
     // and how far the announcement has gone
     special: AdminAward | null;
@@ -1423,7 +1426,7 @@ export function buildView(s: GameState, viewer: Viewer, online: Set<number>, now
         step,
         prompt: sq.prompt,
         target: formatValue(sq.target, sc.unit),
-        prize: k === "special" ? (s.prize ?? DEFAULT_PRIZE) : "",
+        prize: k === "special" ? (s.prize ?? DEFAULT_PRIZE) : (s.shimaPrize ?? ""),
         drumming: step >= 3 && s.drum != null,
       };
       if (step >= 3 && s.drum == null) v.winner = { n: rows[0].n, name: rows[0].name, miss: formatStep(rows[0].miss, sc.unit) };
@@ -1451,6 +1454,7 @@ export function buildView(s: GameState, viewer: Viewer, online: Set<number>, now
       tokens: viewer.tokens,
       results: s.results,
       prize: s.prize ?? DEFAULT_PRIZE,
+      shimaPrize: s.shimaPrize ?? "",
       special: adminSpecial(s, "special"),
       shima: adminSpecial(s, "shima"),
       average: averageTotal(s, s.qid ?? undefined),

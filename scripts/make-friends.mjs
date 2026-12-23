@@ -1,5 +1,6 @@
 // The tables' friends as pictures for the phones: npm run dev -- --port 5184, then
-//   node scripts/make-friends.mjs [public/friends] [how many: 40]      FEEL=join FELT=1.2: another pose (three/tokens.ts), so many seconds in
+//   node scripts/make-friends.mjs [public/friends] [how many: 40]      SIZE=1000 node scripts/make-friends.mjs public/cards: for the printed QR cards
+//      FEEL=join FELT=1.2: another pose (three/tokens.ts), so many seconds in
 import { spawn } from "node:child_process";
 import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -18,6 +19,6 @@ await call("Page.navigate", { url: `http://localhost:${process.env.PORT ?? 5184}
 for (let i = 0; i < 80 && !(await run("typeof labShot === 'function' && typeof portrait === 'function'")); i++) await wait(200);
 await run("labShot(0).length"); // stops the lab's own loop
 let bytes = 0;
-for (let n = 1; n <= COUNT; n++) { const b = Buffer.from((await run(`portrait(${n}, ${process.env.FELT ?? 1.2}, '${process.env.FEEL ?? "join"}')`)).split(",")[1], "base64"); bytes += b.length; writeFileSync(join(OUT, `${n}.webp`), b); }
+for (let n = 1; n <= COUNT; n++) { const b = Buffer.from((await run(`portrait(${n}, ${process.env.FELT ?? 1.2}, '${process.env.FEEL ?? "join"}', ${process.env.SIZE ?? 360})`)).split(",")[1], "base64"); bytes += b.length; writeFileSync(join(OUT, `${n}.webp`), b); }
 console.log(COUNT, "pictures,", Math.round(bytes / COUNT / 1024), "KB each");
 process.exit(0);
