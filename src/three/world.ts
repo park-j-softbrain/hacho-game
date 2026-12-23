@@ -501,8 +501,10 @@ function placeCamera(now: number) {
 const LAMPS = 8;
 const lamps: THREE.PointLight[] = []; scene.traverse((o) => { if (o instanceof THREE.PointLight) lamps.push(o); });
 const lampAt = V(0, 0, 0), weight = new Map<THREE.PointLight, number>();
+// a lamp in something hidden gives no light and does not count
+const hidden = (l: THREE.Object3D) => { for (let o = l.parent; o; o = o.parent) if (!o.visible) return true; return false; };
 function pickLights() {
-  for (const l of lamps) weight.set(l, l.intensity / (120 + l.getWorldPosition(lampAt).distanceToSquared(camera.position)));
+  for (const l of lamps) weight.set(l, hidden(l) ? -1 : l.intensity / (120 + l.getWorldPosition(lampAt).distanceToSquared(camera.position)));
   lamps.sort((a, b) => weight.get(b)! - weight.get(a)!).forEach((l, i) => (l.visible = i < LAMPS));
 }
 
@@ -806,11 +808,11 @@ function tick() {
 }
 raf = requestAnimationFrame(tick);
 
-// the fonts may come after the first words were drawn: write them again
-function redraw() {
+// the fonts may come after the first words were drawn: write them again (numbers: the tables' numbers too, which makes the friends anew)
+function redraw(numbers: boolean) {
   for (const s of [...ends, ...marks, ...gapSigns, hollow, answerSign]) s.said = "";
   if (st.round) writeRound(st.round);
-  namesKey = ""; if (!first) set({ ...st }); ornaments.redraw(); // before the game has said anything there is nothing to redraw, and the page must not count as opened
+  if (numbers) { namesKey = ""; ornaments.redraw(); } if (!first) set({ ...st }); // before the game has said anything there is nothing to redraw, and the page must not count as opened
 }
 if (import.meta.env.DEV) (window as unknown as Record<string, unknown>).world3d = { scene, renderer, composer, scenery, camera, show, placeCamera, clock }; // for measuring
 return {

@@ -209,7 +209,7 @@ function useWorld(view: View | null, show: Show, flying: boolean, bright: number
       return;
     }
     world.current = w;
-    loadFonts().then(() => world.current === w && w.redraw());
+    loadFonts().then(() => world.current === w && w.redraw(true));
     return () => {
       world.current = null;
       w.dispose();
@@ -245,7 +245,7 @@ function useWorld(view: View | null, show: Show, flying: boolean, bright: number
     });
     seenBefore.current = true;
     // words with letters the font hasn't loaded yet
-    if (dial) loadFonts(view.question!.left + view.question!.right + (view.result ? fmtOn(view.question!.scale, view.result.target) : "")).then((fresh) => fresh && world.current?.redraw());
+    if (dial) loadFonts(view.question!.left + view.question!.right + (view.result ? fmtOn(view.question!.scale, view.result.target) : "")).then((fresh) => fresh && world.current?.redraw(false));
   }, [view, flying, settled]);
   return host;
 }
