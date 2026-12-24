@@ -33,6 +33,9 @@ const REQUESTS_PER_MIN = 360; // connections and fallback requests per IP addres
 const MAX_SOCKETS = 300; // open connections in total
 const MSG_BURST = 30; // messages one connection can send at once…
 const MSG_PER_SEC = 10; // …and per second after that
+// Needle moves are saved and shown to the admin together, this often: one by one, a room full of phones all turning
+// their needles would send the admin page the whole game hundreds of times a second.
+const MOVES_EVERY_MS = 400;
 const SLOW_DOWN = "アクセスが多すぎます。1分ほど待ってから、もう一度お試しください。";
 
 // One instance holds the whole event: state, connections and the answer timer.
@@ -53,6 +56,8 @@ export class Game extends DurableObject<Env> {
   private fails = new Limiter(FAILS_PER_MIN);
   private requests = new Limiter(REQUESTS_PER_MIN);
   private buckets = new WeakMap<WebSocket, Bucket>();
+  private moved = new Set<number>(); // tables whose needle moved since the last save
+  private movesTimer: ReturnType<typeof setTimeout> | undefined;
 
   constructor(ctx: DurableObjectState, env: Env) {
     super(ctx, env);
@@ -81,7 +86,7 @@ export class Game extends DurableObject<Env> {
     const att = this.fails.over(ip) ? SLOW_DOWN : await this.authorize(new URL(req.url));
     if (typeof att === "string" && att !== SLOW_DOWN) this.fails.hit(ip);
     const who = typeof att === "string" ? "refused" : att.role === "table" ? `table:${att.n}` : att.role;
-    const busy = !this.requests.hit(`${ip}|${who}`) || (ws && this.ctx.getWebSockets().length >= MAX_SOCKETS);
+    const busy = (att === SLOW_DOWN && new URL(req.url).searchParams.get("role") === "table") || !this.requests.hit(`${ip}|${who}`) || (ws && this.ctx.getWebSockets().length >= MAX_SOCKETS);
     // The admin's files (worker/index.ts sends them): this only says whether the key is right.
     if (!ws && !busy && req.method === "GET") return new Response(null, { status: typeof att !== "string" && att.role === "admin" ? 204 : 403 });
     if (!ws) return busy ? new Response(SLOW_DOWN, { status: 429, headers: { "Retry-After": "10" } }) : this.poll(req, att);
@@ -192,14 +197,25 @@ export class Game extends DurableObject<Env> {
       if (this.onlineKey(this.online()) !== this.lastOnline) await this.broadcast();
       return error;
     }
+    // Until then the new position is only in memory, which is what 締め切る and 正解を発表 read; the timer keeps
+    // the object awake, and any other message saves everything.
+    if (movesOnly && att.role === "table") {
+      this.moved.add(att.n);
+      this.movesTimer ??= setTimeout(() => void this.flushMoves(), MOVES_EVERY_MS);
+      return error;
+    }
     await this.save();
-    // A needle move only matters to the admin and to that table's own phones.
-    const only =
-      movesOnly && att.role === "table"
-        ? (a: Attachment) => a.role === "admin" || (a.role === "table" && a.n === att.n)
-        : undefined;
-    await this.broadcast(only);
+    await this.broadcast();
     return error;
+  }
+
+  // A needle move only matters to the admin and to that table's own phones.
+  private async flushMoves() {
+    this.movesTimer = undefined;
+    const moved = new Set(this.moved);
+    this.moved.clear();
+    await this.save();
+    await this.broadcast((a) => a.role === "admin" || (a.role === "table" && moved.has(a.n)));
   }
 
   async webSocketClose(ws: WebSocket) {
