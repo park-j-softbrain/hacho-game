@@ -2,8 +2,6 @@ import type { ComponentChildren } from "preact";
 import { useEffect, useRef, useState } from "preact/hooks";
 import {
   type Extreme,
-  HOWTO_EXAMPLE,
-  HOWTO_STEPS,
   MONTH,
   type Scale,
   type View,
@@ -14,7 +12,6 @@ import {
   isDateUnit,
   isoDate,
   parseLabel,
-  scaleOf,
   snap,
 } from "../../shared/game";
 import { Dial, Ends, Shown, fmt, fmtOn, widestLabel } from "../Dial";
@@ -144,7 +141,7 @@ function Body({
         </Center>
       );
     case "howto":
-      return <HowtoTry view={view} />;
+      return <HowtoWait view={view} />;
     case "kickoff":
       return (
         <Center>
@@ -577,45 +574,15 @@ function NumberEntry({ scale, disabled, onEnter }: { scale: Scale; disabled: boo
   );
 }
 
-// あそびかた: the projector explains, and the phone has a needle to try. Nothing is sent.
-function HowtoTry({ view }: { view: View }) {
-  const ex = HOWTO_EXAMPLE;
-  const sc = scaleOf(ex);
-  const [pos, setPosState] = useState(() => snap(sc, (sc.min + sc.max) / 2));
-  // read by held ‹ ›, whose repeats come faster than renders
-  const posRef = useRef(pos);
-  const move = (v: number) => {
-    const from = posRef.current;
-    if (v === from) return;
-    click(Math.floor(fractionOf(sc, v) * 10) !== Math.floor(fractionOf(sc, from) * 10));
-    posRef.current = v;
-    setPosState(v);
-  };
-  const nudge = (d: number, steps = 1) => move(snap(sc, posRef.current + d * steps * sc.step));
+// あそびかた: everything is on the projector. No dial here: one to try looked like the practice question had begun
+// (paku-j, at the rehearsal 2026-12-24).
+function HowtoWait({ view }: { view: View }) {
   return (
-    <div class="phone-round answering">
-      <div class="q-head">
-        <span class="q-no">
-          あそびかた {view.howto ?? 1} / {HOWTO_STEPS}
-        </span>
-        <h2 class="q-prompt">{ex.prompt}</h2>
-      </div>
-      <DialCard>
-        <Dial scale={sc} value={pos} onChange={move} label="ためしに回すダイヤル" />
-        <Ends left={ex.left} right={ex.right} />
-        {fineDial(sc) && <Ruler scale={sc} value={pos} onChange={move} />}
-      </DialCard>
-      <div class="nudge">
-        <NudgeButton scale={sc} d={-1} onStep={nudge} label="左へ">
-          <Chevron d="M15 5 L8 12 L15 19" />
-        </NudgeButton>
-        <Fit class="nudge-value long">{fmtOn(sc, pos)}</Fit>
-        <NudgeButton scale={sc} d={1} onStep={nudge} label="右へ">
-          <Chevron d="M9 5 L16 12 L9 19" />
-        </NudgeButton>
-      </div>
-      <p class="hint">ためしに針を回してみましょう（送信されません）。説明はスクリーンをご覧ください</p>
-    </div>
+    <Center>
+      <Friend n={view.me!.n} class="friend-phone" say="見ててね！" instead={<Mascot class="mascot-phone" say="見ててね！" />} />
+      <p class="big">スクリーンで<br />あそびかたを説明しています</p>
+      <p>{view.practiceNext ? <>説明のあとに練習問題があります。<br />始まるとこの画面が切り替わります</> : <>問題が始まると、<br />この画面が切り替わります</>}</p>
+    </Center>
   );
 }
 
