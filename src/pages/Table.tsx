@@ -22,7 +22,7 @@ import { NudgeButton, Ruler, fineDial } from "../Fine";
 import { serverNow, useGame, useTick } from "../net";
 import { click, play, useSound } from "../sound";
 import { useFitText } from "../fit";
-import { Friend } from "../Friend";
+import { Friend, loadYay } from "../Friend";
 import { Banner, Burst, Center, Countdown, Fit, isNight } from "../ui";
 import { Mascot } from "../Mascot";
 import { useAnswerOut } from "../reveal";
@@ -33,6 +33,7 @@ export function TablePage({ n, k }: { n: number; k: string }) {
     `role=table&n=${n}&k=${encodeURIComponent(k)}`,
   );
   const [renaming, setRenaming] = useState(false);
+  const cheer = useJustNamed(view);
   useSound(PHONE_SOUNDS);
 
   if (fatal) return <Center>{fatal}</Center>;
@@ -66,10 +67,30 @@ export function TablePage({ n, k }: { n: number; k: string }) {
           }}
         />
       ) : (
-        <Body view={view} send={send} onRename={() => setRenaming(true)} />
+        <Body view={view} send={send} cheer={cheer} onRename={() => setRenaming(true)} />
       )}
     </div>
   );
+}
+
+// The team has just sent its name (or another one): for a moment its friend cheers here as well as on the projector.
+const CHEER_MS = 3800;
+function useJustNamed(view: View | null): boolean {
+  const [on, setOn] = useState(0);
+  const was = useRef<string | null>(null);
+  const me = view?.me, name = me ? (me.hasName ? me.name : "") : null;
+  useEffect(() => {
+    if (name === null) return;
+    const before = was.current;
+    was.current = name;
+    if (before !== null && name && name !== before && view?.phase === "lobby") setOn((k) => k + 1); // not on opening the page
+  }, [name]);
+  useEffect(() => {
+    if (!on) return;
+    const t = setTimeout(() => setOn(0), CHEER_MS);
+    return () => clearTimeout(t);
+  }, [on]);
+  return on > 0;
 }
 
 type Send = ReturnType<typeof useGame>["send"];
@@ -77,16 +98,29 @@ type Send = ReturnType<typeof useGame>["send"];
 function Body({
   view,
   send,
+  cheer,
   onRename,
 }: {
   view: View;
   send: Send;
+  cheer: boolean;
   onRename: () => void;
 }) {
   const me = view.me!;
   const out = useAnswerOut(view);
   switch (view.phase === "reveal" && !out ? "closed" : view.phase) {
     case "lobby":
+      if (cheer)
+        return (
+          <Center>
+            <div class="named-cheer">
+              <Friend n={me.n} class="friend-phone friend-leap" say="よろしく！" yay instead={<Mascot class="mascot-phone" say="よろしく！" />} />
+              {Array.from({ length: 14 }, (_, i) => <i key={i} aria-hidden="true" style={{ "--a": `${i * 25.7 + (i % 2) * 9}deg`, "--d": `${30 + (i % 3) * 9}vmin`, "--w": `${(i % 4) * 0.05}s` }} />)}
+            </div>
+            <p class="named-board"><b>{me.name}</b></p>
+            <p>スクリーンにも登場します！</p>
+          </Center>
+        );
       return (
         <Center>
           <Friend
@@ -825,6 +859,7 @@ function NameForm({
   onDone: (name: string) => void;
 }) {
   const [name, setName] = useState(initial);
+  useEffect(() => loadYay(n), [n]);
   return (
     <form
       class="name-form"

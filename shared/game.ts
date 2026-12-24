@@ -1180,6 +1180,7 @@ function clampInt(v: unknown, min: number, max: number): number {
 export type TableRow = {
   n: number;
   name: string;
+  named: boolean; // it has sent a team name; one left empty counts, and is then 「テーブルn」
   online: boolean;
   answered: boolean; // pressed 回答 this round
   order?: number; // with answered: 1 for the first table to send this round
@@ -1345,6 +1346,7 @@ export function buildView(s: GameState, viewer: Viewer, online: Set<number>, now
     tables: tableNumbers(s).map((n) => ({
       n,
       name: nameOf(s, n),
+      named: n in s.names,
       online: online.has(n),
       answered: !!s.answers[n]?.submitted,
       ...(arrival.has(n) ? { order: arrival.get(n) } : {}),

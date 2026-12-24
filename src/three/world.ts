@@ -215,8 +215,8 @@ function writeBoard(n: number, name: string, look: number) {
     for (let i = 1; i < 9; i++) { g.beginPath(); for (let x = 0; x <= W; x += W / 24) g.lineTo(x, (i / 9) * H + Math.sin(x * 0.006 + i * 1.9) * H * 0.018); g.stroke(); } g.restore();
     g.strokeStyle = goldInk(g, 0, H); g.lineWidth = H * 0.055; g.beginPath(); g.roundRect(e, e, w, h, r); g.stroke();
     g.lineWidth = H * 0.012; g.beginPath(); g.roundRect(e * 2.3, e * 2.3, W - e * 4.6, H - e * 4.6, r * 0.75); g.stroke();
-    g.fillStyle = "#ffe9bd"; g.font = `800 ${H * 0.15}px ${SERIF}`; g.fillText(`テーブル${n}`, W / 2, H * 0.25);
-    fitFont(g, name, H * 0.44, W * 0.88); g.fillStyle = goldInk(g, H * 0.35, H * 0.85); g.shadowColor = "#1c0a02"; g.shadowBlur = H * 0.05; g.fillText(name, W / 2, H * 0.61); g.shadowBlur = 0;
+    g.fillStyle = "#ffe9bd"; g.font = `800 ${H * 0.15}px ${SERIF}`; if (name !== `テーブル${n}`) g.fillText(`テーブル${n}`, W / 2, H * 0.25);
+    fitFont(g, name, H * 0.44, W * 0.88); g.fillStyle = goldInk(g, H * 0.35, H * 0.85); g.shadowColor = "#1c0a02"; g.shadowBlur = H * 0.05; g.fillText(name, W / 2, H * (name === `テーブル${n}` ? 0.52 : 0.61)); g.shadowBlur = 0;
   });
 }
 // and a place card with the name in front of each table's seat, from then on

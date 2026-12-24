@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "preact/hooks";
 import { endLabel } from "../../shared/color";
-import { type Extreme, HOWTO_EXAMPLE, HOWTO_STEPS, type Scale, type View, defaultName, formatValue, fractionOf, gotRight, isDateUnit, parseLabel, scaleOf, snap } from "../../shared/game";
+import { type Extreme, HOWTO_EXAMPLE, HOWTO_STEPS, type Scale, type View, formatValue, fractionOf, gotRight, isDateUnit, parseLabel, scaleOf, snap } from "../../shared/game";
 import { Shown, fmt, fmtOn } from "../Dial";
 import { Finale3D } from "../Finale3D";
 import { SoundHint } from "../ViewSwitch";
@@ -268,7 +268,7 @@ function useWorld(view: View | null, show: Show, flying: boolean, bright: number
       gaps: gapsOn(view) ? gaps3D(view.spread!, seenBefore.current) : null,
       quiz: view.question?.free && inRound(view) ? { key: `${view.qid}`, phase: view.phase as "open" | "closed" | "reveal", right: view.phase === "reveal" ? view.tables.flatMap((t, i) => (gotRight(view.result, t.n) ? [i] : [])) : [] } : null,
       called,
-      titles: view.phase === "lobby" ? view.tables.map((t) => (t.name === defaultName(t.n) ? "" : t.name)) : [],
+      titles: view.phase === "lobby" ? view.tables.map((t) => (t.named ? t.name : "")) : [],
       last: inRound(view) && isLast(view),
       secondsLeft: view.phase === "open" ? () => (view.deadline - serverNow()) / 1000 : null,
     });
@@ -357,13 +357,13 @@ function useNameCalls(view: View | null): Called | null {
   const lobby = view?.phase === "lobby";
   useEffect(() => {
     if (!view) return;
-    const was = names.current; names.current = new Map(view.tables.map((t) => [t.n, t.name]));
+    const was = names.current; names.current = new Map(view.tables.map((t) => [t.n, t.named ? t.name : ""]));
     if (!lobby) { queue.current = []; setCalled(null); return; }
     if (!was) return; // named before the page opened
     for (const t of view.tables) {
-      if (was.get(t.n) === t.name) continue;
+      if (was.get(t.n) === (t.named ? t.name : "")) continue;
       queue.current = queue.current.filter((q) => q.n !== t.n);
-      if (was.has(t.n) && t.name !== defaultName(t.n)) queue.current.push({ n: t.n, name: t.name });
+      if (was.has(t.n) && t.named) queue.current.push({ n: t.n, name: t.name });
     }
     if (!called) next();
   }, [view]);
@@ -386,7 +386,7 @@ function Lobby({ view, called }: { view: View; called: boolean }) {
     <>
       <p class="s3-lead">テーブルのQRコードをスマホで読み取ってください</p>
       <p class="s3-count">
-        参加中 <b>{view.tables.filter((t) => t.online).length}</b> / {view.tables.length} テーブル<span class="s3-named">チーム名 <b>{view.tables.filter((t) => t.name !== defaultName(t.n)).length}</b> / {view.tables.length}</span>
+        参加中 <b>{view.tables.filter((t) => t.online).length}</b> / {view.tables.length} テーブル<span class="s3-named">チーム名 <b>{view.tables.filter((t) => t.named).length}</b> / {view.tables.length}</span>
       </p>
       {toast && !called && (
         <p class="s3-toast" key={toast.at}>

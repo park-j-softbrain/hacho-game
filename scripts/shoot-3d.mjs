@@ -69,7 +69,7 @@ await part("lobby", async () => { for (let i = 1; i <= Math.min(N, 14); i++) awa
 await part("name", async () => {
   for (let i = 1; i <= Math.min(N, 16); i++) await phone(i); await wait(2500); const name = async (n, s) => (await phone(n)).send(JSON.stringify({ t: "name", name: s }));
   await cast("name", [0.2, 0.4, 0.55, 0.7, 0.9, 1.4, 2.2, 2.85, 3.1, 3.6], () => name(3, "チーム雪だるま")); await wait(800);
-  await cast("names", [1.2, 3.2, 5.2, 8], async () => { await name(16, "営業部のゆかいな仲間たち　代表は佐藤です"); await name(9, "Snow☆Bears"); await name(12, "カレー"); });
+  await cast("names", [1.2, 3.2, 5.2, 8], async () => { await name(16, "営業部のゆかいな仲間たち　代表は佐藤です"); await name(9, "テーブル9"); await name(12, "カレー"); });
 });
 // every table's name at once
 await part("names", async () => { const count = +(process.env.NAMES ?? N);
@@ -79,7 +79,7 @@ await part("names", async () => { const count = +(process.env.NAMES ?? N);
 });
 // some tables have sent a name, some have only joined, some are not here
 await part("named", async () => {
-  const names = ["チーム雪だるま", "Snow☆Bears", "", "カレー", "営業部のゆかいな仲間たち代表佐藤です", "", "開発の星", "おでん同盟", "", "TEAM 7", "もみの木", "熱燗クラブ", "", "総務オールスターズ", "波長ぴったり", "", "赤鼻ズ"];
+  const names = ["チーム雪だるま", "Snow☆Bears", "", "カレー", "営業部のゆかいな仲間たち代表佐藤です", "テーブル6", "開発の星", "おでん同盟", "", "TEAM 7", "もみの木", "熱燗クラブ", "", "総務オールスターズ", "波長ぴったり", "", "赤鼻ズ"];
   for (let i = 1; i <= 19; i++) await phone(i); for (const [i, n] of names.entries()) if (n) phones[i + 1].send(JSON.stringify({ t: "name", name: n })); await call("Page.reload"); await wait(4500); await cast("named", [1, 3, 5], () => {});
 });
 await part("howto", async () => { if (!process.env.NOFLIGHT) await cast("flight", [0.9, 1.9, 2.7, 3.3, 3.7, 4.3, 5, 5.8, 6.6, 7.4, 8.2, 9, 10, 11, 12.1], () => send({ t: "howto", step: 1 }, 0)); else { await send({ t: "kickoff" }); await send({ t: "howto", step: 1 }); } await wait(1500); await film("howto", [1]); for (const [n, ts] of [[2, [3, 6.5]], [3, [1.6, 5]], [4, [2.5, 7]]]) { await send({ t: "howto", step: n }, 0); await film(`howto${n}`, ts); } await send({ t: "kickoff" }); await film("kickoff", [2.5]); });

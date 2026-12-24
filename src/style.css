@@ -5085,7 +5085,31 @@ label.check {
   76% { transform: translateY(-9%) scale(0.97, 1.04); }
   88% { transform: scale(1.04, 0.95); }
 }
-@media (prefers-reduced-motion: reduce) { .friend-phone img { animation: none; } }
+/* the name has just been sent: a somersault, gold stars, and the name on a wooden board like the projector's */
+.named-cheer { position: relative; }
+.friend-leap img { transform-origin: 50% 55%; animation: friend-leap 0.75s both, friend-yay 0.62s 0.8s ease-in-out infinite; }
+.friend-leap .mascot-say { animation-delay: 0.7s; }
+@keyframes friend-leap {
+  0% { transform: scale(1.08, 0.86); animation-timing-function: ease-out; }
+  45% { transform: translateY(-34%) rotate(-200deg) scale(0.92); animation-timing-function: ease-in; }
+  82% { transform: translateY(0) rotate(-360deg); }
+  90% { transform: rotate(-360deg) scale(1.12, 0.84) translateY(6%); }
+  100% { transform: rotate(-360deg); }
+}
+@keyframes friend-yay {
+  0%, 100% { transform: rotate(-3deg) scale(1.04, 0.96); }
+  50% { transform: translateY(-8%) rotate(3deg) scale(0.98, 1.03); }
+}
+.named-cheer > i { position: absolute; left: 50%; top: 50%; width: 8vmin; height: 8vmin; margin: -4vmin; opacity: 0; background: #ffd777; clip-path: polygon(50% 0, 59% 41%, 100% 50%, 59% 59%, 50% 100%, 41% 59%, 0 50%, 41% 41%); animation: named-star 1.3s calc(0.6s + var(--w)) ease-out both; }
+.named-cheer > i:nth-child(3n) { background: #fff; }
+@keyframes named-star {
+  0% { opacity: 0; transform: rotate(var(--a)) translateX(10vmin) scale(0.3); }
+  20% { opacity: 1; }
+  100% { opacity: 0; transform: rotate(var(--a)) translateX(var(--d)) rotate(120deg) scale(1.1); }
+}
+.named-board { max-width: 100%; box-sizing: border-box; margin: 0 auto 18px; padding: 0.55em 1em; border: 3px solid #ffd26a; border-radius: 14px; background: linear-gradient(#7a4322, #5c2f16 50%, #43200e); box-shadow: inset 0 0 0 3px #43200e, inset 0 0 0 4px #ffd26a80, 0 6px 18px #0006; color: #ffe08a; font-size: min(6.4vw, 30px); line-height: 1.3; overflow-wrap: anywhere; animation: named-board 0.45s 0.55s cubic-bezier(0.2, 1.6, 0.4, 1) both; }
+@keyframes named-board { from { opacity: 0; transform: scale(0.3); } }
+@media (prefers-reduced-motion: reduce) { .friend-phone img, .friend-leap img { animation: none; } .named-cheer > i { display: none; } }
 
 /* 1位's mascot (Finale.tsx ChampionBot): beside the crown, above the dark and the beams, under the confetti.
    While it is out, the header's mascot is gone: it is the one that flew down. */
