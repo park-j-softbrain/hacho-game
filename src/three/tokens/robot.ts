@@ -43,7 +43,7 @@ const belly = (rows: number) => `${screen(-0.33, 0.77, 0.5, 0.2, "mix(vTeam.rgb,
 float k=front*fade*cell(nums,q/1.32+.5,vPic.xy,vec2(8.,${rows}.)).a;
 c=mix(c,mix(vec3(.003,.012,.05),vec3(.3,.68,.95),dull),k);self=mix(self,1.+dull*6.,k);coat*=1.-k;`;
 const face = `${screen(0.62, 0.58, 0.265, 0.17, "vec3(.24,.76,1.)", "vec3(.05,.46,.9)")}
-vec4 f=front*cell(faces,(q+vec2(0.,.02))/vec2(1.12,.56)+.5,vPic.zw,vec2(4.,4.));
+vec4 f=front*cell(faces,(q+vec2(0.,.02))/vec2(1.12,.56)+.5,vPic.zw,vec2(4.,5.));
 c=mix(c,vec3(.02,.17,.34),glass*dull*aw); // dark but thinking: the screen glimmers
 c=c*(1.-f.a)+mix(f.rgb,mix(vec3(.2,.5,.75)*f.a,f.rgb*vec3(.5,.75,.95),aw),dull);self=mix(self,1.+dull*4.,max(f.a,aw*glass*.6));`;
 

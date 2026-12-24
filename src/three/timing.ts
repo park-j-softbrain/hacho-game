@@ -28,6 +28,10 @@ export const endingStep = (n: number) => Math.min(3.4, Math.max(1.8, ENDING.all 
 // The 特別賞 on /screen3d: from the press, the camera takes off after a star, over the forest and a saddle in the
 // mountains, down a pass and out before the castle, and the title's show begins. (sfx r3_journey is made on these.)
 export const TAKEOFF = 1.25, SADDLE = 4.1, REVEAL = 6.9, CASTLE_LEAD = 9;
+// The 特別賞 with several tables equally close (three/duel.ts), from the start of its drumroll: they are down on the stage,
+// the bell, and from there they fight without a break; rush, how long they take to be at each other.
+// From the end of the drumroll: boom, the last blow; end, the winner's show begins. (sfx r3_blow is made on these; r3_scuffle is `bout` seconds of the fight, one after another.)
+export const DUEL = { land: 1.65, bell: 2.6, rush: 0.3, bout: 1.45, boom: 1.5, end: 3.2 };
 export const LAST_CARD = 2; // seconds 「最終問題」 stands in the dial before the countdown is shown there
 
 // The lobby: a table has sent its team name. Its friend leaps from the table to the middle of the room and stands there on

@@ -2,6 +2,8 @@ import { useEffect, useRef, useState } from "preact/hooks";
 import type { AwardView } from "../shared/game";
 import { type ArtKey, useArt } from "./art";
 import { useFitText } from "./fit";
+import { MangaFight } from "./MangaFight";
+import { DUEL } from "./three/timing";
 import { type Sfx, play, startLoop, stopLoop } from "./sound";
 import "./shima.css";
 
@@ -16,6 +18,7 @@ import "./shima.css";
 type Scene = "title" | "question" | "drum" | "win";
 const sceneOf = (step: number): Scene => (step <= 1 ? "title" : step === 2 ? "question" : "win");
 const SOUND: Record<Exclude<Scene, "drum">, Sfx> = { title: "shima_title", question: "shima_answer", win: "shima_call" };
+const TIE_AT = 1.2; // seconds of 「島耕作特別賞は……」 before the equally close tables come in
 const WIN_SECOND = 3.4; // seconds from the call-up panel to the 「ババーン！」 one
 
 // confetti in the 「ババーン！」 panel: [left %, delay s, duration s, turn deg, tone]
@@ -26,6 +29,9 @@ export function Shima({ aw, from }: { aw: AwardView; from: number }) {
   const timers = useRef<number[]>([]);
   const [scene, setScene] = useState<Scene>(aw.step >= 3 && aw.drumming ? "drum" : sceneOf(aw.step));
   const [beat, setBeat] = useState(1); // win: 0 the call-up panel, 1 with the 「ババーン！」 panel too
+  const [won, setWon] = useState<number | null>(null); // the fight's last blow is being struck, for this table
+  const [boom, setBoom] = useState(false);
+  const [tied, setTied] = useState(aw.step >= 3); // the fight has begun, a moment into the drumroll
   const [live, setLive] = useState(false); // this scene plays its show (not at rest)
 
   useEffect(
@@ -44,7 +50,20 @@ export function Shima({ aw, from }: { aw: AwardView; from: number }) {
       timers.current = [];
       setScene(s);
       setLive(true);
-      if (s === "drum") return startLoop("shima_roll");
+      if (s === "drum") {
+        setWon(null);
+        setBoom(false);
+        setTied(false);
+        startLoop("shima_roll");
+        const at = (sec: number, f: () => void) => timers.current.push(window.setTimeout(f, sec * 1000));
+        if (aw.duel) {
+          at(TIE_AT, () => setTied(true));
+          at(TIE_AT + 0.15, () => play("shima_answer"));
+          at(TIE_AT + DUEL.bell - 0.1, () => play("r3_bell"));
+          for (let i = 0; i < 120; i++) at(TIE_AT + DUEL.bell + 0.2 + i * DUEL.bout, () => play("r3_scuffle", [1, 1.06, 0.95, 1.1][i % 4]));
+        }
+        return;
+      }
       stopLoop(0.03);
       play(SOUND[s]);
       if (s === "win") {
@@ -61,7 +80,16 @@ export function Shima({ aw, from }: { aw: AwardView; from: number }) {
       if (scene !== "drum" || before < 3) run("drum");
       return;
     }
-    if (aw.step >= 3 && scene === "drum") return run("win");
+    if (aw.step >= 3 && scene === "drum") {
+      if (!aw.duel || !aw.winner) return run("win");
+      timers.current.forEach(clearTimeout);
+      stopLoop(0.03);
+      play("r3_blow");
+      setTied(true);
+      setWon(aw.winner.n);
+      timers.current = [window.setTimeout(() => setBoom(true), DUEL.boom * 1000), window.setTimeout(() => run("win"), DUEL.end * 1000)];
+      return;
+    }
     if (aw.step <= before) {
       setScene(sceneOf(aw.step));
       setBeat(1);
@@ -106,7 +134,7 @@ export function Shima({ aw, from }: { aw: AwardView; from: number }) {
       {scene === "drum" && (
         <div class="sh-stage" key="drum">
           <p class="sh-sfx sh-rumble" aria-hidden="true">ゴゴゴゴゴ</p>
-          <p class="sh-drum">島耕作特別賞は……</p>
+          {aw.duel && tied ? <Duel duel={aw.duel} won={won} boom={boom} /> : <p class="sh-drum">島耕作特別賞は……</p>}
         </div>
       )}
       {scene === "win" && w && (
@@ -133,13 +161,26 @@ export function Shima({ aw, from }: { aw: AwardView; from: number }) {
               <div class="sh-oval">
                 <small>受賞は……</small>
                 <Name name={`${w.name}！`} />
+                {aw.duel?.[0].sent && aw.duel[0].sent !== aw.duel[1].sent && <p class="sh-why">回答がいちばん早い {aw.duel[0].sent}<small>（2番目は {aw.duel[1].sent}）</small></p>}
               </div>
               {aw.prize && <Prize text={aw.prize} cls="sh-prize-win" />}
-              <p class="sh-miss">ズレ {w.miss}</p>
+              <p class="sh-miss">ズレ {w.miss}{aw.duel && `・${aw.duel.length}チーム同点`}</p>
             </div>
           )}
         </div>
       )}
+    </div>
+  );
+}
+
+// Several tables equally close: who they are, and their fight
+function Duel({ duel, won, boom }: { duel: NonNullable<AwardView["duel"]>; won: number | null; boom: boolean }) {
+  const all = [...duel].sort((a, b) => a.n - b.n);
+  return (
+    <div class="sh-duel">
+      <MangaFight list={all} won={won} boom={boom} />
+      <p class="sh-drum" key={boom ? "boom" : "tie"}>{boom ? "決着！！" : `${all.length}チームが同点！！`}</p>
+      {!boom && <p class="sh-rule">先に回答したチームの勝ちだ</p>}
     </div>
   );
 }

@@ -5,7 +5,7 @@ import { BURSTS as CASTLE_BURSTS } from "./three/castle";
 import { BURSTS, CROWN, SANTA } from "./three/ceremony";
 import { FAR, LOOP, SCENES } from "./three/friends";
 import { CHICKS_AT, EVERY, BUMP, RABBITS_FROM, TUMBLE } from "./three/critters";
-import { FREE, GAPS, ROUTINE } from "./three/timing";
+import { DUEL, FREE, GAPS, ROUTINE } from "./three/timing";
 
 // The sounds of what moves on /screen3d: the tables' friends, the fireworks, and the company round the lake. Those on the
 // timeline of a question's end are cued in Screen3D.tsx (useShow) with these helpers.
@@ -97,8 +97,14 @@ export function useMoveSounds(view: View | null, isDialRound: (v: View) => boole
   const act = !f || view!.shima ? "" : sp ? `sp${sp.step}${sp.drumming}` : `${f.shown}${f.drumming}`, before = useRef("");
   useEffect(() => {
     const p = before.current; before.current = act;
+    // several equally close for the 特別賞: they fly down to the stage and fight until the roll stops (three/duel.ts)
+    if (sp?.duel && sp.drumming && p && p !== act)
+      return run([cue(0.25, "r3_trick"), cue(0.45, "r3_trick", 1.12, 0.8), cue(DUEL.land - 0.05, "r3_snow", 1.2), cue(DUEL.bell - 0.1, "r3_bell"), ...Array.from({ length: 120 }, (_, i) => cue(DUEL.bell + 0.2 + i * DUEL.bout, "r3_scuffle", [1, 1.06, 0.95, 1.1][i % 4]))]);
     if (!act || !p.endsWith("true") || p.slice(0, -4) !== act.slice(0, -5) || !act.endsWith("false")) return; // only as a drumroll stops
-    if (sp) return run([...pops(CASTLE_BURSTS, 0.8), cue(3.1, "r3_hup", 1, 1.6)]);
+    if (sp) {
+      const late = sp.duel ? DUEL.end : 0;
+      return run([...(late ? [cue(0, "r3_blow")] : []), ...pops(CASTLE_BURSTS.map((t) => t + late), 0.8), cue(3.1 + late, "r3_hup", 1, 1.6)]);
+    }
     const rank = f!.places[f!.shown - 1]?.rank;
     if (rank !== 1) return run([cue(1.2, "r3_cheer", rank === 2 ? 1.05 : 1), cue(1.28, "r3_trick"), cue(3.68, "r3_trick", 1.1)]);
     return run([...pops(BURSTS, 0.9), cue(CROWN, "r3_crown"), [SANTA[0], () => play("r3_santa", 1, 1.3, 3)]]);

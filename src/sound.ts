@@ -66,6 +66,7 @@ export type Sfx =
   | "r3_boom" // the answer lands
   | "r3_win" // the closest table turns gold
   | "r3_last" // the last question goes up, with 「最終問題」
+  | "r3_bell" | "r3_scuffle" | "r3_blow" // the 特別賞's fight between equally close tables: the bell, 1.5 s of the fight, the last blow (at 1.5 s)
   | "r3_journey" // the 3D screen's 特別賞: the flight to the castle, up to the title
   | "opening"; // the opening film into あそびかた (Screen.tsx Opening): music box, sleigh bells, a church bell
 
@@ -78,7 +79,7 @@ export const SCREEN_SOUNDS: readonly Sfx[] = [
   "howto_start", "slide", "howto_points", "kickoff", "pittari_a", "pittari_b", "gap_show",
   "sp_lead", "sp_title", "sp_question", "sp_roll", "sp_win", "bot_fly",
   "podium_down", "podium_roll", "podium_roll1", "podium_hit3", "podium_hit2", "podium_hit1",
-  "opening", "r3_opening", "r3_answer", "r3_tree", "r3_home", "r3_go", "r3_land", "r3_trick", "r3_spin", "r3_down", "r3_hello", "r3_name", "r3_name_b", "r3_name_c", "r3_name_d", "r3_name_e", "r3_cheer", "r3_aww", "r3_grow", "r3_wait", "r3_pop", "r3_crown", "r3_santa", "r3_hup", "r3_snow", "r3_skate", "r3_skim", "r3_search_full", "r3_search_short", "r3_boom", "r3_win", "r3_journey", "r3_last",
+  "opening", "r3_opening", "r3_answer", "r3_tree", "r3_home", "r3_go", "r3_land", "r3_trick", "r3_spin", "r3_down", "r3_hello", "r3_name", "r3_name_b", "r3_name_c", "r3_name_d", "r3_name_e", "r3_cheer", "r3_aww", "r3_grow", "r3_wait", "r3_pop", "r3_crown", "r3_santa", "r3_hup", "r3_snow", "r3_skate", "r3_skim", "r3_search_full", "r3_search_short", "r3_boom", "r3_win", "r3_journey", "r3_last", "r3_bell", "r3_scuffle", "r3_blow",
   "shima_title", "shima_answer", "shima_roll", "shima_call", "shima_baban",
 ];
 

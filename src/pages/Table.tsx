@@ -26,6 +26,7 @@ import { Friend, loadYay } from "../Friend";
 import { Banner, Burst, Center, Countdown, Fit, isNight } from "../ui";
 import { Mascot } from "../Mascot";
 import { useAnswerOut } from "../reveal";
+import { MissScale, scaleTop } from "../MissScale";
 import { Dim, WinnerPhone } from "../WinnerPhone";
 
 export function TablePage({ n, k }: { n: number; k: string }) {
@@ -201,11 +202,11 @@ function Body({
       const sc = view.question!.scale;
       return (
         <div class="phone-round">
-          <Burst label={view.question!.practice ? "練習のズレ" : "今回の点数（ズレ）"}>
+          <Burst label={view.question!.practice ? "練習の順位" : "今回の順位"}>
             {me.answer ? (
               <Fit class="points">
-                {fmt(points ?? 0)}
-                <small>点</small>
+                {result.ranks[me.n] ?? "–"}
+                <small>位</small>
               </Fit>
             ) : (
               <span class="points points-none">回答なし</span>
@@ -214,11 +215,7 @@ function Body({
           {!me.answer && !view.question!.practice && points != null && (
             <p class="small">回答がないときは、正解からいちばん遠い答えと同じ<b>{fmt(points)}点</b>になります</p>
           )}
-          {result.ranks[me.n] != null && (
-            <Fit tag="p" class="total-pill">
-              今回 <b>{result.ranks[me.n]}</b>位
-            </Fit>
-          )}
+          {me.answer && points != null && <MyMiss n={me.n} best={result.best} worst={result.worst} mine={points} />}
           <DialCard>
             <Dial
               scale={sc}
@@ -238,7 +235,6 @@ function Body({
             )}
           </p>
           {result.comment && <p class="small">{result.comment}</p>}
-          {me.answer && points != null && <Spread best={result.best} worst={result.worst} mine={points} />}
           {view.question!.practice ? (
             <PracticeNote />
           ) : view.secret ? null : (
@@ -627,34 +623,15 @@ function FreeCard({ children }: { children: ComponentChildren }) {
   return <div class="dial-card free-card">{children}</div>;
 }
 
-// Where this table's miss sits between this question's closest and farthest tables.
-function Spread({ best, worst, mine }: { best: Extreme | null; worst: Extreme | null; mine: number }) {
-  if (!best || !worst) return null;
-  const width = worst.miss - best.miss;
-  const at = width > 0 ? Math.min(100, Math.max(0, ((mine - best.miss) / width) * 100)) : 0;
-  const top = mine <= best.miss;
+// Fewer points win, so the points aren't what is large here: where this table stands from 0点.
+function MyMiss({ n, best, worst, mine }: { n: number; best: Extreme | null; worst: Extreme | null; mine: number }) {
+  const top = !!best && mine <= best.miss;
   return (
-    <div class="spread">
-      {width > 0 && (
-        <>
-          <div class="spread-bar" role="img" aria-label={`いちばん近いチームのズレ${fmt(best.miss)}点、あなた${fmt(mine)}点、もう一息${fmt(worst.miss)}点`}>
-            <i class="spread-mark spread-mine" style={{ left: `${at}%` }}>
-              <span>あなた</span>
-            </i>
-          </div>
-          <div class="spread-ends" aria-hidden="true">
-            <span>いちばん近い {fmt(best.miss)}点</span>
-            <span>もう一息 {fmt(worst.miss)}点</span>
-          </div>
-        </>
-      )}
-      <p class="spread-note">
-        {top
-          ? "今回いちばん近いチームです！"
-          : width > 0 && mine >= worst.miss
-            ? "今回は「もう一息」でした。次で取り返しましょう！"
-            : `いちばん近いチームまで あと${fmt(mine - best.miss)}点`}
-      </p>
+    <div class="my-miss">
+      <MissScale top={scaleTop(worst?.miss)} list={[{ n, miss: mine, text: `ズレ ${fmt(mine)}点`, yay: top }]}>
+        0点に近いほど強い
+      </MissScale>
+      {best && <p class="spread-note">{top ? "ズレがいちばん少ないチームです！" : `いちばん少ないチームは ${fmt(best.miss)}点`}</p>}
     </div>
   );
 }

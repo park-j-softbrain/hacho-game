@@ -96,3 +96,8 @@ html.night .screen.screen3d::before { display: none; }
 @keyframes s3-last { 0% { opacity: 0; transform: scale(1.7); } 18% { opacity: 1; transform: none; } 82% { opacity: 1; transform: scale(1.03); } 100% { opacity: 0; transform: scale(1.1); } }
 @keyframes s3-flash { from { opacity: 0.6; } to { opacity: 0; } }
 @media (prefers-reduced-motion: reduce) { .s3-flash { display: none; } }
+
+/* the ruler beside the closest table: from 0点, the crown, to the farthest */
+.s3-row:has(.miss-scale) { align-items: center; gap: calc(5 * var(--sw)); }
+.s3-row .miss-scale { width: calc(48 * var(--sw)); margin: 0; }
+.s3-row .miss-friend.far { width: 3.5em; filter: brightness(0.85); }

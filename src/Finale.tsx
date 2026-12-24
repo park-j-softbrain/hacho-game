@@ -7,7 +7,7 @@ import { Rig } from "./Spotlight";
 import { type Sfx, play, startLoop, stopLoop } from "./sound";
 import { Mascot } from "./Mascot";
 import { Shima } from "./Shima";
-import { CASTLE_LEAD, TAKEOFF } from "./three/timing";
+import { DUEL, CASTLE_LEAD, TAKEOFF } from "./three/timing";
 import { isNight } from "./ui";
 
 // The projector's final results, as a stage show. The admin's first press for a place dims the room and
@@ -418,6 +418,7 @@ const CUES: Record<Scene, Cue[]> = {
         m.toward(0.5 + Math.cos(a) * r * 0.6, 0.58 + Math.sin(a) * r, 0.5, 0.58, MAGIC[i % 5]);
       }
     })],
+    [1.3, ["tie"]], // several equally close: who they are
   ],
   win: [
     [0, ["rib"], (m) => m.burst(0.5, 0.55, 160, 9, GOLD, { life: 1.8, g: 0.06 })],
@@ -493,7 +494,12 @@ export function Special({ sp, from, over }: { sp: SpecialView; from: number; ove
       return;
     }
     if (sp.step >= 3 && scene === "drum") {
-      run("win");
+      if (!sp.duel || !over) return run("win");
+      // the last blow of the fight comes first (three/duel.ts); moves3d.ts has its sound
+      stopLoop(0.03);
+      timers.current.forEach(clearTimeout);
+      setShown(new Set(["tie"]));
+      timers.current = [window.setTimeout(() => setShown(new Set(["blow"])), DUEL.boom * 1000), window.setTimeout(() => run("win"), DUEL.end * 1000)];
       return;
     }
     if (sp.step <= before) {
@@ -524,7 +530,7 @@ export function Special({ sp, from, over }: { sp: SpecialView; from: number; ove
           </p>
           <p class={`mg-sub mg-fade${on("sub")}`}>この1問だけで、いちばん近かったチームに</p>
           {sp.prize && <p class={`mg-ribbon mg-fade${on("prize")}`}>{sp.prize}</p>}
-          <p class={`mg-note mg-fade${on("note")}`}>合計の順位とは関係ありません</p>
+          <p class={`mg-note mg-fade${on("note")}`}>合計の順位とは関係ありません。同点のときは、先に回答したチームの勝ち</p>
         </div>
       )}
       {scene === "question" && (
@@ -539,7 +545,9 @@ export function Special({ sp, from, over }: { sp: SpecialView; from: number; ove
       )}
       {scene === "drum" && (
         <div key="drum">
-          <p class={`mg-drum mg-gold${on("dtext")}`}>特別賞は…</p>
+          {shown.has("blow") ? <p class="mg-drum mg-gold on">決着！</p>
+          : sp.duel && shown.has("tie") ? <Tie names={[...sp.duel].sort((a, b) => a.n - b.n).map((d) => d.name)} />
+          : <p class={`mg-drum mg-gold${on("dtext")}`}>特別賞は…</p>}
           {!over && <i class={`mg-orb${on("orb")}`} aria-hidden="true" />}
         </div>
       )}
@@ -549,11 +557,39 @@ export function Special({ sp, from, over }: { sp: SpecialView; from: number; ove
           <p class={`mg-win-rib mg-fade${on("rib")}`}>特別賞</p>
           <p class={`mg-no mg-fade${on("no")}`}>{w.n}</p>
           <WinnerName name={w.name} cls={`mg-fade${on("name")}`} />
-          <p class={`mg-miss mg-fade${on("miss")}`}>ズレ {w.miss}</p>
+          <p class={`mg-miss mg-fade${on("miss")}`}>ズレ {w.miss}{sp.duel && ` で${sp.duel.length}チームが同点`}</p>
+          {sp.duel && <Why duel={sp.duel} cls={`mg-fade${on("miss")}`} />}
           {sp.prize && <p class={`mg-ribbon mg-fade${on("prize")}`}>{sp.prize}</p>}
         </div>
       )}
     </div>
+  );
+}
+
+// Several tables are equally close: who they are, and what decides it
+function Tie({ names }: { names: string[] }) {
+  const text = names.length <= 6 ? names.join(" × ") : "";
+  const fit = useFitText<HTMLParagraphElement>(text);
+  return (
+    <div class="mg-tie">
+      <p class="mg-tie-head mg-gold on">なんと、{names.length}チームが同点！</p>
+      {text && <p class="mg-tie-names" ref={fit}>{text}</p>}
+      <p class="mg-tie-rule">先に回答したチームの勝ち！</p>
+    </div>
+  );
+}
+
+// Why this one of them won: its time, and the next one's
+function Why({ duel, cls }: { duel: NonNullable<SpecialView["duel"]>; cls: string }) {
+  const [a, b] = duel;
+  if (a.sent === undefined || a.sent === b.sent) return null; // the admin decided it
+  return (
+    <p class={`mg-why ${cls}`}>
+      回答がいちばん早い！ <b>{a.sent}</b>
+      <small>
+        2番目は{b.name}（{b.sent}）
+      </small>
+    </p>
   );
 }
 

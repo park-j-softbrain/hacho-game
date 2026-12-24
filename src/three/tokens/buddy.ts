@@ -46,7 +46,7 @@ c=mix(c,mix(mix(vec3(1.,.93,.82),vec3(1.,.66,.16),gilt),vec3(.012,.035,.11),dull
 rough=mix(rough,.55,belly);coat*=1.-.75*belly;metal*=1.-belly;self=mix(1.,1.05,belly);
 float k=front*fade*cell(nums,(P.xy-vec2(0.,-.31))/1.46+.5,vPic.xy,vec2(8.,${rows}.)).a;
 c=mix(c,mix(vec3(.004,.012,.05),vec3(.5,.66,.95),dull),k);self=mix(self,1.+dull*3.,k);coat*=1.-k;
-vec4 f=front*cell(faces,(P.xy-vec2(0.,.56))/vec2(1.24,.62)+.5,vPic.zw,vec2(4.,4.));
+vec4 f=front*cell(faces,(P.xy-vec2(0.,.56))/vec2(1.24,.62)+.5,vPic.zw,vec2(4.,5.));
 // dark: the lines pale, what was white dark
 float pale=1.-smoothstep(.35,.8,dot(f.rgb,vec3(.333))/max(f.a,.01));
 c=c*(1.-f.a)+mix(f.rgb,mix(vec3(.015,.04,.13),mix(vec3(.2,.32,.55),vec3(.5,.7,1.),aw),pale)*f.a,dull);self=mix(self,1.+dull*aw*5.,f.a*pale);`;

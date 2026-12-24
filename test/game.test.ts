@@ -35,6 +35,8 @@ import {
   roundRanks,
   standings,
   type GameState,
+  sentTexts,
+  specialTie,
 } from "../shared/game";
 import { parseQuestions, toTsv } from "../shared/questions";
 import { endLabel, parseColor } from "../shared/color";
@@ -1210,8 +1212,37 @@ describe("特別賞", () => {
     expect(step(s)).toBeTruthy(); // done
   });
 
-  it("won't name a winner while two tables are tied, until the admin adjusts one", () => {
+  it("gives a tie to the table that pressed 回答 first, and lets the screen show the fight", () => {
+    const s = special({ 1: 75, 2: 76, 3: 90 }); // 1 and 2 are both 0.5 off
+    const id = s.questions.find((q) => q.special)!.id;
+    s.results[id].startedAt = 1000;
+    s.results[id].at = { 1: 21_400, 2: 19_440, 3: 5000 };
+    for (let i = 0; i < podium(s).length; i++) place(s, 500);
+    step(s);
+    step(s);
+    expect(buildView(s, { role: "admin", tokens: {} }, new Set(), 600).admin!.special).toMatchObject({ tie: null, rows: [{ n: 2, sentText: "18.4秒" }, { n: 1, sentText: "20.4秒" }, { n: 3 }] });
+    expect(step(s)).toBeUndefined();
+    const drum = buildView(s, { role: "screen" }, new Set(), 600).special!;
+    expect(drum.duel).toEqual([{ n: 1, name: "テーブル1" }, { n: 2, name: "テーブル2" }]); // nothing tells who wins
+    expect(drum.winner).toBeUndefined();
+    applyAdmin(s, { t: "drumStop" }, 600 + DRUM_MIN_MS);
+    const won = buildView(s, { role: "screen" }, new Set(), 600).special!;
+    expect(won.winner!.n).toBe(2);
+    expect(won.duel!.map((d) => d.sent)).toEqual(["18.4秒", "20.4秒"]);
+  });
+
+  it("tells close times apart, and puts a table that ran out of time last", () => {
+    const row = (n: number, sent?: number) => ({ n, name: "", miss: 0, adjust: 0, ...(sent === undefined ? {} : { sent }) });
+    expect(sentTexts([row(1, 12_340), row(2, 12_349), row(3)])).toEqual(["12.34秒", "12.35秒", "時間切れ"]);
+    expect(sentTexts([row(1, 12_300), row(2)])).toEqual(["12.3秒", "時間切れ"]);
+    expect(specialTie([row(1, 12_300), row(2)])).toBeNull();
+    expect(specialTie([row(1, 5), row(2), row(3)])).toBeNull();
+    expect(specialTie([row(1), row(2)])).toEqual([1, 2]);
+  });
+
+  it("won't name a winner while two tables that ran out of time are tied, until the admin adjusts one", () => {
     const s = special({ 1: 75, 2: 76, 3: 90 }); // both 0.5 off
+    s.results[s.questions.find((q) => q.special)!.id].at = { 3: 100 }; // neither pressed 回答
     for (let i = 0; i < podium(s).length; i++) place(s, 500);
     step(s);
     step(s);

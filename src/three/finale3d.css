@@ -82,3 +82,13 @@
 .mg3 .mg-name { font-size: calc(12.5 * var(--sh)); line-height: 1.12; margin-top: 0; overflow: visible; }
 .mg3 .mg-miss { margin: 0; font-size: calc(3.2 * var(--sh)); }
 .mg3 .mg-win .mg-ribbon { margin-top: calc(0.8 * var(--sh)); font-size: calc(4.4 * var(--sh)); }
+
+/* several tables equally close: who they are, what decides it, and at the end why this one won */
+.mg3 .mg-tie { display: flex; flex-direction: column; align-items: center; width: calc(165 * var(--sh)); max-width: 96vw; }
+.mg3 .mg-tie p { margin: 0; }
+.mg3 .mg-tie-head { font: 800 calc(8.6 * var(--sh)) / 1.2 var(--serif); }
+.mg3 .mg-tie-names { width: 100%; text-align: center; white-space: nowrap; font: 800 calc(5.2 * var(--sh)) / 1.3 var(--serif); color: #fff; text-shadow: 0 0 0.3em #120a3a, 0 0 0.6em #120a3a; }
+.mg3 .mg-tie-rule { font-size: calc(4.2 * var(--sh)); font-weight: 700; color: #ffe08a; text-shadow: 0 0 0.3em #120a3a, 0 0 0.6em #120a3a; }
+.mg3 .mg-why { margin: 0; font-size: calc(4 * var(--sh)); font-weight: 700; color: #fff; text-shadow: 0 0 0.3em #120a3a, 0 0 0.6em #120a3a; }
+.mg3 .mg-why b { font: 800 1.35em / 1.1 var(--serif); color: #ffd95e; }
+.mg3 .mg-why small { margin-left: 1em; font-size: 0.72em; opacity: 0.85; }

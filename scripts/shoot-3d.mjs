@@ -60,6 +60,7 @@ const part = async (name, f) => { if (!ONLY || ONLY.includes(name)) await f(); }
 const answers = async (count = N) => { const sc = admin.last.question.scale; for (let i = 0; i < count; i++) { (await phone(i + 1)).send(JSON.stringify({ t: "submit", v: sc.min + F[i % 23] * (sc.max - sc.min) })); await wait(15); } await wait(200); };
 const start = (i) => send({ t: "start", qid: admin.last.admin.questions[i].id });
 
+if (process.env.KIND === "shima") { await call("Page.navigate", { url: `http://${HOST}/robots.txt` }); await wait(500); await call("Runtime.evaluate", { expression: `localStorage.setItem("adminKey", "dev")` }); } // his pictures, which only the admin's browser gets
 await call("Page.navigate", { url: `http://${HOST}/screen3d${process.env.QS ?? ""}` }); await wait(3500);
 const key = async (k) => { for (const type of ["keyDown", "keyUp"]) await call("Input.dispatchKeyEvent", { type, key: k, code: k }); };
 for (let i = 0; i < +(process.env.BRIGHT ?? 0); i++) await key("ArrowUp"); // as the host does for a dim projector
@@ -104,6 +105,19 @@ await part("awards", async () => {
     await wait(3000); await send({ t: "drumStop" }, 0); await film(`${k}-win`, [3]);
     if (k === "shima") { await place(); await film("first", [5]); }
   }
+});
+// the 特別賞 with TIE tables equally close: the fight, its end, and why the winner won
+await part("duel", async () => { const tie = +(process.env.TIE ?? 3), who = [4, 11, 20, 7, 15, 2, 9, 23, 13, 18, 1, 6].slice(0, tie), kind = process.env.KIND ?? "special";
+  await phone(4); phones[4].send(JSON.stringify({ t: "name", name: "チーム雪だるま" })); (await phone(11)).send(JSON.stringify({ t: "name", name: "営業部のゆかいな仲間たち代表佐藤です" }));
+  await send({ t: "special", id: admin.last.admin.questions[0].id, kind }); await start(0); await answers(); for (const n of who) { (await phone(n)).send(JSON.stringify({ t: "unsubmit" })); await wait(60); }
+  for (const n of [...who].reverse()) { phones[n].send(JSON.stringify({ t: "submit", v: 3770 })); await wait(330); } await send({ t: "close" }); await send({ t: "reveal" }, 400); await send({ t: "finale" }, 1500);
+  for (;;) { const f = admin.last.finale; if (f.shown === f.total || (kind === "shima" && f.shown === f.total - 1)) break; await send({ t: "finaleNext" }, 4150); await send({ t: "drumStop" }, 200); }
+  await send({ t: "specialNext", kind }, 12500); await send({ t: "specialNext", kind }, 3000);
+  if (process.env.WHOLE) { // in one go, the roll stopped after 9 s
+    await cast("duel", [2.3, 3, 3.6, 4.4, 5.2, 6, 7, 8, 9.4, 10.3, 10.8, 11.6, 19], async () => { await send({ t: "specialNext", kind }, 0); setTimeout(() => send({ t: "drumStop" }, 0), 9000); }); return;
+  }
+  await cast("duel", [0.6, 1, 1.4, 2.3, 3, 3.6, 4.4, 5.6, 5.9, 6.6], () => send({ t: "specialNext", kind }, 0)); await wait(1500);
+  await cast("duel-end", [0.3, 1, 1.45, 1.6, 1.9, 2.3, 2.9, 3.4, 4, 5.5, 9], () => send({ t: "drumStop" }, 0));
 });
 // the designs for the tables' tokens (keys 2 and 5), each in the same moments
 await part("compare", async () => {

@@ -8,6 +8,8 @@
 import * as THREE from "three";
 import { GOLDEN, RING, type Shell, WILLOW, drawShell } from "./fireworks";
 import type { Pose } from "./friends";
+import type { Feel } from "./tokens";
+import { createDuel } from "./duel";
 import { createShowSpecks } from "./specks";
 import { CASTLE_LEAD as LEAD, REVEAL, TAKEOFF } from "./timing";
 import { BASE, FAR, TIP, U, createValley, passX, saddle } from "./valley";
@@ -15,6 +17,7 @@ import { BASE, FAR, TIP, U, createValley, passX, saddle } from "./valley";
 export type CastleState = {
   step: number; drumming: boolean; // as in view.special
   winner: number | null; // the ball's index
+  duel: number[] | null; // several equally close: the balls that fight for it during the drumroll (duel.ts)
 };
 type V6 = number[]; // camera: x y z, then the point it looks at
 const V = (x: number, y: number, z: number) => new THREE.Vector3(x, y, z);
@@ -80,6 +83,8 @@ export function createCastle(scene: THREE.Scene) {
   }));
   rays.renderOrder = 4; scene.add(rays);
 
+  const duel = createDuel(scene, FAR);
+
   // ---- the state ----
   type Mode = "title" | "question" | "drum" | "win";
   let st: CastleState | null = null, mode: Mode = "title", since = 0, begun = 0, litWas = 0.3, litNow = 0.3, spin = 0, fresh = true, leftAt = -99, count = 1;
@@ -89,8 +94,10 @@ export function createCastle(scene: THREE.Scene) {
   // live: false when the page was opened partway; lit: how lit the place was; cam, balls: where the camera and the balls are
   function set(s: CastleState | null, now: number, live: boolean, lit: number, cam: V6, balls: { at: THREE.Vector3; r: number }[]) {
     const was = st; st = s;
-    if (!s) { if (was && away(now) > 0) leftAt = now; return; }
+    if (!s) { duel.stop(); if (was && away(now) > 0) leftAt = now; return; }
     const m = modeOf(s); if (was && m === mode) return;
+    if (m === "win" && was && duel.on() && s.winner !== null) { if (!duel.blowing()) duel.blow(s.winner, now); return; } // the last blow first: tick() goes on from there
+    if (m === "drum" && s.duel) duel.start(s.duel, live || was ? now : now - 1000); else duel.stop();
     fresh = !was && !live; litWas = was ? litNow : lit; aimWas.splice(0, 6, ...(now - begun > LEAD ? aimNow : STAND)); // pressed on while still in the air: no way to glide from there
     if (m === "win" && s.winner !== null && was) goneK = seatAt(s.winner, count, gone, spin);
     // the show goes on from wherever it is, but anything after the title needs the flight to be over
@@ -100,6 +107,11 @@ export function createCastle(scene: THREE.Scene) {
       starts.length = 0; for (const b of balls) starts.push([b.at.x, b.at.y, b.at.z, b.r / 0.46]);
       trip = layWay(cam[0], cam[1], cam[2]);
     } else if (m !== "title") begun = Math.min(begun, now - 1000);
+  }
+  // the fight is over: on to the winner's show, from where everything is now
+  function tick(now: number) {
+    if (mode !== "drum" || !duel.over(now) || st?.winner == null) return;
+    const k = duel.ball(st.winner, now, P, 1, gone); goneK = k?.scale ?? 1; litWas = litNow; aimWas.splice(0, 6, ...aimNow); fresh = false; mode = "win"; since = now;
   }
   const p1 = V(0, 0, 0), p2 = V(0, 0, 0), P = V(0, 0, 0), Z = V(0, 0, 0);
   // the way the camera flies, in the world, t seconds after the press
@@ -137,9 +149,9 @@ export function createCastle(scene: THREE.Scene) {
   }
   // the winner's ball: up into the gathered light, and out of it to the camera
   function path(u: number, t: number, out: THREE.Vector3) { prize(t, p1); const g = fresh ? p1 : gone, v = u < 0.5 ? ss(0, 1, u * 2) : 1; if (u < 0.5) return out.lerpVectors(g, ORB, v); const w = (u - 0.5) * 2, e = w * w * (2.2 - 1.2 * w); out.lerpVectors(ORB, p1, e); out.y += Math.sin(e * Math.PI) * 14; return out; }
-  type Look = { scale: number; gold: number; glow: number };
+  type Look = { scale: number; gold: number; glow: number; feel?: Feel; turn?: number };
   function ball(i: number, n: number, now: number, out: THREE.Vector3): Look {
-    count = n; const t = now - since, all = now - begun;
+    tick(now); count = n; const t = now - since, all = now - begun;
     if (mode === "title" && all < LEAD + 1) { const scale = comet(i, n, all, out); return { scale, gold: 0, glow: 0.5 + 1.1 * ss(TAKEOFF, TAKEOFF + 0.5, all) * (1 - ss(REVEAL, LEAD + 0.6, all)) }; }
     const scale = seatAt(i, n, out, spin);
     if (mode === "win" && st?.winner === i) {
@@ -147,6 +159,7 @@ export function createCastle(scene: THREE.Scene) {
       path(u, t, out); if (g > 0) out.y += 0.1 * Math.sin(now * 1.4); out.add(FAR);
       return { scale: mix(goneK, FIN, ss(0.6, 1, u)) * (g > 0 ? 1 + 0.35 * Math.exp(-g * 6) * Math.cos(g * 20) : 1), gold: ss(0.2, 0.8, u), glow: g < 0 ? 1.8 : 0.42 + 0.05 * Math.sin(now * 3) + 2 * Math.exp(-g * 3) };
     }
+    if (mode === "drum") { const f = duel.ball(i, now, Z.copy(out), scale, out); if (f) { out.add(FAR); return f; } }
     out.add(FAR);
     if (mode === "drum") { const k = ss(0.2, 1.2, t); return { scale, gold: 0, glow: mix(0.7, 0.3 + 1.8 * Math.max(0, Math.sin(t * 9 - (i / n) * 19)) ** 6, k) }; }
     return { scale, gold: 0, glow: mode === "win" ? 0.2 + 0.5 * ss(1.5, 4, t) : 0.7 };
@@ -160,6 +173,7 @@ export function createCastle(scene: THREE.Scene) {
     const t = now - since, sway = Math.sin(now * 0.16);
     if (mode === "title") { const d = ss(0, 14, now - begun - LEAD - 2.5); return [STAND[0] + 7 * d + sway * 0.8 * d, STAND[1] + 6 * d, STAND[2] - 9 * d, 0, STAND[4], 0]; }
     if (mode === "question") return [-40 + sway * 1.4, 20, 204, 0, 60, 0];
+    if (mode === "drum" && duel.on()) return duel.shot(now);
     if (mode === "drum") { const k = 1 - Math.exp(-t / 6); return [-15 + Math.cos(t * 0.2) * 7, 12, mix(166, 146, k), 0, mix(76, 87, k), 0]; }
     return winShot(t);
   }
@@ -167,6 +181,7 @@ export function createCastle(scene: THREE.Scene) {
   // in the world; also sets how the lens stands
   const lens = { wide: 1, roll: 0, near: 0.1, far: 400 };
   function aim(now: number): V6 {
+    tick(now);
     const t = now - since, all = now - begun, gone = all < TAKEOFF ? 0 : away(now); lens.roll = 0; lens.near = mix(0.1, 0.6, gone); lens.far = all < TAKEOFF ? 400 : 3400;
     if (all < END) { // the flight
       const g = Math.max(0, all - TAKEOFF), m = trip.far(all), pace = (trip.far(all + 0.1) - trip.far(all - 0.1)) / 0.2; trip.spot(m, q1); trip.spot(m + Math.max(mix(16, 5, ss(0.6, 1.6, g)), pace * 0.4), q2);
@@ -183,7 +198,7 @@ export function createCastle(scene: THREE.Scene) {
       return out;
     }
     lens.wide = 1.28 + (mode === "win" ? 0.12 * Math.exp(-((t - 0.86) ** 2) * 6) : 0);
-    const v = shot(now), u = fresh || (mode === "title" && t > LEAD) ? 1 : mode === "win" ? ss(0, 0.8, t) : ss(0, 2.6, t);
+    const v = shot(now), u = fresh || (mode === "title" && t > LEAD) ? 1 : mode === "win" ? ss(0, 0.8, t) : ss(0, duel.on() ? 1.7 : 2.6, t);
     for (let j = 0; j < 6; j++) aimNow[j] = mix(aimWas[j], v[j], u);
     const k = mode === "win" && t > 0.86 ? 0.5 * Math.exp(-(t - 0.86) * 4) : 0, f = [FAR.x, FAR.y, FAR.z];
     return aimNow.map((x, j) => x + f[j % 3] + (j === 0 ? k * Math.sin(now * 71) : j === 1 ? k * Math.sin(now * 83) : 0));
@@ -193,7 +208,7 @@ export function createCastle(scene: THREE.Scene) {
     const t = now - since, all = now - begun; let lit: number;
     if (mode === "title") lit = mix(mix(mix(litWas, 0.1, ss(0, 0.7, all)), 0.8, ss(TAKEOFF - 0.3, TAKEOFF + 0.9, all)) + 0.25 * (all > 1 ? Math.exp(-(all - 1) * 3) : 0), 0.55, away(now));
     else if (mode === "question") lit = mix(litWas, 0.5, ss(0, 1, t));
-    else if (mode === "drum") lit = mix(litWas, 0.16, ss(0, 1.4, t));
+    else if (mode === "drum") lit = mix(litWas, duel.on() ? 0.5 : 0.16, ss(0, 1.4, t));
     else lit = mix(litWas, 0.5, ss(0.7, 1.6, t)) + 0.4 * (t > 0.86 ? Math.exp(-(t - 0.86) * 2.2) : 0);
     litNow = lit;
     return { lit, tree: 1, star: 0.6 + 1.2 * Math.exp(-Math.abs(all - 1.1) * 4), blaze: 0, santa: null, bot: mode === "win" && t > 1.6 ? botPose(now, t) : null };
@@ -232,7 +247,7 @@ export function createCastle(scene: THREE.Scene) {
     const fast = flying && all > TAKEOFF && all < LEAD + 1 ? ss(TAKEOFF + 0.2, TAKEOFF + 1.4, all) * (1 - ss(REVEAL + 0.4, LEAD + 0.7, all)) : 0;
     place.streaks.visible = fast > 0;
     if (fast > 0) { const h = 0.03; way(all, p1); way(all + h, p2); vel.subVectors(p2, p1).divideScalar(h); const l = vel.length(); vel.multiplyScalar(Math.min(9, l * 0.028) / Math.max(1, l)); streak.v.value.copy(vel).negate(); streak.a.value = fast * 0.5; }
-    if (!st) { rays.visible = false; front.intensity = 0; return; }
+    if (!st) { rays.visible = false; front.intensity = 0; duel.update(now, camera, dot, 1); return; }
     own.begin();
     const t = now - since, s = all - LEAD, w = mode === "win" ? t : -1, h = w - 0.86;
     spin += dt * (mode === "drum" ? 0.16 + 1.25 * ss(0, 4, t) : mode === "win" ? 0.14 + 1.2 * Math.exp(-t * 1.6) : 0.14);
@@ -284,6 +299,8 @@ export function createCastle(scene: THREE.Scene) {
     if (orb > 0.01) { const k = orb * (0.85 + 0.15 * Math.sin(now * 11)); dot(ORB.x, ORB.y, ORB.z, 62 * k, 0.55 * k, 0.4 * k, 0.28 * k); dot(ORB.x, ORB.y, ORB.z, 20 * k, 2.2 * k, 1.7 * k, 1.1 * k); }
     if (w >= 0) prize(w, p1); const at = h > 0 ? p1 : ORB;
     front.position.copy(at).add(FAR); front.position.z += 7; front.position.y += 3; front.intensity = h > 0 ? 10 + 40 * Math.exp(-h * 3) : 0;
+    if (mode === "drum" && duel.on()) { front.position.copy(duel.light).add(FAR); front.intensity = 26 * ss(0.3, 1.2, t); }
+    duel.update(now, camera, dot, mode === "win" ? ss(0, 0.5, t) : 0);
     rays.visible = h > 0 || orb > 0.3; if (rays.visible) { rays.position.copy(at).add(FAR); if (h > 0) rays.position.addScaledVector(u0, 3); rays.scale.setScalar(h > 0 ? 30 : 200); rays.lookAt(camera.position); rays.material.uniforms.a.value = h > 0 ? 0.07 + 0.08 * (1 - ss(3, 6, h)) + 0.4 * Math.exp(-h * 3) : 0.16 * orb; rays.material.uniforms.t.value = now % 1000; }
 
     // the winner

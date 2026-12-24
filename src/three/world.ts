@@ -749,7 +749,7 @@ function show(now: number, dt: number) {
     const flown = inRound && o.on, t0 = LAUNCH + o.order * gap, u = flown ? clamp((air - t0) / FLY) : 0, e = 1 - (1 - u) ** 2.2;
     const since = flown ? air - t0 - FLY : -1, best = w > 0 && r!.best.includes(i), mine = best ? w : 0;
     if (best) winners.push(o);
-    let up = 0, base1 = 1; const prize = magic ? { won: false, crown: false, ...castle.ball(i, balls.length, now, tmp) } : !stage || now - movedAt <= moveTime + 0.6 ? null : ceremony.ball(i, now, tmp);
+    let up = 0, base1 = 1; const prize = magic ? { won: false, crown: false, ...castle.ball(i, balls.length, now, tmp) } as { won: boolean; crown: boolean; scale: number; gold: number; glow: number; feel?: Feel; turn?: number } : !stage || now - movedAt <= moveTime + 0.6 ? null : ceremony.ball(i, now, tmp);
     if (flown) bez(o, e, tmp); else if (prize) base1 = prize.scale; else {
     base1 = stand(o, i, now, tmp);
     if (st.shot === "lobby" && st.titles.length) card(i, st.titles[i] ?? "", now, base1, tmp); else if (cards[i]) cards[i].sign.mesh.visible = false;
@@ -787,8 +787,9 @@ function show(now: number, dt: number) {
     tmp.z += won * 0.9; tmp.y += won * 0.1;
     // how it feels, and how fast it is going
     const miss = revealing && o.on ? Math.abs(o.f - target) : 0, shown = v - T.win;
+    const fight = magic ? (prize as { feel?: Feel; turn?: number } | null) : null;
     const feel: Feel = st.shot === "flight" ? "soar"
-      : magic ? (gilt > 0.5 ? "joy" : drums ? "pray" : st.award?.winner != null ? "clap" : st.award!.step <= 1 && o.speed > (o.feel === "soar" ? 12 : 40) ? "soar" : "awe")
+      : magic ? (gilt > 0.5 ? "joy" : fight?.feel ?? (st.award?.duel && drums ? "clap" : drums ? "pray" : st.award?.winner != null ? "clap" : st.award!.step <= 1 && o.speed > (o.feel === "soar" ? 12 : 40) ? "soar" : "awe"))
       : st.ending && now - st.ending.at / 1000 > ENDING.head ? "joy"
       : stage ? (prize?.won ? (prize.crown ? "joy" : prize.gold > 0.6 ? "awe" : "glad") : drums ? "pray" : hailed ? "clap" : "listen")
       : st.shot === "lobby" ? (i === callI && callUp > 0 ? "named" : dull ? "sleep" : "join")
@@ -803,7 +804,7 @@ function show(now: number, dt: number) {
     o.speed += (o.at.distanceTo(tmp) / Math.max(dt, 0.004) - o.speed) * (1 - Math.exp(-dt * 10));
     const rush = clamp((o.at.distanceTo(tmp) / Math.max(dt, 0.004) - 2) / 8); o.fly += (rush - o.fly) * (1 - Math.exp(-dt * 10));
     o.at.copy(tmp); o.r = R0 * s; o.glow = glow;
-    Object.assign(pose, { x: tmp.x, y: tmp.y, z: tmp.z, r: o.r, glow, gilt, dull, lit, look: i === callI ? call!.look : 0, team: st.shot === "lobby" ? !!st.titles[i] : undefined, fade: glow < 0.08 && prize ? 0.25 : mix(1, 0.25, dark), mood: MOOD_OF[feel], since: now - o.moodAt, feel, felt: now - o.feltAt, near: feel === "tense" ? Math.exp(-(((o.f - nf) * 16) ** 2)) * nIn : 0, fly: magic && feel !== "soar" ? 0 : o.fly, crown: !!prize?.crown, turn: magic && st.award?.winner === i ? 0.12 : undefined });
+    Object.assign(pose, { x: tmp.x, y: tmp.y, z: tmp.z, r: o.r, glow, gilt, dull, lit, look: i === callI ? call!.look : 0, team: st.shot === "lobby" ? !!st.titles[i] : undefined, fade: glow < 0.08 && prize ? 0.25 : mix(1, 0.25, dark), mood: MOOD_OF[feel], since: now - o.moodAt, feel, felt: now - o.feltAt, near: feel === "tense" ? Math.exp(-(((o.f - nf) * 16) ** 2)) * nIn : 0, fly: magic && feel !== "soar" ? 0 : o.fly, crown: !!prize?.crown, turn: fight?.feel ? fight.turn : magic && st.award?.winner === i ? 0.12 : undefined });
     if (seen < 0.02) continue;
     pose.r *= seen; tokens?.put(i, pose);
     const g = Math.min(1.4, glow) * (inside || out < FLIGHT ? 0.12 : 0.45);

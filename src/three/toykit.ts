@@ -82,9 +82,9 @@ export const numberSheet = (numbers: (number | string)[]) => { const rows = Math
   });
 }) }; };
 
-// The faces, one picture each, 4 in a row
-export const FACES = { open: 0, blink: 1, sleep: 2, wide: 3, sad: 4, happy: 5, up: 6, left: 7, right: 8, yawn: 9, proud: 10, dizzy: 11, shock: 12, cry: 13, squeeze: 14, awe: 15 };
-export const faceSheet = (ink: string, mouth: string, cheeks: string) => picture(4 * 384, 4 * 192, (g) => {
+// The faces, one picture each, 4 in a row, 5 rows (tokens/*.ts know that)
+export const FACES = { open: 0, blink: 1, sleep: 2, wide: 3, sad: 4, happy: 5, up: 6, left: 7, right: 8, yawn: 9, proud: 10, dizzy: 11, shock: 12, cry: 13, squeeze: 14, awe: 15, angry: 16 };
+export const faceSheet = (ink: string, mouth: string, cheeks: string) => picture(4 * 384, 5 * 192, (g) => {
   g.lineCap = g.lineJoin = "round";
   Object.keys(FACES).forEach((look, i) => {
     g.save(); g.translate((i % 4) * 384 + 192, Math.floor(i / 4) * 192 + 84);
@@ -107,6 +107,7 @@ export const faceSheet = (ink: string, mouth: string, cheeks: string) => picture
       if (look === "shock") { dot(x, -6, 40, 47, ink); dot(x, -6, 32, 39, "#fff"); dot(x, -4, 6, 7, ink); }
       if (look === "cry") { line(`M${x - 27} -4 Q${x} 22 ${x + 27} -4`, 13); line(`M${x - s * 26} ${-38} L${x + s * 22} ${-26}`, 10); dot(x + s * 6, 36, 10, 19, "#7fd0ff"); }
       if (look === "squeeze") line(`M${x - s * -24} -24 L${x - s * 20} 0 L${x - s * -24} 24`, 14);
+      if (look === "angry") { dot(x, 6, 24, 30, ink); dot(x - s * 5, -4, 8, 9, "#fff"); line(`M${x + s * 34} -46 L${x - s * 30} -16`, 17); }
       if (look === "awe") { dot(x, -2, 35, 43, ink); dot(x + 10, -18, 13, 15, "#fff"); dot(x - 11, 12, 8, 9, "#fff"); dot(x + 9, 20, 5, 5, "#fff"); }
     }
     if (look === "open" || look === "blink") line("M-22 36 Q0 58 22 36", 11, mouth);
@@ -122,13 +123,14 @@ export const faceSheet = (ink: string, mouth: string, cheeks: string) => picture
     if (look === "shock") dot(0, 58, 20, 27, mouth);
     if (look === "squeeze") line("M-24 52 L24 52", 11, mouth);
     if (look === "awe") dot(0, 52, 16, 19, mouth);
+    if (look === "angry") line("M-28 62 L-14 46 L0 60 L14 46 L28 62", 11, mouth);
     g.restore();
   });
 });
 
 // Little signs over a figure, readable from the back of the room: all on one sheet, drawn as flat pictures
-export const MARKS = { ask: 0, dots: 1, bang: 2, check: 3, note: 4, heart: 5, sweat: 6, tear: 7, zed: 8, spark: 9, star: 10, cloud: 11 };
-const markSheet = () => picture(4 * 160, 3 * 160, (g) => {
+export const MARKS = { ask: 0, dots: 1, bang: 2, check: 3, note: 4, heart: 5, sweat: 6, tear: 7, zed: 8, spark: 9, star: 10, cloud: 11, anger: 12 };
+const markSheet = () => picture(4 * 160, 4 * 160, (g) => {
   g.lineCap = g.lineJoin = "round"; g.textAlign = "center"; g.textBaseline = "middle";
   const both = (d: string, fill: string, edge = "#0b1a44", w = 9) => { const q = new Path2D(d); g.strokeStyle = edge; g.lineWidth = w * 2; g.stroke(q); g.fillStyle = fill; g.fill(q); };
   const bold = (d: string, w: number, c: string) => { const q = new Path2D(d); g.strokeStyle = "#0b1a44"; g.lineWidth = w + 18; g.stroke(q); g.strokeStyle = c; g.lineWidth = w; g.stroke(q); };
@@ -146,6 +148,7 @@ const markSheet = () => picture(4 * 160, 3 * 160, (g) => {
     if (m === "zed") bold("M46 40 L114 40 L46 120 L114 120", 17, "#cfe6ff");
     if (m === "spark") both("M80 10 C86 58 102 74 150 80 C102 86 86 102 80 150 C74 102 58 86 10 80 C58 74 74 58 80 10Z", "#fff6c8", "#ffc93c", 3);
     if (m === "cloud") { both("M40 100 C14 100 12 66 38 64 C38 36 76 28 88 50 C108 34 136 50 128 72 C152 78 146 100 124 100Z", "#56658c", "#0b1a44", 5); g.strokeStyle = "#8fc8ff"; g.lineWidth = 8; for (const x of [48, 78, 108]) g.stroke(new Path2D(`M${x} 114 L${x - 8} 138`)); }
+    if (m === "anger") for (const [x, y] of [[-1, -1], [1, -1], [1, 1], [-1, 1]]) bold(`M${80 + x * 14} ${80 + y * 56} Q${80 + x * 14} ${80 + y * 14} ${80 + x * 56} ${80 + y * 14}`, 17, "#ff3b3b");
     if (m === "star") { let d = ""; for (let k = 0; k < 10; k++) { const a = (k / 10) * TAU - Math.PI / 2, r = k % 2 ? 28 : 62; d += `${k ? "L" : "M"}${80 + Math.cos(a) * r} ${84 + Math.sin(a) * r}`; } both(d + "Z", "#ffd23c", "#7a4a00", 5); }
     g.restore();
   });
@@ -155,7 +158,7 @@ export class Marks {
   constructor(root: THREE.Object3D, private max: number) {
     this.mat = new THREE.ShaderMaterial({
       transparent: true, depthWrite: false, premultipliedAlpha: true, uniforms: { map: { value: this.map } },
-      vertexShader: "attribute vec4 iPic;varying vec2 u;varying float k;void main(){u=vec2((iPic.x+uv.x)/4.,1.-(iPic.y+1.-uv.y)/3.);k=iPic.z;gl_Position=projectionMatrix*modelViewMatrix*instanceMatrix*vec4(position,1.);}",
+      vertexShader: "attribute vec4 iPic;varying vec2 u;varying float k;void main(){u=vec2((iPic.x+uv.x)/4.,1.-(iPic.y+1.-uv.y)/4.);k=iPic.z;gl_Position=projectionMatrix*modelViewMatrix*instanceMatrix*vec4(position,1.);}",
       fragmentShader: "uniform sampler2D map;varying vec2 u;varying float k;void main(){vec4 c=texture2D(map,u);if(c.a<.01)discard;gl_FragColor=vec4(c.rgb*k,c.a);}",
     });
     this.pic = new THREE.InstancedBufferAttribute(new Float32Array(max * 4), 4); this.pic.setUsage(THREE.DynamicDrawUsage); this.geo.setAttribute("iPic", this.pic);
@@ -341,6 +344,16 @@ export function move(p: TokenPose, i: number, now: number): Act {
     case "pray": { a.face = hash(i * 3.7) < 0.3 ? F.shock : F.squeeze; a.x = 0.012 * sin(t * 40); a.lean = 0.1 * w; a.tall = 0.95; a.turn = 0;
       if (hash(i * 3.7) < 0.3) hands(0.5, 0.58 + 0.04 * sin(t * 3), 0.99); // can't look
       else hands(0.15, 0.32, 1.08); break; }
+    case "glare": { // fists up, bobbing, snarling at the others
+      const b = t * 7; a.face = shut ? F.squeeze : F.angry; a.turn = 0; a.lean = 0.16 * w; a.y = 0.09 * Math.abs(sin(b)); a.x = 0.05 * sin(b); a.tilt = 0.05 * sin(b);
+      to(a.r, 0.62, 0.12 + 0.12 * sin(b), 0.95 + 0.22 * Math.max(0, sin(t * 9))); to(a.l, 0.62, 0.12 - 0.12 * sin(b), 0.95 + 0.22 * Math.max(0, -sin(t * 9))); pop(MARKS.anger, (t * 0.9) % 2.2, 1.5, 0.75); break;
+    }
+    case "brawl": { // every way up, hitting out at anything
+      const n = Math.floor(t * 5); a.face = [F.angry, F.squeeze, F.shock, F.dizzy, F.angry][Math.floor(hash(n + i * 7) * 5)]; a.turn = 0.4 * sin(t * 9); a.roll = 0.9 * sin(t * 6.5 + h * 9); a.split = 0.7;
+      to(a.r, 1.1, 0.5 + 0.5 * sin(t * 23), 0.6, 1); to(a.l, 1.1, 0.5 - 0.5 * sin(t * 23), 0.6, 1); break;
+    }
+    case "flung": { a.face = F.dizzy; a.turn = 0; a.roll = side * s * 9; a.split = 0.8; hands(1.15, 0.8, 0.2, 1);
+      for (let k = 0; k < 3; k++) { const b = s * 6 + (k * TAU) / 3; mark(MARKS.star, 0.7 * Math.cos(b), 1.3 + 0.13 * sin(b), 0.36); } break; }
     case "awe": { a.face = shut ? F.blink : F.awe; a.lean = -0.13 * w; a.tall = 1.04 + 0.02 * sin(t * 1.6); a.y = 0.06 * sin(t * 1.4); hands(0.88, 0.36, 0.72); pop(MARKS.spark, (t * 0.8) % 2.6, 1.5, 0.5); break; }
     case "soar": { a.face = F.happy; a.tall = 1 + 0.16 * w; a.turn = 0.12 * sin(t * 1.7); a.lean = 0.12 * w; a.tilt = (-side * 0.3 + 0.12 * sin(t * 2.4)) * w; to(near, 0.42, 1.32, 0.55); to(off, 1.02, -0.72, -0.1);
       const per = 3.4 + 2 * h, u = (s + h * 4) % per; if (s > 1.6) { if (h < 0.4) a.flip = -TAU * ss(0, 0.9, u); else a.spin = side * TAU * 2 * ss(0, 1.1, u); } break; }

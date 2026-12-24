@@ -1,3 +1,4 @@
+import { MissScale } from "../MissScale";
 import { useEffect, useRef, useState } from "preact/hooks";
 import { endLabel } from "../../shared/color";
 import { type Board, type Extreme, HOWTO_EXAMPLE, HOWTO_STEPS, type View, gotRight, pointsFor, scaleOf, snap } from "../../shared/game";
@@ -362,7 +363,7 @@ function PracticeBanner({ after }: { after?: boolean }) {
 }
 
 // あそびかた: four slides on one fixed example question, stepped through from the admin page.
-const HOWTO_TITLES = ["お題が出ます", "テーブルで相談して、針を回す", "正解とのズレが点数", "おぼえておくこと"];
+const HOWTO_TITLES = ["お題が出ます", "テーブルで相談して、針を回す", "ズレが少ないほど勝ち", "おぼえておくこと"];
 
 // The slides come and go like cards: the old one leaves to the left, the new one comes in from the right
 // (CARD_OUT_MS, then the in animation in style.css). On slides 2–4 the example dial then acts out the
@@ -605,14 +606,10 @@ function HowtoBody({ step, t }: { step: number; t: number }) {
           <p class="screen-comment">
             正解 {fmt(ex.target, u)} に、{fmt(ex.guess, u)} と答えたら
           </p>
-          <p class={`howto-points display print${f >= 1 ? " counted" : ""}`}>
-            {(full * f).toFixed(1)}
-            <small>点</small>
-          </p>
-          <p class={`screen-comment howto-small${t >= S3_COUNT ? " shown" : " waiting"}`}>
-            ズレ {fmt(ex.target - ex.guess, u)} ÷ はばの {fmt(5000, u)} × {ex.worth}点
-          </p>
-          <p class="screen-comment">合計がいちばん少ないチームが優勝！</p>
+          <MissScale top={100} right="100点" list={[{ n: 4, miss: 48, far: true }, { n: 7, miss: 92, far: true }, { n: 1, miss: full * f, text: `${(full * f).toFixed(1)}点`, yay: true, pop: f >= 1 }]}>
+            ズレるほど遠くなる →
+          </MissScale>
+          <p class="screen-comment howto-goal">合計が<b>0点</b>に近いチームが優勝！</p>
         </>
       );
     }
@@ -653,7 +650,7 @@ export function Kickoff({ view }: { view: View }) {
           </span>
         ))}
       </p>
-      <p class="screen-sub">ここからの点数が合計に入ります。合計がいちばん少ないチームが優勝</p>
+      <p class="screen-sub">合計のズレが<b class="less">少ない</b>チームの勝ち！</p>
       <span class="chip chip-pink kickoff-count">全{view.qCount}問</span>
     </div>
   );

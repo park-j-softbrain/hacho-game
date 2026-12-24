@@ -316,7 +316,7 @@ export type GameState = {
   // 特別賞, after the podium: 1 the title, 2 the question and its 正解, 3 the winner. Missing or 0: not started.
   specialStep?: number;
   // Added to a table's miss on the 特別賞 question (in its own units) for the 特別賞 only: the admin's way
-  // to break a tie, since the 特別賞 must go to one table.
+  // to break a tie that the time of 回答 can't (nobody tied pressed it), since the 特別賞 must go to one table.
   specialAdjust?: Record<number, number>;
   shimaStep?: number; // the 島耕作特別賞's specialStep
   shimaAdjust?: Record<number, number>; // the 島耕作特別賞's specialAdjust
@@ -566,8 +566,9 @@ export function extremes(r: RoundResult): { best: Extreme; worst: Extreme } | nu
 
 // ---- 特別賞 ----
 // The tables that answered the 特別賞 question, closest first, by their needle's miss in the question's
-// units (finer than points, which are rounded) plus the admin's tie-break adjustment.
-export type SpecialRow = { n: number; name: string; miss: number; adjust: number };
+// units (finer than points, which are rounded) plus the admin's tie-break adjustment. Equally close: the one
+// that pressed 回答 first (sent: ms after the question opened; missing: it ran out of time without pressing).
+export type SpecialRow = { n: number; name: string; miss: number; adjust: number; sent?: number };
 // The two awards after the podium, in the order they are announced: the 島耕作特別賞, then the 特別賞.
 // Each has its own question mark, steps and tie-break adjustments.
 export type Award = "shima" | "special";
@@ -588,9 +589,11 @@ export function specialRows(s: GameState, k: Award = "special"): SpecialRow[] {
     .map(([k2, v]) => {
       const n = Number(k2);
       const adjust = s[ADJUST_KEY[k]]?.[n] ?? 0;
-      return { n, name: nameOf(s, n), miss: round6(Math.abs(v - q.target) + adjust), adjust };
+      const at = r.at?.[n];
+      const sent = at === undefined || r.startedAt === undefined ? {} : { sent: Math.max(0, at - r.startedAt) };
+      return { n, name: nameOf(s, n), miss: round6(Math.abs(v - q.target) + adjust), adjust, ...sent };
     })
-    .sort((a, b) => a.miss - b.miss || a.n - b.n);
+    .sort((a, b) => a.miss - b.miss || (a.sent ?? Infinity) - (b.sent ?? Infinity) || a.n - b.n);
 }
 
 // Why an award has nobody to give it to: its question wasn't played, or it was and no table touched its needle.
@@ -599,10 +602,24 @@ export const noWinner = (k: Award, played: boolean) =>
     ? `${AWARD_NAME[k]}の問題にどのテーブルも回答しなかったので、発表できません`
     : `${AWARD_NAME[k]}の問題がまだ出題されていないので、発表できません`;
 
-// The tables tied for the 特別賞, or null when one table is closest.
+// The tables equally close, when more than one is closest: they fight it out on the projector, and the first to
+// have pressed 回答 wins. The fastest first.
+export function specialDuel(rows: SpecialRow[]): SpecialRow[] | null {
+  const top = rows.filter((r) => r.miss === rows[0].miss);
+  return top.length > 1 ? top : null;
+}
+
+// The tables tied for the 特別賞 even so (none of them pressed 回答), or null when it is decided.
 export function specialTie(rows: SpecialRow[]): number[] | null {
-  if (rows.length < 2 || rows[0].miss !== rows[1].miss) return null;
-  return rows.filter((r) => r.miss === rows[0].miss).map((r) => r.n);
+  const top = (specialDuel(rows) ?? []).filter((r) => r.sent === rows[0].sent);
+  return top.length > 1 ? top.map((r) => r.n) : null;
+}
+
+// How long each of them took, as text, with as many decimals as it takes to tell the first two apart.
+export function sentTexts(rows: SpecialRow[]): string[] {
+  const [a, b] = rows.map((r) => r.sent);
+  const digits = [1, 2, 3].find((d) => a === undefined || b === undefined || (a / 1000).toFixed(d) !== (b / 1000).toFixed(d)) ?? 3;
+  return rows.map((r) => (r.sent === undefined ? "時間切れ" : `${(r.sent / 1000).toFixed(digits)}秒`));
 }
 
 // A dial question where the closest table came within this many points gets a celebration.
@@ -1272,9 +1289,12 @@ export type AwardView = {
   target: string; // the 正解 as text: "15,960日"
   prize: string;
   winner?: { n: number; name: string; miss: string }; // step 3, once its drumroll has stopped
+  // step 3, when several tables are equally close: they fight during the drumroll. In the order of their numbers
+  // until it stops, then the fastest (the winner) first, with the time each took to press 回答
+  duel?: { n: number; name: string; sent?: string }[];
   drumming: boolean; // step 3, while the drumroll runs
 };
-export type AdminAward = { qid: string; played: boolean; step: number; step1: number; rows: (SpecialRow & { missText: string })[]; tie: number[] | null };
+export type AdminAward = { qid: string; played: boolean; step: number; step1: number; rows: (SpecialRow & { missText: string; sentText?: string })[]; tie: number[] | null };
 
 export type Board = {
   lastQNo: number | null; // question number of the latest revealed question
@@ -1433,6 +1453,11 @@ export function buildView(s: GameState, viewer: Viewer, online: Set<number>, now
         prize: k === "special" ? (s.prize ?? DEFAULT_PRIZE) : (s.shimaPrize ?? ""),
         drumming: step >= 3 && s.drum != null,
       };
+      const duel = step >= 3 ? specialDuel(rows) : null;
+      if (duel) {
+        const times = sentTexts(duel);
+        v.duel = s.drum != null ? duel.map(({ n, name }) => ({ n, name })).sort((a, b) => a.n - b.n) : duel.map(({ n, name }, i) => ({ n, name, sent: times[i] }));
+      }
       if (step >= 3 && s.drum == null) v.winner = { n: rows[0].n, name: rows[0].name, miss: formatStep(rows[0].miss, sc.unit) };
       view[k] = v;
     }
@@ -1471,7 +1496,8 @@ function adminSpecial(s: GameState, k: Award): AdminAward | null {
   const q = specialQuestion(s, k);
   if (!q) return null;
   const unit = scaleOf(q).unit;
-  const rows = specialRows(s, k).map((r) => ({ ...r, missText: formatStep(r.miss, unit) }));
+  const all = specialRows(s, k), times = sentTexts(specialDuel(all) ?? []);
+  const rows = all.map((r, i) => ({ ...r, missText: formatStep(r.miss, unit), ...(times[i] ? { sentText: times[i] } : {}) }));
   return { qid: q.id, played: !!s.results[q.id], step: Math.min(awardStep(s, k), SPECIAL_STEPS), step1: scaleOf(q).step, rows, tie: specialTie(rows) };
 }
 

@@ -3,6 +3,7 @@ import { endLabel } from "../../shared/color";
 import { type Extreme, HOWTO_EXAMPLE, HOWTO_STEPS, type Scale, type View, formatValue, fractionOf, gotRight, isDateUnit, parseLabel, scaleOf, snap } from "../../shared/game";
 import { Shown, fmt, fmtOn } from "../Dial";
 import { Finale3D } from "../Finale3D";
+import { MissScale, sample, scaleTop } from "../MissScale";
 import { SoundHint } from "../ViewSwitch";
 import { tickStep } from "../GapChart";
 import { useFitText } from "../fit";
@@ -256,7 +257,7 @@ function useWorld(view: View | null, show: Show, flying: boolean, bright: number
       grow: Math.max(0, view.played - (settled || view.question?.practice ? 0 : 1)) / Math.max(1, view.qCount),
       wins: settled ? view.wins ?? [] : (view.wins ?? []).filter((w) => w.q !== view.qid),
       questions: view.qCount,
-      award: view.special ? { step: view.special.step, drumming: view.special.drumming, winner: view.special.winner ? view.tables.findIndex((t) => t.n === view.special!.winner!.n) : null } : null,
+      award: view.special ? { step: view.special.step, drumming: view.special.drumming, winner: view.special.winner ? view.tables.findIndex((t) => t.n === view.special!.winner!.n) : null, duel: view.special.duel?.map((d) => view.tables.findIndex((t) => t.n === d.n)) ?? null } : null,
       // a drumroll for one of the 特別賞 isn't the podium's
       finale: view.phase === "finale" && view.finale ? { ...view.finale, drumming: view.finale.drumming && !view.special && !view.shima } : null,
       ending: view.credits ? { at: performance.now() - (serverNow() - view.credits.at) } : null,
@@ -477,6 +478,7 @@ function GapWords({ view }: { view: View }) {
   return (
     <div class="s3-gaps">
       <h2>途中経過</h2>
+      <p class="s3-gaps-way"><b>◀ 左にいるほど、ズレが少なくて強い</b></p>
       {top && <p class="s3-gaps-top">トップから<b>{fmt(top.hi)}</b>点以内に<b>{top.n}</b>チーム！</p>}
       <p>
         トップといちばん後ろの差 <b>{fmt(sp.span)}</b>点
@@ -496,7 +498,8 @@ function Results({ view, all }: { view: View; all: boolean }) {
     <div class={`s3-results${all ? " all" : ""}`}>
       {r.pittari !== undefined && <p class="s3-exact">{r.pittari === 1 ? "ぴったり！" : "EXCELLENT！"}</p>}
       <div class="s3-row">
-        {r.best ? <One label="いちばん近い" ex={r.best} names={names} best /> : <p class="s3-one">回答したチームはありませんでした</p>}
+        {r.best ? <One label="ズレがいちばん少ない！" ex={r.best} names={names} best /> : <p class="s3-one">回答したチームはありませんでした</p>}
+        {!all && r.best && !view.question!.free && <Ruler3D view={view} />}
         {all && worst && <One label="もう一息" ex={worst} names={names} />}
         {all && view.average != null && (
           <p class="s3-one">
@@ -507,6 +510,16 @@ function Results({ view, all }: { view: View; all: boolean }) {
       </div>
       {all && r.comment && <p class="s3-comment" ref={comment}>{r.comment}</p>}
     </div>
+  );
+}
+
+// the closest table at 0点 and some of the others behind it
+function Ruler3D({ view }: { view: View }) {
+  const r = view.result!, list = sample(r.points, Object.keys(r.ranks).map(Number)), last = list.length - 1;
+  return (
+    <MissScale top={scaleTop(r.worst?.miss)} list={list.map((x, i) => (i === 0 || i === last ? { ...x, text: `${fmt(x.miss)}点` } : x))}>
+      ズレるほど遠くなる →
+    </MissScale>
   );
 }
 

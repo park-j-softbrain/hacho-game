@@ -658,7 +658,8 @@ function SpecialControls({ view, send, ready, kind }: { view: View; send: Send; 
   const drumming = !!view[kind]?.drumming;
   const top = sp.rows[0];
   const tied = new Set(sp.tie ?? []);
-  const shownRows = sp.rows.filter((r, i) => i < 3 || tied.has(r.n));
+  const duel = sp.rows.filter((r) => r.sentText); // equally close: the fastest of them first
+  const shownRows = sp.rows.filter((r, i) => i < 3 || r.sentText);
   return (
     <div class="special-admin">
       {drumming && (
@@ -678,8 +679,12 @@ function SpecialControls({ view, send, ready, kind }: { view: View; send: Send; 
       {sp.step >= SPECIAL_BUTTONS.length && !drumming && <span class="muted">{name}：{top.name} を発表しました</span>}
       {sp.tie ? (
         <p class="finale-tie">
-          ⚠ {name}が同点です（{sp.tie.map((n) => `テーブル${n}`).join("・")}、ズレ {top.missText}）。{name}は1チームだけなので、± で1チームのズレを動かしてください（合計の点数は変わりません）
+          ⚠ {name}が同点です（{sp.tie.map((n) => `テーブル${n}`).join("・")}、ズレ {top.missText}）。どのチームも「回答する」を押さずに時間切れになったため、早さでは決められません。± で1チームのズレを動かしてください（合計の点数は変わりません）
         </p>
+      ) : duel.length > 1 ? (
+        <span class="muted">
+          {name}は {top.name}。{duel.length}チームが同点（ズレ {top.missText}）で、回答がいちばん早かったチームです。ドラムロールのあいだ、スクリーンでは同点のチームが対決します
+        </span>
       ) : (
         <span class="muted">{name}は {top.name}（ズレ {top.missText}）</span>
       )}
@@ -690,6 +695,7 @@ function SpecialControls({ view, send, ready, kind }: { view: View; send: Send; 
               <td class="display">{i + 1}</td>
               <td>{r.name}</td>
               <td class="display">ズレ {r.missText}</td>
+              <td class="display">{r.sentText}</td>
               <td>
                 {(tied.has(r.n) || r.adjust !== 0) && (
                   <>

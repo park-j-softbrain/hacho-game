@@ -8,7 +8,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 
 const out = process.env.OUT ?? join(import.meta.dirname, "../../public/sfx");
-const LUFS = { r3_skim: -24, r3_search_full: -20, r3_search_short: -20, r3_boom: -14, r3_win: -17, r3_journey: -17, r3_last: -17, r3_answer: -24, r3_tree: -18, r3_home: -24, r3_go: -36, r3_land: -27, r3_trick: -28, r3_spin: -25, r3_down: -25, r3_hello: -27, r3_name: -23, r3_name_b: -23, r3_name_c: -23, r3_name_d: -23, r3_name_e: -23, r3_cheer: -24, r3_aww: -24, r3_grow: -22, r3_wait: -20, r3_pop: -25, r3_crown: -21, r3_hup: -36, r3_snow: -35, r3_skate: -37, r3_opening: -18, r3_opening_a: -17, r3_opening_c: -18 };
+const LUFS = { r3_bell: -20, r3_scuffle: -20, r3_blow: -16, r3_skim: -24, r3_search_full: -20, r3_search_short: -20, r3_boom: -14, r3_win: -17, r3_journey: -17, r3_last: -17, r3_answer: -24, r3_tree: -18, r3_home: -24, r3_go: -36, r3_land: -27, r3_trick: -28, r3_spin: -25, r3_down: -25, r3_hello: -27, r3_name: -23, r3_name_b: -23, r3_name_c: -23, r3_name_d: -23, r3_name_e: -23, r3_cheer: -24, r3_aww: -24, r3_grow: -22, r3_wait: -20, r3_pop: -25, r3_crown: -21, r3_hup: -36, r3_snow: -35, r3_skate: -37, r3_opening: -18, r3_opening_a: -17, r3_opening_c: -18 };
 const STEREO = /^r3_opening/; // the rest are mono
 // the openings that were not picked are only rendered when named, into OUT=<folder>
 const MOCKS = ["r3_opening_a", "r3_opening_c"];
@@ -70,6 +70,15 @@ function synth() {
   };
   const peep = (f, to, d, at, v = 0.22) => { tone(f, d, v, { to, at, a: 0.015, type: "triangle" }); tone(f * 2, d * 0.8, v * 0.25, { to: to * 2, at, a: 0.015 }); }; // a little one's voice
   const LAND = [74, 76, 78, 81, 83, 86, 88, 90, 93]; // a note for each that touches down
+
+  // the cartoon fight: bonks on wood, slaps, thuds, squeaks and boings, at no fixed beat
+  const thud = (at, v) => { tone(170, 0.14, v, { to: 65, at, a: 0.002 }); noise(0.07, v * 0.6, 900, 300, { at, a: 0.001 }); };
+  const scuffle = (from, till, v) => {
+    noise(till - from, 0.12 * v, 700, 1300, { at: from, a: 0.12, q: 0.6 });
+    for (let t = from, i = 0; t < till; i++, t += 0.07 + 0.085 * rnd()) { const k = i % 6, u = v * (0.75 + 0.4 * rnd());
+      if (k === 0 || k === 3) thud(t, 0.55 * u); else if (k === 1) { const f = 620 + 500 * rnd(); tone(f, 0.1, 0.34 * u, { at: t, a: 0.001 }); tone(f * 2.7, 0.04, 0.16 * u, { at: t, a: 0.001 }); }
+      else if (k === 2) noise(0.05, 0.6 * u, 2600, 1300, { at: t, a: 0.001, q: 0.9 }); else if (k === 4) peep(700 + 500 * rnd(), 1300 + 500 * rnd(), 0.1, t, 0.16 * u); else tone(210, 0.2, 0.26 * u, { to: 520, at: t, a: 0.004, type: "triangle" }); }
+  };
 
   const SOUNDS = {
     // a table's answer is in: its friend hops, and a bell. Played higher the more tables have answered (Screen3D.tsx)
@@ -210,6 +219,14 @@ function synth() {
       [[50, 0.55, 0.42], [57, 0.55, 0.42], [57, 1.02, 0.2], [62, 1.02, 0.2], [62, 1.27, 1.5], [66, 1.27, 1.5], [69, 1.27, 1.5], [50, 1.27, 1.5]].forEach(([m, at, d]) => voice(N(m), d, 0.13, { at, a: 0.035, rel: 0.5, cut: 2300, from: 600, n: 3, spread: 7, vib: 6 }));
       timp(45, 0.5, 1.02, 0.5); timp(38, 0.8, 1.27, 1.6);
       [74, 78, 81, 86, 90, 93, 98].forEach((m, i) => box(m, 0.1, 1.35 + i * 0.1, 1.6)); jingle(0.12, 1.27);
+    }],
+    // three/duel.ts, timing.ts DUEL: a boxing bell | 1.5 s of the fight, played over and over
+    r3_bell: [2.4, () => { for (const at of [0.1, 0.32]) { for (const [f, v] of [[1046, 0.4], [1568, 0.22], [2637, 0.2], [3350, 0.12]]) tone(f, 1.5, v, { at, a: 0.001 }); noise(0.03, 0.4, 4000, 2500, { at, a: 0.001 }); } }],
+    r3_scuffle: [2, () => scuffle(0, 1.5, 1)],
+    // the drumroll has stopped: a wilder scuffle, a breath, and the blow at 1.5; the others fly off whistling, and an echo of the bell
+    r3_blow: [4.4, () => {
+      scuffle(0.12, 1.3, 1.25); noise(0.45, 0.4, 900, 6000, { at: 1.05, a: 0.4, q: 0.8 }); tone(130, 1.6, 1, { to: 30, at: 1.5, a: 0.002 }); noise(0.7, 0.8, 4000, 150, { type: "lowpass", at: 1.5, a: 0.002 }); cymbal(0.25, 1.5, 2);
+      for (let i = 0; i < 3; i++) tone(1100 + 260 * i, 1, 0.09, { to: 2600 + 300 * i, at: 1.62 + i * 0.09, a: 0.05 }); [86, 90, 93].forEach((m, i) => box(m, 0.16, 1.62 + i * 0.07, 1.6));
     }],
     r3_win: [5, () => { [0, 2, 4, 5, 7, 9, 10, 12].forEach((n, i) => bell(note(n + 3), 0.13, 1.8, i * 0.06)); [293.7, 370, 440, 587.3].forEach((f) => tone(f, 2.8, 0.07, { type: "triangle", a: 0.05, at: 0.5 })); noise(1.6, 0.08, 6000, 11000, { a: 0.3, at: 0.4 }); }],
   };

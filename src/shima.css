@@ -287,3 +287,18 @@
 @media (prefers-reduced-motion: reduce) {
   .sh *, .sh { animation: none !important; }
 }
+
+/* several tables equally close: two sides butting heads */
+.sh-duel { position: relative; width: 100%; height: 100%; display: flex; flex-direction: column; align-items: center; justify-content: space-between; padding: 3vh 0; box-sizing: border-box; }
+.sh-stage:has(.sh-duel) .sh-rumble { display: none; }
+.sh-duel .sh-drum, .sh-duel .sh-rule { z-index: 5; }
+.sh-duel .sh-drum { font-size: 9vh; padding: 1.2vh 4vw; }
+.sh-num { display: grid; place-items: center; width: 100%; aspect-ratio: 1; border: 1vh solid #000; border-radius: 50%; background: #fff; font-size: 12vh; box-sizing: border-box; }
+.mf { position: absolute; inset: 0; }
+.mf canvas { position: absolute; left: 50%; top: 50%; width: 100%; aspect-ratio: 16 / 9; translate: -50% -50%; }
+.mf-one { position: absolute; left: 50%; top: 50%; will-change: transform; }
+.mf-one .friend { position: static; width: 100%; height: auto; max-height: none; margin: 0; animation: none; }
+.mf-one img { display: block; width: 100%; height: auto; filter: grayscale(1) contrast(1.5) drop-shadow(0 0 0.5vh #fff) drop-shadow(0 0 0.25vh #000); }
+.sh-rule { position: relative; margin: 0; background: #000; color: #fff; padding: 1vh 3vw; font-size: 5.6vh; font-weight: 900; transform: skew(-6deg); }
+.sh-why { margin: 1cqw 0 0; font-size: 4.4cqw; font-weight: 900; color: #000; white-space: nowrap; }
+.sh-why small { display: block; font-size: 0.8em; }
