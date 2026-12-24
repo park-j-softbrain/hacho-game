@@ -19,7 +19,7 @@ import { createScenery } from "./scenery";
 import { createSpecks } from "./specks";
 import { type Feel, MOOD_OF, type TokenPose, type TokenSet } from "./tokens";
 import { SKINS, type Skin } from "./skins";
-import { type Cut, CUTS, ENDING, FREE, LAST_CARD, GAPS, FLY, DOWN, LANDED, LAUNCH, ROUTINE, SKIM, endingStep, flyGap } from "./timing";
+import { CALL, type Cut, CUTS, ENDING, FREE, LAST_CARD, GAPS, FLY, DOWN, LANDED, LAUNCH, ROUTINE, SKIM, endingStep, flyGap } from "./timing";
 
 export type Shot = "lobby" | "flight" | "howto" | "kickoff" | "open" | "closed" | "reveal" | "free" | "scores" | "finale" | "castle";
 export type Round3D = {
@@ -62,6 +62,8 @@ export type WorldState = {
   cut: Cut;
   secondsLeft: (() => number) | null; // the countdown in the dial's hollow
   gaps: Gaps3D | null; // 途中経過 without the names
+  called: { n: number; name: string; at: number; stay: number; look: number } | null; // the lobby: this table has just sent its team name (timing.ts CALL)
+  titles: string[]; // the lobby: each table's team name, "" until it has sent one
   last?: boolean; // the last question is on, whichever kind it is
   quiz: { key: string; phase: "open" | "closed" | "reveal"; right: number[] } | null; // a free question (shot "free"): the indexes of those who had it right, once revealed
 };
@@ -201,6 +203,36 @@ class Sign {
 const ends = [-6.6, 6.6].map((x) => { const s = new Sign(8.2, 1.3, 100); s.mesh.position.set(x, dressed?.endsY ?? 0.78, dressed ? 1.06 : 1.02); dims.push([s.mat, new THREE.Color(0.95, 0.95, 0.95)]); return s; });
 const marks = Array.from({ length: 6 }, () => { const s = new Sign(3.4, 0.95, 90); s.mesh.visible = false; dims.push([s.mat, new THREE.Color(0.95, 0.95, 0.95)]); return s; });
 const hollow = new Sign(9, 4.6, 150); // inside the arch: the countdown, then the 正解
+// the lobby: a board with a team's name, which its friend stands on
+const BOARD_W = 3, BOARD_H = 0.6, BOARD_Y = 0.13, BOARD_D = 4.4, board = new Sign(BOARD_W, BOARD_H, 360); board.mesh.visible = false; board.mesh.renderOrder = 4;
+const BOARDS = [["#7a4322", "#5c2f16", "#43200e"], ["#23508f", "#143766", "#0b2247"], ["#c02a34", "#8f1620", "#600b13"], ["#27704a", "#164f31", "#0b341e"], ["#8a4a9e", "#5f2b74", "#3c174c"]]; // wood, and painted wood
+function writeBoard(n: number, name: string, look: number) {
+  const paint = BOARDS[look];
+  board.write(`${n}|${name}|${look}`, (g, W, H) => {
+    const e = H * 0.05, r = H * 0.2, w = W - e * 2, h = H - e * 2;
+    const wood = g.createLinearGradient(0, 0, 0, H); wood.addColorStop(0, paint[0]); wood.addColorStop(0.5, paint[1]); wood.addColorStop(1, paint[2]);
+    g.beginPath(); g.roundRect(e, e, w, h, r); g.fillStyle = wood; g.fill(); g.save(); g.clip(); g.strokeStyle = "#12060444"; g.lineWidth = H * 0.012;
+    for (let i = 1; i < 9; i++) { g.beginPath(); for (let x = 0; x <= W; x += W / 24) g.lineTo(x, (i / 9) * H + Math.sin(x * 0.006 + i * 1.9) * H * 0.018); g.stroke(); } g.restore();
+    g.strokeStyle = goldInk(g, 0, H); g.lineWidth = H * 0.055; g.beginPath(); g.roundRect(e, e, w, h, r); g.stroke();
+    g.lineWidth = H * 0.012; g.beginPath(); g.roundRect(e * 2.3, e * 2.3, W - e * 4.6, H - e * 4.6, r * 0.75); g.stroke();
+    g.fillStyle = "#ffe9bd"; g.font = `800 ${H * 0.15}px ${SERIF}`; g.fillText(`テーブル${n}`, W / 2, H * 0.25);
+    fitFont(g, name, H * 0.44, W * 0.88); g.fillStyle = goldInk(g, H * 0.35, H * 0.85); g.shadowColor = "#1c0a02"; g.shadowBlur = H * 0.05; g.fillText(name, W / 2, H * 0.61); g.shadowBlur = 0;
+  });
+}
+// and a place card with the name in front of each table's seat, from then on
+const CARD_W = 0.43, CARD_H = 0.15, cards: { sign: Sign; since: number }[] = [];
+function card(i: number, name: string, now: number, s: number, seat: THREE.Vector3) {
+  while (cards.length <= i) { const sign = new Sign(CARD_W, CARD_H, 700); sign.mesh.visible = false; sign.mesh.renderOrder = 2; cards.push({ sign, since: -1 }); }
+  const c = cards[i], m = c.sign.mesh; m.visible = !!name; if (!name) { c.since = -1; return; } if (c.since < 0) c.since = now;
+  c.sign.write(name, (g, W, H) => {
+    const e = H * 0.05; g.beginPath(); g.roundRect(e, e, W - e * 2, H - e * 2, H * 0.16); g.fillStyle = "#fff4d8"; g.fill(); g.strokeStyle = goldInk(g, 0, H); g.lineWidth = H * 0.08; g.stroke(); g.fillStyle = "#4a1c10";
+    const all = [...name]; if (all.length <= 8) { fitFont(g, name, H * 0.5, W * 0.88); g.fillText(name, W / 2, H * 0.53); return; }
+    const cut = Math.ceil(all.length / 2), two = [all.slice(0, cut).join("").trim(), all.slice(cut).join("").trim()];
+    g.font = `800 ${H * 0.36}px ${SERIF}`; const w = Math.max(...two.map((x) => g.measureText(x).width)); g.font = `800 ${H * 0.36 * Math.min(1, (W * 0.88) / w)}px ${SERIF}`; two.forEach((x, k) => g.fillText(x, W / 2, H * (0.32 + 0.38 * k)));
+  });
+  const a = now - c.since, k = ss(0, 0.25, a) * (1 + 0.35 * Math.exp(-a * 5) * Math.sin(a * 18));
+  m.position.copy(seat).applyMatrix4(camera.matrixWorldInverse); m.position.y -= R0 * s * 1.12; m.position.z += R0 * s * 1.5; m.position.applyMatrix4(camera.matrixWorld); m.quaternion.copy(camera.quaternion); m.scale.setScalar(Math.max(0.001, k * Math.min(1, s / 0.4)));
+}
 const answerSign = new Sign(5.4, 1.15, 100); // あそびかた: 正解 at the rim
 answerSign.mesh.visible = false;
 // あそびかた: the ズレ, a glowing slice between the answer and the 正解
@@ -253,6 +285,7 @@ const needle = new THREE.Group(); scene.add(needle);
 }
 
 // ---- the balls, one per table ----
+const CALL_R = 0.25; // the radius of the one on the board in the lobby
 const R0 = 0.46; // a ball's radius at scale 1
 let balls: Ball[] = [];
 let skin: Skin = "buddy", tokens: TokenSet | null = null, nobodies: TokenSet | null = null; // what draws them (skins.ts)
@@ -353,7 +386,7 @@ const sparks = Array.from({ length: 900 }, () => { const a = R(0, 6.283), u = R(
 const dust = Array.from({ length: 700 }, () => { const a = R(0, 6.283); return [Math.cos(a), Math.sin(a), R(8, 24), R(0.5, 4), R(0.2, 0.7)]; });
 
 // ---- what the game shows ----
-let st: WorldState = { shot: "lobby", grow: 0, wins: [], questions: 1, award: null, ending: null, finale: null, names: [], lit: [], here: [], round: null, closedAt: -Infinity, revealAt: -Infinity, cut: "short", secondsLeft: null, gaps: null, quiz: null };
+let st: WorldState = { shot: "lobby", grow: 0, wins: [], questions: 1, award: null, ending: null, finale: null, names: [], lit: [], here: [], round: null, closedAt: -Infinity, revealAt: -Infinity, cut: "short", secondsLeft: null, gaps: null, quiz: null, called: null, titles: [] };
 let roundKey = "", answersKey = "", namesKey = "", openAt = -99, shotAt = -99;
 let revealKeys: Key[] = [];
 const from = [...ROOM_STAND], cam = [...from];
@@ -689,6 +722,23 @@ function show(now: number, dt: number) {
   // 正解発表 pressed while some are still in the air: they hurry
   const air = c + Math.max(0, v) * 5;
   const winners: Ball[] = [];
+  const call = st.shot === "lobby" ? st.called : null, callT = call ? now - call.at / 1000 : -1, callI = call ? st.names.indexOf(call.n) : -1;
+  const callEnd = call ? CALL.up + call.stay : 0, callUp = call ? ss(0, CALL.up, callT) * (1 - ss(callEnd, callEnd + CALL.back, callT)) : 0;
+  board.mesh.visible = callI >= 0 && callT > CALL.up * 0.55 && callT < callEnd + CALL.back * 0.7;
+  if (board.mesh.visible) { // it springs open under the friend's feet, and swings a little as it lands
+    writeBoard(call!.n, call!.name, call!.look); const a = callT - CALL.up * 0.55, b = callT - CALL.up, land = b > 0 ? Math.exp(-b * 5) : 0;
+    const k = ss(0, 0.2, a) * (1 + 0.12 * Math.exp(-a * 6) * Math.sin(a * 22)) * (1 - ss(callEnd, callEnd + CALL.back * 0.6, callT));
+    board.mesh.position.set(0, BOARD_Y - 0.09 * land * Math.cos(b * 16), -BOARD_D).applyMatrix4(camera.matrixWorld); board.mesh.quaternion.copy(camera.quaternion); board.mesh.rotateZ(0.035 * land * Math.sin(b * 19) + 0.008 * Math.sin(now * 1.7)); board.mesh.scale.setScalar(Math.max(0.001, k));
+    const look = call!.look, room3 = (x: number, y: number, size: number, r: number, g: number, bl: number) => { tmp.set(x, y, -BOARD_D - 0.15).applyMatrix4(camera.matrixWorld); speck(tmp.x, tmp.y, tmp.z, size, r, g, bl); };
+    if (b > 0 && b < 1.8) for (let n = 0; n < 90; n++) {
+      const w1 = n * 2.4, h1 = (n * 0.618) % 1, sp = 0.5 + h1, tw = 0.5 + 0.5 * Math.sin(now * 20 + n * 2), f = (1 - b / 1.8) * tw, d = (1 - Math.exp(-b * 3)) * sp;
+      if (look === 1) { const u = b * (0.5 + 0.5 * h1), fall = Math.min(1, b * 5) * (1 - b / 1.8); room3((((n * 0.37) % 1) - 0.5) * 3.4 + 0.08 * Math.sin(now * 3 + n), BOARD_Y + 1.05 - u * 0.95 - 0.5 * ((n * 0.73) % 1), 0.06 + 0.06 * h1, 1.1 * fall, 1.5 * fall, 2.1 * fall); } // snow
+      else if (look === 2) { const c = n % 3, side = n % 2 ? 1 : -1; room3(side * (1.5 - d * 0.95), BOARD_Y + 0.2 + d * 1.0 - 0.55 * b * b, 0.07 + 0.05 * sp, (c === 1 ? 0.3 : 2.2) * f, (c === 2 ? 0.25 : 1.5) * f, 0.35 * f); } // two fountains in the colours of Christmas
+      else if (look === 3) { const a1 = n * 0.0698 + now * 2.4, k1 = Math.min(1, b * 4) * (1 - b / 1.8) * (0.4 + 0.6 * tw); room3(Math.cos(a1) * 1.72, BOARD_Y + 0.12 + Math.sin(a1) * 0.62 + 0.08 * Math.sin(a1 * 5), 0.08, 1.9 * k1, 1.7 * k1, 0.5 * k1); } // a ring of light running round it
+      else if (look === 4) room3(Math.cos(w1) * d * 1.5, BOARD_Y + 0.5 + Math.sin(w1) * d * 0.6 + 0.12 * b, 0.07 + 0.06 * sp, 2.2 * f, 0.8 * f, 1.5 * f); // rose
+      else { const red = n % 3 === 0 ? 0.3 : 1; room3(Math.cos(w1) * d * 1.7, BOARD_Y + 0.2 + Math.sin(w1) * d * 0.62 - 0.22 * b * b, 0.07 + 0.05 * sp, 2.2 * f, 1.4 * f * red, 0.5 * f * red); } // gold bursts out from behind it and rains down
+    }
+  }
   tokens?.begin(now, camera); nobodies?.begin(now, camera);
   // 途中経過: gone in a puff while the nameless ones are there
   const gapT = st.gaps ? now - gapsAt : -1, back = now - gapsOff, seen = st.gaps ? 1 - ss(0.25, 0.55, gapT) : ss(0.2, 0.75, back);
@@ -702,6 +752,13 @@ function show(now: number, dt: number) {
     let up = 0, base1 = 1; const prize = magic ? { won: false, crown: false, ...castle.ball(i, balls.length, now, tmp) } : !stage || now - movedAt <= moveTime + 0.6 ? null : ceremony.ball(i, now, tmp);
     if (flown) bez(o, e, tmp); else if (prize) base1 = prize.scale; else {
     base1 = stand(o, i, now, tmp);
+    if (st.shot === "lobby" && st.titles.length) card(i, st.titles[i] ?? "", now, base1, tmp); else if (cards[i]) cards[i].sign.mesh.visible = false;
+    if (i === callI && callUp > 0) { const seatX = tmp3.copy(tmp).applyMatrix4(camera.matrixWorldInverse).x; // to the middle of the room, in front of the camera
+      tmp2.set(0, BOARD_Y + BOARD_H / 2 + CALL_R * 0.93, -BOARD_D - 0.06).applyMatrix4(camera.matrixWorld); tmp.lerp(tmp2, callUp); 
+      // on the way: a plain arc, up high and down from above, in from the side, winding round, or right past the audience's noses
+      const bend = Math.sin(callUp * Math.PI), way = call!.look, wind = callUp * Math.PI * 4, swing = seatX > 0 ? -1 : 1;
+      tmp3.set(way === 2 ? callT < CALL.up ? swing * 1.3 * bend : 0 : way === 3 ? 0.75 * bend * Math.sin(wind) : 0, way === 1 ? 1.05 * bend : way === 3 ? 0.45 * bend * Math.cos(wind) : way === 4 ? 0.1 * bend : 0.5 * bend, way === 4 ? 1.7 * bend : 0).applyQuaternion(camera.quaternion); tmp.add(tmp3); base1 = mix(base1, CALL_R / R0, callUp);
+    }
     up = i === 0 && d?.ball && d.needle !== undefined ? ss(0, 1, d.ball) : 0; // あそびかた: the first table's answer
     if (up > 0) { tmp2.copy(at(d!.needle!, 8.3, 0.95)); tmp.lerp(tmp2, up); tmp.z += Math.sin(up * Math.PI) * 5; }
     }
@@ -721,6 +778,7 @@ function show(now: number, dt: number) {
       pop = 1 + 0.6 * Math.exp(-lightUp * 5) * Math.cos(lightUp * 16);
       if (lightUp < 1.2) for (let n = 0; n < 22; n++) { const a = n * 0.2856 + o.spin, d = 0.5 + 2.2 * (1 - Math.exp(-lightUp * 3)), f = 1 - lightUp / 1.2; const near = inside ? base1 * 0.55 : 1; speck(tmp.x + Math.cos(a) * d * near, tmp.y + Math.abs(Math.sin(a)) * d * near, tmp.z, 0.24 * near, 0.8 * f, 1.1 * f, 1.6 * f); }
     } else { glow = 0.03; dull = 1; }
+    if (i === callI) glow *= mix(1, 0.55, callUp);
     if (stage) { glow = prize ? prize.glow : Math.max(0.5, glow * 0.8); dull = 0; }
     const gilt = Math.max(mine, prize?.gold ?? 0, quizzed > 0 && quiz!.right.includes(i) ? ss(0, 0.5, quizzed) : 0);
     const s = (flown ? o.size * mix(REST, o.tight, e) : base1) * (prize ? 1 : pop) * (1 + mine * (0.85 + 0.05 * Math.sin(now * 5)));
@@ -733,7 +791,7 @@ function show(now: number, dt: number) {
       : magic ? (gilt > 0.5 ? "joy" : drums ? "pray" : st.award?.winner != null ? "clap" : st.award!.step <= 1 && o.speed > (o.feel === "soar" ? 12 : 40) ? "soar" : "awe")
       : st.ending && now - st.ending.at / 1000 > ENDING.head ? "joy"
       : stage ? (prize?.won ? (prize.crown ? "joy" : prize.gold > 0.6 ? "awe" : "glad") : drums ? "pray" : hailed ? "clap" : "listen")
-      : st.shot === "lobby" ? (dull ? "sleep" : "join")
+      : st.shot === "lobby" ? (i === callI && callUp > 0 ? "named" : dull ? "sleep" : "join")
       : st.shot === "open" ? (!dull ? "done" : !st.here[i] ? "sleep" : (st.secondsLeft?.() ?? 99) <= 10 ? "hurry" : "think")
       : quiz ? (quiz.phase === "open" ? (!dull ? "done" : !st.here[i] ? "sleep" : (st.secondsLeft?.() ?? 99) <= 10 ? "hurry" : "think") : dull ? (st.here[i] ? "missed" : "sleep") : won ? "joy" : lost ? "buried" : quizV >= 0 ? "pray" : "nervous")
       : inRound && !o.on ? (dull && st.here[i] ? "missed" : dull ? "sleep" : "listen")
@@ -741,11 +799,11 @@ function show(now: number, dt: number) {
       : revealing && !on ? "tense"
       : revealing && w > 0 ? (best ? "joy" : miss === farMiss && miss > 0.12 && shown < 7 ? "last" : miss === nearMiss && miss < 0.15 ? "close" : "clap")
       : revealing ? "nervous" : dull ? "sleep" : st.shot === "kickoff" ? "pump" : "listen";
-    if (feel !== o.feel) { if (MOOD_OF[feel] !== MOOD_OF[o.feel]) o.moodAt = now; o.feel = feel; o.feltAt = feel === "nervous" && since < 0 ? now - 9 : now; } // dizzy only from a landing
+    const from1 = o.feel; if (feel !== o.feel) { if (MOOD_OF[feel] !== MOOD_OF[o.feel]) o.moodAt = now; o.feel = feel; o.feltAt = feel === "nervous" && since < 0 || (from1 === "named" && feel === "join") ? now - 9 : now; } // dizzy only from a landing
     o.speed += (o.at.distanceTo(tmp) / Math.max(dt, 0.004) - o.speed) * (1 - Math.exp(-dt * 10));
     const rush = clamp((o.at.distanceTo(tmp) / Math.max(dt, 0.004) - 2) / 8); o.fly += (rush - o.fly) * (1 - Math.exp(-dt * 10));
     o.at.copy(tmp); o.r = R0 * s; o.glow = glow;
-    Object.assign(pose, { x: tmp.x, y: tmp.y, z: tmp.z, r: o.r, glow, gilt, dull, lit, fade: glow < 0.08 && prize ? 0.25 : mix(1, 0.25, dark), mood: MOOD_OF[feel], since: now - o.moodAt, feel, felt: now - o.feltAt, near: feel === "tense" ? Math.exp(-(((o.f - nf) * 16) ** 2)) * nIn : 0, fly: magic && feel !== "soar" ? 0 : o.fly, crown: !!prize?.crown, turn: magic && st.award?.winner === i ? 0.12 : undefined });
+    Object.assign(pose, { x: tmp.x, y: tmp.y, z: tmp.z, r: o.r, glow, gilt, dull, lit, look: i === callI ? call!.look : 0, team: st.shot === "lobby" ? !!st.titles[i] : undefined, fade: glow < 0.08 && prize ? 0.25 : mix(1, 0.25, dark), mood: MOOD_OF[feel], since: now - o.moodAt, feel, felt: now - o.feltAt, near: feel === "tense" ? Math.exp(-(((o.f - nf) * 16) ** 2)) * nIn : 0, fly: magic && feel !== "soar" ? 0 : o.fly, crown: !!prize?.crown, turn: magic && st.award?.winner === i ? 0.12 : undefined });
     if (seen < 0.02) continue;
     pose.r *= seen; tokens?.put(i, pose);
     const g = Math.min(1.4, glow) * (inside || out < FLIGHT ? 0.12 : 0.45);
@@ -876,7 +934,7 @@ raf = requestAnimationFrame(tick);
 
 // the fonts may come after the first words were drawn: write them again (numbers: the tables' numbers too, which makes the friends anew)
 function redraw(numbers: boolean) {
-  for (const s of [...ends, ...marks, ...gapSigns, hollow, answerSign]) s.said = "";
+  for (const s of [...ends, ...marks, ...gapSigns, hollow, answerSign, board, ...cards.map((c) => c.sign)]) s.said = "";
   if (st.round) writeRound(st.round);
   if (numbers) { namesKey = ""; ornaments.redraw(); } if (!first) set({ ...st }); // before the game has said anything there is nothing to redraw, and the page must not count as opened
 }

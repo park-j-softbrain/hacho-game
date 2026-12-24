@@ -53,6 +53,8 @@ export type Sfx =
   | "r3_trick" | "r3_spin" // a leap with a somersault or a twirl, down at .8 s | the head spin, held still from 1.85 s
   | "r3_down" // they come back down to the ice
   | "r3_hello" // one wakes up in the lobby
+  // the lobby: a team has its name, and its friend lands on the board with it at .6 s; one for each way to arrive
+  | "r3_name" | "r3_name_b" | "r3_name_c" | "r3_name_d" | "r3_name_e"
   | "r3_cheer" | "r3_aww" // little hands clapping | the farthest table, or nobody at all
   | "r3_grow" // the question's ornament flies to the big tree and opens there
   | "r3_wait" // a free question: two seconds of drumroll before the 正解
@@ -76,7 +78,7 @@ export const SCREEN_SOUNDS: readonly Sfx[] = [
   "howto_start", "slide", "howto_points", "kickoff", "pittari_a", "pittari_b", "gap_show",
   "sp_lead", "sp_title", "sp_question", "sp_roll", "sp_win", "bot_fly",
   "podium_down", "podium_roll", "podium_roll1", "podium_hit3", "podium_hit2", "podium_hit1",
-  "opening", "r3_opening", "r3_answer", "r3_tree", "r3_home", "r3_go", "r3_land", "r3_trick", "r3_spin", "r3_down", "r3_hello", "r3_cheer", "r3_aww", "r3_grow", "r3_wait", "r3_pop", "r3_crown", "r3_santa", "r3_hup", "r3_snow", "r3_skate", "r3_skim", "r3_search_full", "r3_search_short", "r3_boom", "r3_win", "r3_journey", "r3_last",
+  "opening", "r3_opening", "r3_answer", "r3_tree", "r3_home", "r3_go", "r3_land", "r3_trick", "r3_spin", "r3_down", "r3_hello", "r3_name", "r3_name_b", "r3_name_c", "r3_name_d", "r3_name_e", "r3_cheer", "r3_aww", "r3_grow", "r3_wait", "r3_pop", "r3_crown", "r3_santa", "r3_hup", "r3_snow", "r3_skate", "r3_skim", "r3_search_full", "r3_search_short", "r3_boom", "r3_win", "r3_journey", "r3_last",
   "shima_title", "shima_answer", "shima_roll", "shima_call", "shima_baban",
 ];
 
@@ -87,7 +89,7 @@ const VOLUME: Partial<Record<Sfx, number>> = { join: 0.6 };
 export type Kind = "show" | "game" | "toys";
 const KIND: Partial<Record<Sfx, Kind>> = {}; // the rest are "show": results, announcements, drumrolls, openings
 for (const n of ["question_start", "tick", "time_up", "submit", "join", "slide", "howto_start", "howto_points", "hp_down", "hp_low", "gap_show", "r3_answer", "r3_wait", "r3_skim"] as const) KIND[n] = "game";
-for (const n of ["r3_tree", "r3_home", "r3_go", "r3_land", "r3_trick", "r3_spin", "r3_down", "r3_hello", "r3_cheer", "r3_aww", "r3_santa", "r3_hup", "r3_snow", "r3_skate"] as const) KIND[n] = "toys";
+for (const n of ["r3_tree", "r3_home", "r3_go", "r3_land", "r3_trick", "r3_spin", "r3_down", "r3_hello", "r3_name", "r3_name_b", "r3_name_c", "r3_name_d", "r3_name_e", "r3_cheer", "r3_aww", "r3_santa", "r3_hup", "r3_snow", "r3_skate"] as const) KIND[n] = "toys";
 export const kindOf = (name: Sfx): Kind => KIND[name] ?? "show";
 const KINDS_KEY = "sfx-volumes";
 export const KIND_MAX = 2;

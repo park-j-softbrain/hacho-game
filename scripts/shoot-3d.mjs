@@ -65,6 +65,23 @@ const key = async (k) => { for (const type of ["keyDown", "keyUp"]) await call("
 for (let i = 0; i < +(process.env.BRIGHT ?? 0); i++) await key("ArrowUp"); // as the host does for a dim projector
 if (process.env.TOKEN) await key(process.env.TOKEN); // 5: the small AI concierges instead of the friends
 await part("lobby", async () => { for (let i = 1; i <= Math.min(N, 14); i++) await phone(i); await snap("lobby"); });
+// a team name comes in; then three at once, and a long one
+await part("name", async () => {
+  for (let i = 1; i <= Math.min(N, 16); i++) await phone(i); await wait(2500); const name = async (n, s) => (await phone(n)).send(JSON.stringify({ t: "name", name: s }));
+  await cast("name", [0.2, 0.4, 0.55, 0.7, 0.9, 1.4, 2.2, 2.85, 3.1, 3.6], () => name(3, "チーム雪だるま")); await wait(800);
+  await cast("names", [1.2, 3.2, 5.2, 8], async () => { await name(16, "営業部のゆかいな仲間たち　代表は佐藤です"); await name(9, "Snow☆Bears"); await name(12, "カレー"); });
+});
+// every table's name at once
+await part("names", async () => { const count = +(process.env.NAMES ?? N);
+  const names = ["チーム雪だるま", "Snow☆Bears", "カレー", "営業一課", "トナカイ急行", "ほろ酔いサンタ", "開発の星", "おでん同盟", "TEAM 7", "経理のエース", "もみの木", "熱燗クラブ", "ジングルベルズ", "総務オールスターズ", "忘年会の主役たち", "シュトーレン", "Table Kings", "いちごショート", "北極探検隊", "波長ぴったり", "赤鼻ズ", "ケーキは別腹", "メリークリスマス会"];
+  for (let i = 1; i <= N; i++) await phone(i); await wait(2500);
+  await cast("names", [0.35, 1.2, 2.4, 3.2, 4.45, 5.3, 6.5, 7.35, 8.55, 9.4, 3.3 + (count - 1) * 2.07 + 1.5], async () => { for (let i = 1; i <= count; i++) phones[i].send(JSON.stringify({ t: "name", name: names[(i - 1) % 23] })); });
+});
+// some tables have sent a name, some have only joined, some are not here
+await part("named", async () => {
+  const names = ["チーム雪だるま", "Snow☆Bears", "", "カレー", "営業部のゆかいな仲間たち代表佐藤です", "", "開発の星", "おでん同盟", "", "TEAM 7", "もみの木", "熱燗クラブ", "", "総務オールスターズ", "波長ぴったり", "", "赤鼻ズ"];
+  for (let i = 1; i <= 19; i++) await phone(i); for (const [i, n] of names.entries()) if (n) phones[i + 1].send(JSON.stringify({ t: "name", name: n })); await call("Page.reload"); await wait(4500); await cast("named", [1, 3, 5], () => {});
+});
 await part("howto", async () => { if (!process.env.NOFLIGHT) await cast("flight", [0.9, 1.9, 2.7, 3.3, 3.7, 4.3, 5, 5.8, 6.6, 7.4, 8.2, 9, 10, 11, 12.1], () => send({ t: "howto", step: 1 }, 0)); else { await send({ t: "kickoff" }); await send({ t: "howto", step: 1 }); } await wait(1500); await film("howto", [1]); for (const [n, ts] of [[2, [3, 6.5]], [3, [1.6, 5]], [4, [2.5, 7]]]) { await send({ t: "howto", step: n }, 0); await film(`howto${n}`, ts); } await send({ t: "kickoff" }); await film("kickoff", [2.5]); });
 await part("round", async () => { await start(0); await film("open", [1.5, 3.5]); await answers(15); await snap("open-15"); await answers(); await send({ t: "close" }, 0); await film("closed", [0.4, 2.6, 8, 9.3]); await send({ t: "reveal" }, 0); await film("reveal", [2, 4.2, 4.95, 6, 8.3, 11.5]); });
 await part("short", async () => { await start(1); await wait(1500); await answers(); await send({ t: "close" }, 0); await wait(1500); await send({ t: "reveal" }, 0); await film("long", [1.5, 5.6, 9]); });

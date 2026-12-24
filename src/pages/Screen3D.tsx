@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "preact/hooks";
 import { endLabel } from "../../shared/color";
-import { type Extreme, HOWTO_EXAMPLE, HOWTO_STEPS, type Scale, type View, formatValue, fractionOf, gotRight, isDateUnit, parseLabel, scaleOf, snap } from "../../shared/game";
+import { type Extreme, HOWTO_EXAMPLE, HOWTO_STEPS, type Scale, type View, defaultName, formatValue, fractionOf, gotRight, isDateUnit, parseLabel, scaleOf, snap } from "../../shared/game";
 import { Shown, fmt, fmtOn } from "../Dial";
 import { Finale3D } from "../Finale3D";
 import { SoundHint } from "../ViewSwitch";
@@ -10,9 +10,9 @@ import { noteOf, quizReactions, reactions, useMoveSounds } from "../moves3d";
 import { serverNow, useGame } from "../net";
 import { SWEEP_MS, type Stage, cutOf, isLast, useScreenSounds } from "../reveal";
 import { SCREEN_SOUNDS, play, setMood, useScreenSound } from "../sound";
-import { CUTS, type Cut, FREE, FLY, LAST_CARD, LAUNCH, SKIM, flyGap } from "../three/timing";
+import { CALL, CALL_LOOKS, CUTS, type Cut, FREE, FLY, LAST_CARD, LAUNCH, SKIM, flyGap } from "../three/timing";
 import { type Skin, SKIN_KEYS } from "../three/skins";
-import { type Demo, type Gaps3D, type Round3D, type Shot, type World, FLIGHT, createWorld } from "../three/world";
+import { type Demo, type Gaps3D, type Round3D, type Shot, type World, type WorldState, FLIGHT, createWorld } from "../three/world";
 import { Banner, Center, PHASE_LABEL } from "../ui";
 import { FullscreenButton, HOWTO_AT, Howto, Kickoff, ScoreChart, ScreenPage, argueAt, useGapSounds, useHowtoCues, useJoinToast, useOpening, whoOf } from "./Screen";
 import "../three/screen3d.css";
@@ -55,7 +55,8 @@ function Screen3D({ onLost }: { onLost: () => void }) {
   }, [flying]);
   const [bright, turned] = useBrightness();
   const [skin, dressed] = useSkin();
-  const host = useWorld(view, show, flying, bright, skin, onLost);
+  const called = useNameCalls(view);
+  const host = useWorld(view, show, flying, bright, skin, called, onLost);
 
   return (
     <>
@@ -69,7 +70,7 @@ function Screen3D({ onLost }: { onLost: () => void }) {
             <h1 class="s3-title">{view.title}</h1>
             <Chip view={view} />
           </header>
-          {view.phase === "lobby" && <Lobby view={view} />}
+          {view.phase === "lobby" && <Lobby view={view} called={!!called} />}
           {view.phase === "howto" && !flying && <Howto view={view} Demo={HowtoDemo3D} />}
           {view.phase === "kickoff" && <Kickoff view={view} />}
           {view.phase === "open" && isLast(view) && serverNow() - (view.startedAt ?? 0) < 1500 + LAST_CARD * 1000 && <p class="s3-last" key={`last${view.startedAt}`}><span>最終問題</span></p>}
@@ -220,7 +221,7 @@ function useSkin(): [skin: Skin, dressed: number] {
 }
 
 // ---- the 3D world, kept in step with the game ----
-function useWorld(view: View | null, show: Show, flying: boolean, bright: number, skin: Skin, onLost: () => void) {
+function useWorld(view: View | null, show: Show, flying: boolean, bright: number, skin: Skin, called: Called | null, onLost: () => void) {
   const host = useRef<HTMLDivElement>(null);
   const world = useRef<World | null>(null), seenBefore = useRef(false);
   useEffect(() => {
@@ -266,13 +267,18 @@ function useWorld(view: View | null, show: Show, flying: boolean, bright: number
       cut: show.cut,
       gaps: gapsOn(view) ? gaps3D(view.spread!, seenBefore.current) : null,
       quiz: view.question?.free && inRound(view) ? { key: `${view.qid}`, phase: view.phase as "open" | "closed" | "reveal", right: view.phase === "reveal" ? view.tables.flatMap((t, i) => (gotRight(view.result, t.n) ? [i] : [])) : [] } : null,
+      called,
+      titles: view.phase === "lobby" ? view.tables.map((t) => (t.name === defaultName(t.n) ? "" : t.name)) : [],
       last: inRound(view) && isLast(view),
       secondsLeft: view.phase === "open" ? () => (view.deadline - serverNow()) / 1000 : null,
     });
     seenBefore.current = true;
     // words with letters the font hasn't loaded yet
     if (dial) loadFonts(view.question!.left + view.question!.right + (view.result ? fmtOn(view.question!.scale, view.result.target) : "")).then((fresh) => fresh && world.current?.redraw(false));
-  }, [view, flying, settled]);
+  }, [view, flying, settled, called]);
+  const said = view?.phase === "lobby" ? view.tables.map((t) => t.name).join("") : "";
+  useEffect(() => { if (said) loadFonts(said).then((fresh) => fresh && world.current?.redraw(false)); }, [said]);
+  useEffect(() => { if (called) loadFonts(called.name + "テーブル").then((fresh) => fresh && world.current?.redraw(false)); }, [called]);
   return host;
 }
 
@@ -342,15 +348,47 @@ function HowtoDemo3D({ step, t }: { step: number; t: number }) {
 }
 
 // ---- the words over the picture ----
-function Lobby({ view }: { view: View }) {
+// In the lobby each table that sends a team name (or another one) is called up in turn, for less time while others wait.
+type Called = NonNullable<WorldState["called"]>;
+function useNameCalls(view: View | null): Called | null {
+  const [called, setCalled] = useState<Called | null>(null);
+  const names = useRef<Map<number, string> | null>(null), queue = useRef<{ n: number; name: string }[]>([]);
+  const turn = useRef(Math.floor(Math.random() * CALL_LOOKS)); // never the same way twice running
+  const lobby = view?.phase === "lobby";
+  useEffect(() => {
+    if (!view) return;
+    const was = names.current; names.current = new Map(view.tables.map((t) => [t.n, t.name]));
+    if (!lobby) { queue.current = []; setCalled(null); return; }
+    if (!was) return; // named before the page opened
+    for (const t of view.tables) {
+      if (was.get(t.n) === t.name) continue;
+      queue.current = queue.current.filter((q) => q.n !== t.n);
+      if (was.has(t.n) && t.name !== defaultName(t.n)) queue.current.push({ n: t.n, name: t.name });
+    }
+    if (!called) next();
+  }, [view]);
+  const next = () => {
+    const q = queue.current.shift();
+    setCalled(q ? { ...q, at: performance.now(), stay: queue.current.length ? CALL.brief : CALL.stay, look: turn.current++ % CALL_LOOKS } : null);
+  };
+  useEffect(() => {
+    if (!called) return;
+    play((["r3_name", "r3_name_b", "r3_name_c", "r3_name_d", "r3_name_e"] as const)[called.look]);
+    const t = setTimeout(next, (CALL.up + called.stay + CALL.back) * 1000);
+    return () => clearTimeout(t);
+  }, [called]);
+  return called;
+}
+
+function Lobby({ view, called }: { view: View; called: boolean }) {
   const toast = useJoinToast(view);
   return (
     <>
       <p class="s3-lead">テーブルのQRコードをスマホで読み取ってください</p>
       <p class="s3-count">
-        参加中 <b>{view.tables.filter((t) => t.online).length}</b> / {view.tables.length} テーブル
+        参加中 <b>{view.tables.filter((t) => t.online).length}</b> / {view.tables.length} テーブル<span class="s3-named">チーム名 <b>{view.tables.filter((t) => t.name !== defaultName(t.n)).length}</b> / {view.tables.length}</span>
       </p>
-      {toast && (
+      {toast && !called && (
         <p class="s3-toast" key={toast.at}>
           {toast.name} 参加！
         </p>

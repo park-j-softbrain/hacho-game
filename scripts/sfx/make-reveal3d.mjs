@@ -8,7 +8,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 
 const out = process.env.OUT ?? join(import.meta.dirname, "../../public/sfx");
-const LUFS = { r3_skim: -24, r3_search_full: -20, r3_search_short: -20, r3_boom: -14, r3_win: -17, r3_journey: -17, r3_last: -17, r3_answer: -24, r3_tree: -18, r3_home: -24, r3_go: -36, r3_land: -27, r3_trick: -28, r3_spin: -25, r3_down: -25, r3_hello: -27, r3_cheer: -24, r3_aww: -24, r3_grow: -22, r3_wait: -20, r3_pop: -25, r3_crown: -21, r3_hup: -36, r3_snow: -35, r3_skate: -37, r3_opening: -18, r3_opening_a: -17, r3_opening_c: -18 };
+const LUFS = { r3_skim: -24, r3_search_full: -20, r3_search_short: -20, r3_boom: -14, r3_win: -17, r3_journey: -17, r3_last: -17, r3_answer: -24, r3_tree: -18, r3_home: -24, r3_go: -36, r3_land: -27, r3_trick: -28, r3_spin: -25, r3_down: -25, r3_hello: -27, r3_name: -23, r3_name_b: -23, r3_name_c: -23, r3_name_d: -23, r3_name_e: -23, r3_cheer: -24, r3_aww: -24, r3_grow: -22, r3_wait: -20, r3_pop: -25, r3_crown: -21, r3_hup: -36, r3_snow: -35, r3_skate: -37, r3_opening: -18, r3_opening_a: -17, r3_opening_c: -18 };
 const STEREO = /^r3_opening/; // the rest are mono
 // the openings that were not picked are only rendered when named, into OUT=<folder>
 const MOCKS = ["r3_opening_a", "r3_opening_c"];
@@ -95,6 +95,32 @@ function synth() {
     }],
     r3_down: [2, () => { noise(1.1, 0.3, 2600, 450, { a: 0.3, q: 0.8 }); voice(700, 0.5, 0.05, { a: 0.05, cut: 2500, n: 2, type: "triangle" }); for (let k = 0; k < 9; k++) { const at = 1 + k * 0.04; tone(620 + 60 * k, 0.1, 0.1, { to: 420, at, a: 0.002 }); tone(140, 0.09, 0.12, { to: 80, at, a: 0.002 }); } }],
     r3_hello: [1, () => { peep(520, 780, 0.13, 0.05); peep(700, 1050, 0.2, 0.24); tone(180, 0.1, 0.3, { to: 85, at: 0.62, a: 0.002 }); }], // up it hops, and down at .65
+    // three/timing.ts CALL: up through the air, onto the wooden board at .6, and a little fanfare of bells
+    r3_name: [3, () => {
+      noise(0.55, 0.14, 700, 3200, { a: 0.4, q: 0.9 }); [74, 78, 81, 86].forEach((m, i) => harp(m, 0.13, 0.08 + i * 0.12, 0.7));
+      tone(210, 0.12, 0.4, { to: 95, at: 0.6, a: 0.002 }); noise(0.06, 0.22, 1300, 600, { at: 0.6, a: 0.001, q: 1.2 });
+      [[86, 0.62], [90, 0.62], [93, 0.76], [98, 0.92]].forEach(([m, at]) => box(m, 0.17, at, 1.7)); bell(N(74), 0.2, 2, 0.62); jingle(0.2, 0.62); jingle(0.13, 0.78); peep(620, 980, 0.18, 1.05);
+    }],
+    // the other ways to arrive (timing.ts CALL_LOOKS), each landing at .6 too
+    r3_name_b: [3.2, () => { // from high above, with snow: a music box high up, trickling down and ringing on
+      noise(0.6, 0.12, 5200, 1500, { a: 0.1, q: 1 }); [105, 102, 98, 95, 93].forEach((m, i) => box(m, 0.11, 0.05 + i * 0.1, 0.7));
+      tone(190, 0.1, 0.22, { to: 95, at: 0.6, a: 0.002 }); [[98, 0.6], [102, 0.72], [105, 0.84], [110, 1.02], [105, 1.24], [107, 1.4]].forEach(([m, at]) => box(m, 0.14, at, 1.6)); for (let i = 0; i < 9; i++) tone(N(98 + [0, 4, 7, 12][(i * 3) % 4]), 0.5, 0.025, { at: 0.75 + i * 0.13, a: 0.002 }); jingle(0.1, 0.6);
+    }],
+    r3_name_c: [2.8, () => { // a cartwheel and a proud bow: a little fanfare for toy trumpets
+      noise(0.5, 0.12, 500, 2600, { a: 0.35, q: 0.9 }); for (let i = 0; i < 5; i++) noise(0.05, 0.13 + 0.05 * i, 1900, 1300, { at: 0.12 + i * 0.09, a: 0.001, q: 0.8 });
+      const brass = (m, at, d, v = 0.13) => { for (const h of [0, -8, -5]) voice(N(m + h), d, h ? v * 0.6 : v, { at, a: 0.018, cut: 3000, from: 900, rel: 0.09, vib: d > 0.4 ? 9 : 0 }); };
+      timp(50, 0.4, 0.6); cymbal(0.09, 0.6, 1.2); brass(74, 0.6, 0.1); brass(74, 0.76, 0.08); brass(74, 0.88, 0.08); brass(78, 1, 0.16); brass(81, 1.22, 0.7, 0.15); timp(50, 0.3, 1.22);
+    }],
+    r3_name_d: [3, () => { // winding round: harp runs up and round, with a sweep at the landing
+      [62, 66, 69, 74, 78, 81].forEach((m, i) => harp(m, 0.13, 0.03 + i * 0.09, 0.9)); noise(0.55, 0.09, 900, 2800, { a: 0.4, q: 1.2 });
+      tone(200, 0.1, 0.25, { to: 95, at: 0.6, a: 0.002 }); [86, 83, 81, 78, 81, 83, 86, 90].forEach((m, i) => harp(m, 0.14, 0.6 + i * 0.085, 1.1)); for (const [i, m] of [74, 78, 81, 86, 93].entries()) harp(m, 0.12, 1.34 + i * 0.025, 1.8); jingle(0.1, 1.34);
+    }],
+    r3_name_e: [2.8, () => { // right past the audience, then clapping: a bouncing xylophone and small hands
+      const xylo = (m, v, at) => { tone(N(m), 0.24, v, { at, a: 0.001 }); tone(N(m) * 3, 0.07, v * 0.45, { at, a: 0.001 }); noise(0.015, v * 0.5, 3000, 2400, { at, a: 0.001 }); };
+      tone(260, 0.55, 0.12, { to: 900, a: 0.3, type: "triangle" }); noise(0.55, 0.1, 500, 3500, { a: 0.42, q: 1 }); tone(230, 0.12, 0.35, { to: 85, at: 0.6, a: 0.002 });
+      [[86, 0.6], [81, 0.72], [86, 0.84], [90, 0.96], [93, 1.08], [90, 1.2], [93, 1.32], [98, 1.5], [98, 1.6]].forEach(([m, at]) => xylo(m, 0.24, at));
+      for (let h = 0; h < 5; h++) for (let t = 0.7 + h * 0.016; t < 1.9; t += 0.24) noise(0.04, 0.1 * (1 - (t - 0.7) / 1.7), 1500 + 160 * h, 1100, { at: t + rnd() * 0.02, a: 0.001, q: 1.2 }); peep(700, 1100, 0.15, 1.7);
+    }],
     r3_cheer: [3.2, () => {
       for (let i = 0; i < 14; i++) { const beat = 0.185 + 0.012 * (i % 5); for (let t = 0.02 * i; t < 2.5; t += beat) { const v = 0.11 * Math.min(1, t * 4 + 0.4) * (1 - (t / 2.6) ** 3); noise(0.045, v, 1500 + 130 * i, 1100, { at: t + rnd() * 0.03, a: 0.001, q: 1.2 }); } }
       for (let i = 0; i < 11; i++) { const f = 480 * 2 ** ((i % 6) / 6); peep(f, f * 1.55, 0.22, 0.05 + i * 0.09 + rnd() * 0.05, 0.09); }

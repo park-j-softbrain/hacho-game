@@ -214,6 +214,7 @@ export function move(p: TokenPose, i: number, now: number): Act {
       break;
     }
     case "join": {
+      if (p.team === false && s > 2.5) { const u = (t % 3.2) / 3.2; mark(MARKS.dots, side * 0.95, 1.3 + 0.05 * sin(t * 2.2), 0.85 * Math.min(1, u * 12, (1 - u) * 12 + 0.75)); } // still thinking of a name
       if (s < 2.5) { // awake with a great hop: hello!
         const g = ss(0.7, 0.95, s) * ss(2.5, 2.2, s); a.face = s < 0.2 ? F.wide : F.happy; a.turn = 0; if (h < 0.5) twirl(s, 0.65, 1.3); else flip(s, 0.65, 1.3); wave(near, g); a.tilt = -side * 0.1 * g;
         for (const [k, x, y] of [[0, -1.15, 0.75], [0.12, 1.2, 0.45], [0.22, 0.2, 1.75]]) pop(MARKS.spark, s - 0.1 - k, 0.9, 0.6, x, y);
@@ -229,6 +230,19 @@ export function move(p: TokenPose, i: number, now: number): Act {
       if (what === 0) headspin(u - 0.4, 2.4);
       if (what === 7) { if (hash(n + i * 5) < 0.5) twirl(u - 0.5); else wheel(u - 0.5); wave(near, ss(1.6, 1.8, u) * ss(per, per - 0.4, u)); }
       if (what === 6) { a.y = 0.2 * Math.abs(sin(t * 4.4)) * k; a.face = eyes(F.happy); hands(1.12, 0.05, 0.3, k); }
+      break;
+    }
+    case "named": { // through the air with a trick, landing on its board at .6, then showing itself round
+      const k = ss(0.6, 0.85, s), look = p.look ?? 0, b = s * 9; a.tilt = a.turn = 0; a.face = F.happy;
+      if (look === 1) { // rocking to and fro
+        a.tilt = 0.2 * sin(b) * k; a.x = 0.12 * sin(b) * k; a.y = 0.1 * Math.abs(sin(b)) * k; to(a.r, 1.1, 0.35 + 0.5 * sin(b), 0.4, k); to(a.l, 1.1, 0.35 - 0.5 * sin(b), 0.4, k);
+        twirl(s, 0.62, 0.4, 2); pop(MARKS.note, s - 0.7, 1.7, 0.6, 1.35, 0.9); pop(MARKS.note, s - 1, 1.5, 0.45, -1.35, 1.1);
+      } else if (look === 2) { // proud, with a wave of the hand
+        a.face = F.proud; to(off, 0.95, -0.35, 0.5, k); wave(near, k); a.tilt = -side * 0.12 * k; wheel(s, 0.62); twirl(s - 1.5, 0.7, 0.6, 1); pop(MARKS.star, s - 0.65, 1.7, 0.75, -side * 1.35, 0.9);
+      } else if (look === 3) { // hopping round and round
+        cheer(k, 0.1); twirl(s, 0.62, 0.3, 3); twirl(s - 0.95, 0.6, 0.45, 1); for (const [q, x, y] of [[0.62, -1.3, 0.6], [0.8, 1.35, 0.9], [0.98, -1.1, 1.3]]) pop(MARKS.spark, s - q, 1.1, 0.6, x, y);
+      } else if (look === 4) { clap(k); flip(s, 0.62, 0.3, 2); pop(MARKS.heart, s - 0.65, 1.8, 0.65, 1.3, 0.95); pop(MARKS.heart, s - 0.95, 1.5, 0.45, -1.3, 1.15); }
+      else { cheer(k, 0.16); wave(near, k); flip(s, 0.62, 0.5); pop(MARKS.spark, s - 0.6, 0.9, 0.7, -1.3, 0.8); pop(MARKS.spark, s - 0.75, 0.9, 0.5, 1.4, 1.1); pop(MARKS.note, s - 1.2, 1.2, 0.5); }
       break;
     }
     case "listen": {

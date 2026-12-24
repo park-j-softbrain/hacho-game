@@ -15,6 +15,7 @@ export type Mood =
 export type Feel =
   | "sleep" // not here
   | "join" // just joined the lobby: hello! Then passing the time there
+  | "named" // the team has a name now: up on the board with it
   | "listen" // あそびかた, 途中経過, before the drumroll
   | "pump" // ここから本番！
   | "think" | "hurry" // the table is still talking; ten seconds left
@@ -29,7 +30,7 @@ export type Feel =
   | "pray" // a drumroll of the 表彰式
   | "glad" // 2位, 3位
   | "awe" | "soar"; // before the castle | flying there, and out of the cabin
-export const MOOD_OF: Record<Feel, Mood> = { sleep: "sleep", join: "awake", listen: "awake", pump: "awake", think: "sleep", hurry: "sleep", done: "awake", whee: "awake", nervous: "awake", tense: "tense", joy: "joy", close: "clap", last: "sad", clap: "clap", buried: "sad", boast: "joy", gloom: "sad", missed: "sleep", pray: "tense", glad: "joy", awe: "awake", soar: "awake" };
+export const MOOD_OF: Record<Feel, Mood> = { sleep: "sleep", join: "awake", named: "joy", listen: "awake", pump: "awake", think: "sleep", hurry: "sleep", done: "awake", whee: "awake", nervous: "awake", tense: "tense", joy: "joy", close: "clap", last: "sad", clap: "clap", buried: "sad", boast: "joy", gloom: "sad", missed: "sleep", pray: "tense", glad: "joy", awe: "awake", soar: "awake" };
 
 export type TokenPose = {
   x: number; y: number; z: number; // its middle
@@ -44,6 +45,8 @@ export type TokenPose = {
   near: number; // 0–1: the searching needle is right beside it
   fly: number; // 0–1: in the air and moving fast
   turn?: number; // stands turned this much (radians, + to the right of the picture) from facing the camera, and holds still there
+  look?: number; // feel "named": which of the ways to arrive (timing.ts CALL_LOOKS)
+  team?: boolean; // the lobby: whether the table has sent its team name
   crown: boolean; // a gold crown (ceremony.ts draws it) sits on it: 0.86 r above the middle, about r wide. No own hat then
 };
 export type TokenSet = {

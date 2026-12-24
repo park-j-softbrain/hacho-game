@@ -29,3 +29,8 @@ export const endingStep = (n: number) => Math.min(3.4, Math.max(1.8, ENDING.all 
 // mountains, down a pass and out before the castle, and the title's show begins. (sfx r3_journey is made on these.)
 export const TAKEOFF = 1.25, SADDLE = 4.1, REVEAL = 6.9, CASTLE_LEAD = 9;
 export const LAST_CARD = 2; // seconds 「最終問題」 stands in the dial before the countdown is shown there
+
+// The lobby: a table has sent its team name. Its friend leaps from the table to the middle of the room and stands there on
+// a board with the name; r3_name (scripts/sfx/make-reveal3d.mjs) is made on UP.
+export const CALL = { up: 0.6, stay: 2.1, brief: 0.9, back: 0.55 }; // seconds; brief: when others are waiting for their turn
+export const CALL_LOOKS = 5; // ways to arrive, in turn: each with its own path and trick, board colour and sparks

@@ -10,7 +10,7 @@ import type { Specks } from "./specks";
 
 const FLOOR = 1, WALL = 3, HALF_W = 6, BACK = -9.4, EYE = 3.4, STAND_D = -8.6; // metres; the front wall stands at z = WALL
 const DOOR_W = 1.4, DOOR_H = 2.6, ARCH = 0.45; // half its width, its height at the sides, and the arch above that
-const TIERS = [{ y: 0.97, z: -3.8 }, { y: 1.18, z: -3.2 }, { y: 1.42, z: -2.6 }]; // the table's steps, front to back
+const TIERS = [{ y: 0.97, z: -3.8 }, { y: 1.4, z: -3.2 }, { y: 1.8, z: -2.6 }]; // the table's steps, front to back
 const clamp = (x: number, a = 0, b = 1) => Math.min(b, Math.max(a, x));
 const ss = (a: number, b: number, x: number) => { const t = clamp((x - a) / (b - a)); return t * t * (3 - 2 * t); };
 const mix = (a: number, b: number, t: number) => a + (b - a) * t;

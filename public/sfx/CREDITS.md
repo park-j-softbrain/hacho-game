@@ -56,7 +56,7 @@ sound there and run the script again rather than editing the MP3.
 | r3_tree.mp3 | /screen3d, 全問終了: the friends fly from the ice to the tree, a chime for each that hangs itself up |
 | r3_home.mp3 | /screen3d, the friends fly back from the tree to the ice |
 | r3_last | /screen3d and /screen: the last question goes up, in place of question_start, with 「最終問題」 |
-| r3_go, r3_land, r3_trick, r3_spin, r3_down, r3_hello, r3_cheer, r3_aww, r3_grow, r3_wait, r3_pop, r3_crown, r3_hup, r3_snow, r3_skate | /screen3d, cued in `src/moves3d.ts` and `Screen3D.tsx`: see `Sfx` in `src/sound.ts` |
+| r3_go, r3_land, r3_trick, r3_spin, r3_down, r3_hello, r3_name, r3_name_b–e, r3_cheer, r3_aww, r3_grow, r3_wait, r3_pop, r3_crown, r3_hup, r3_snow, r3_skate | /screen3d, cued in `src/moves3d.ts` and `Screen3D.tsx`: see `Sfx` in `src/sound.ts` |
 
 needle_sweep.mp3 is rebuilt from the clicks of the recording above (`scripts/sfx/needle_clicks.mp3`) by
 `node scripts/sfx/make-needle.mjs`, which places them where the answer line passes equal angles
