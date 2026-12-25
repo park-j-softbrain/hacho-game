@@ -7,6 +7,7 @@ import { bandColor } from "../../shared/color";
 import { createBigTree } from "./bigtree";
 import { type CastleState, createCastle } from "./castle";
 import { type CeremonyState, createCeremony } from "./ceremony";
+import { type GiftState, createGift } from "./gift";
 import { createConcierge, createPlay, createSanta } from "./friends";
 import { createCritters } from "./critters";
 import { type DialKind, dressDial } from "./dials";
@@ -49,6 +50,7 @@ export type WorldState = {
   wins: Win[]; // the closest tables of each question so far: what hangs on the tree
   questions: number; // how many there will be
   award: CastleState | null; // the 特別賞, at the castle
+  gift: GiftState | null; // the 賞品 being shown, over whatever else is
   finale: Pick<CeremonyState, "ranks" | "shown" | "drumming" | "places"> | null;
   ending: { at: number } | null; // the names roll beside the tree since then (performance.now() ms)
   demo?: (() => Demo) | null;
@@ -386,7 +388,7 @@ const sparks = Array.from({ length: 900 }, () => { const a = R(0, 6.283), u = R(
 const dust = Array.from({ length: 700 }, () => { const a = R(0, 6.283); return [Math.cos(a), Math.sin(a), R(8, 24), R(0.5, 4), R(0.2, 0.7)]; });
 
 // ---- what the game shows ----
-let st: WorldState = { shot: "lobby", grow: 0, wins: [], questions: 1, award: null, ending: null, finale: null, names: [], lit: [], here: [], round: null, closedAt: -Infinity, revealAt: -Infinity, cut: "short", secondsLeft: null, gaps: null, quiz: null, called: null, titles: [] };
+let st: WorldState = { shot: "lobby", grow: 0, wins: [], questions: 1, award: null, gift: null, ending: null, finale: null, names: [], lit: [], here: [], round: null, closedAt: -Infinity, revealAt: -Infinity, cut: "short", secondsLeft: null, gaps: null, quiz: null, called: null, titles: [] };
 let roundKey = "", answersKey = "", namesKey = "", openAt = -99, shotAt = -99;
 let revealKeys: Key[] = [];
 const from = [...ROOM_STAND], cam = [...from];
@@ -437,7 +439,7 @@ function set(next: WorldState) {
   if (!next.ending) endFrom = null;
   const onShow = next.shot === "finale" || next.shot === "castle";
   if (!onShow) showAt = null; else if (showAt === null) showAt = first ? now - 1000 : now;
-  castle.set(next.shot === "castle" ? next.award : null, now, !first, lit, cam, balls);
+  castle.set(next.shot === "castle" ? next.award : null, now, !first, lit, cam, balls); gift.set(next.gift, now, !first);
   // a new ornament sets off from the ball of the table it is for
   ornaments.set(next.wins, next.questions, now, first ? null : (ns) => { const o = balls[next.names.indexOf(ns[0])]; return o?.on ? o.p : o && next.quiz ? o.at : V(0, CY + 6, 2); });
   if (first) { first = false; base = left = baseOf(next.shot); was.shot = next.shot; if (next.shot === "reveal") revealKeys = keysForReveal(); } // opened mid-game: already there
@@ -881,7 +883,7 @@ function show(now: number, dt: number) {
 }
 
 // ---- picture finishing ----
-const composer = createFinish(renderer, scene, camera);
+const gift = createGift(scene), composer = createFinish(renderer, scene, camera, gift);
 const LEVELS = [[1, 2], [0.8, 2], [0.65, 2], [0.5, 0]]; // pixels across, samples for smooth edges
 let level = 0, quality = 1, tried: { at: number; fps: number } | null = null, pause = clock() + 10; // the first seconds, while everything loads, say nothing about this PC
 function setLevel(n: number) {
@@ -910,6 +912,7 @@ function warmUp() {
   warmed = scene.children.length;
   const was: [THREE.Object3D, boolean, boolean][] = [];
   scene.traverse((o) => { if (o instanceof THREE.PointLight) return; was.push([o, o.visible, o.frustumCulled]); o.visible = true; o.frustumCulled = false; });
+  gift.scene.traverse((o) => { was.push([o, o.visible, o.frustumCulled]); o.visible = true; o.frustumCulled = false; }); composer.top!.enabled = true;
   composer.render();
   for (const [o, v, c] of was) { o.visible = v; o.frustumCulled = c; }
 }
@@ -920,6 +923,7 @@ function tick() {
   const now = clock(), dt = clamp(now - prev, 0, 0.1); worst = Math.max(worst, now - prev); prev = now;
   placeCamera(now); show(now, dt);
   if (scene.children.length !== warmed) warmUp();
+  composer.top!.enabled = gift.update(now, camera.aspect);
   composer.render();
   // too slow for this PC: draw it a little coarser, and keep that only if it helped (a 30 Hz projector never gets faster)
   frames++;

@@ -36,9 +36,12 @@ export function lightScene(renderer: THREE.WebGLRenderer, scene: THREE.Scene) {
   return { hemi, moon };
 }
 
-export function createFinish(renderer: THREE.WebGLRenderer, scene: THREE.Scene, camera: THREE.Camera) {
+// over: another scene with its own camera, drawn on top of the first before the glow; off until its pass is enabled
+export function createFinish(renderer: THREE.WebGLRenderer, scene: THREE.Scene, camera: THREE.Camera, over?: { scene: THREE.Scene; camera: THREE.Camera }) {
   const composer = new EffectComposer(renderer, new THREE.WebGLRenderTarget(1280, 720, { type: THREE.HalfFloatType, samples: 2 }));
   composer.addPass(new RenderPass(scene, camera));
+  const top = over ? new RenderPass(over.scene, over.camera) : null;
+  if (top) { top.clear = false; top.clearDepth = true; top.enabled = false; composer.addPass(top); }
   composer.addPass(new UnrealBloomPass(new THREE.Vector2(640, 360), 0.36, 0.6, 1));
   composer.addPass(new OutputPass());
   const last = new ShaderPass({
@@ -48,5 +51,5 @@ export function createFinish(renderer: THREE.WebGLRenderer, scene: THREE.Scene, 
   });
   composer.addPass(last);
   // lift > 1 raises the dark parts, for a projector in a lit room
-  return Object.assign(composer, { lift: last.uniforms.lift as { value: number } });
+  return Object.assign(composer, { lift: last.uniforms.lift as { value: number }, top });
 }

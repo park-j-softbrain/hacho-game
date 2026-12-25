@@ -1,3 +1,5 @@
+import { filmsOf, itemOf } from "../three/gift";
+import { giftSide } from "../GiftWords";
 import { useEffect, useRef, useState } from "preact/hooks";
 import { endLabel } from "../../shared/color";
 import { type Extreme, HOWTO_EXAMPLE, HOWTO_STEPS, type Scale, type View, formatValue, fractionOf, gotRight, isDateUnit, parseLabel, scaleOf, snap } from "../../shared/game";
@@ -221,6 +223,13 @@ function useSkin(): [skin: Skin, dressed: number] {
   return [s.skin, s.dressed];
 }
 
+// The present for the 賞品 on show. The 島耕作特別賞's is drawn by its manga (Shima.tsx).
+function giftOn(view: View): WorldState["gift"] {
+  const g = view.finale?.gift;
+  if (g) return { key: `${g.rank}`, look: g.rank as 1 | 2 | 3, item: itemOf(g.text), films: 0, x: giftSide(g.rank) * 0.63, y: 0.33, size: 0.94 }; // beside the step they stand on
+  return view.special?.intro ? { key: "special", look: "special", item: itemOf(view.special.prize), films: filmsOf(view.special.prize), x: 0, y: 0.4, size: 1.04 } : null;
+}
+
 // ---- the 3D world, kept in step with the game ----
 function useWorld(view: View | null, show: Show, flying: boolean, bright: number, skin: Skin, called: Called | null, onLost: () => void) {
   const host = useRef<HTMLDivElement>(null);
@@ -258,6 +267,7 @@ function useWorld(view: View | null, show: Show, flying: boolean, bright: number
       wins: settled ? view.wins ?? [] : (view.wins ?? []).filter((w) => w.q !== view.qid),
       questions: view.qCount,
       award: view.special ? { step: view.special.step, drumming: view.special.drumming, winner: view.special.winner ? view.tables.findIndex((t) => t.n === view.special!.winner!.n) : null, duel: view.special.duel?.map((d) => view.tables.findIndex((t) => t.n === d.n)) ?? null } : null,
+      gift: giftOn(view),
       // a drumroll for one of the 特別賞 isn't the podium's
       finale: view.phase === "finale" && view.finale ? { ...view.finale, drumming: view.finale.drumming && !view.special && !view.shima } : null,
       ending: view.credits ? { at: performance.now() - (serverNow() - view.credits.at) } : null,

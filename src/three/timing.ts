@@ -38,3 +38,7 @@ export const LAST_CARD = 2; // seconds 「最終問題」 stands in the dial bef
 // a board with the name; r3_name (scripts/sfx/make-reveal3d.mjs) is made on UP.
 export const CALL = { up: 0.6, stay: 2.1, brief: 0.9, back: 0.55 }; // seconds; brief: when others are waiting for their turn
 export const CALL_LOOKS = 5; // ways to arrive, in turn: each with its own path and trick, board colour and sparks
+
+// The 賞品 (three/gift.ts), from the press: the present lands on its stand, opens, and what it is can be read.
+// more: what comes with it (「A＋B」) follows out of the box.
+export const GIFT = { land: 0.75, open: 1.75, words: 2.35, more: 4 };

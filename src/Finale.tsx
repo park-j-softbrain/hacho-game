@@ -1,3 +1,4 @@
+import { leadsIn, useGift } from "./GiftWords";
 import { useEffect, useLayoutEffect, useRef, useState } from "preact/hooks";
 import type { Place, View } from "../shared/game";
 import { fmt } from "./Dial";
@@ -7,7 +8,7 @@ import { Rig } from "./Spotlight";
 import { type Sfx, play, startLoop, stopLoop } from "./sound";
 import { Mascot } from "./Mascot";
 import { Shima } from "./Shima";
-import { DUEL, CASTLE_LEAD, TAKEOFF } from "./three/timing";
+import { DUEL, GIFT, CASTLE_LEAD, TAKEOFF } from "./three/timing";
 import { isNight } from "./ui";
 
 // The projector's final results, as a stage show. The admin's first press for a place dims the room and
@@ -403,8 +404,7 @@ const CUES: Record<Scene, Cue[]> = {
     [1.09, ["l2"], (m) => m.burst(0.58, 0.33, 40, 3.5, GOLD, { life: 1.2 })],
     [1.21, [], (m) => m.emit(1.6, () => { if (Math.random() < 0.5) m.sp(0.36 + Math.random() * 0.28, 0.2 + Math.random() * 0.25, { life: 0.8, size: 2.6, star: true }); })],
     [1.6, ["sub"]],
-    [2.1, ["prize"], (m) => m.burst(0.5, 0.62, 30, 2.5, GOLD, { life: 1 })],
-    [2.7, ["note"]],
+    [2.1, ["note"]],
   ],
   question: [
     [0, ["card"], (m) => m.emit(0.8, () => m.sp(0.2 + Math.random() * 0.6, 0.18 + Math.random() * 0.64, { life: 0.7, size: 2, c: "#fff1a8", star: true }))],
@@ -516,7 +516,8 @@ export function Special({ sp, from, over }: { sp: SpecialView; from: number; ove
   return (
     <div class={over ? "mg mg3" : "mg"} aria-live="polite">
       {!over && <canvas class="mg-sky" ref={cv} aria-hidden="true" />}
-      {scene === "title" && (
+      {scene === "title" && sp.intro && <SpecialGift sp={sp} key="gift" />}
+      {scene === "title" && !sp.intro && (
         <div class={`mg-title${shown.has("leadOut") && !shown.has("l0") ? " flying" : ""}`} key="title">
           <div class={`mg-lead${shown.has("leadOut") ? " out" : ""}`}>
             <p class={`mg-but mg-fade${on("but")}`}>…ですが、</p>
@@ -529,7 +530,6 @@ export function Special({ sp, from, over }: { sp: SpecialView; from: number; ove
             ))}
           </p>
           <p class={`mg-sub mg-fade${on("sub")}`}>この1問だけで、いちばん近かったチームに</p>
-          {sp.prize && <p class={`mg-ribbon mg-fade${on("prize")}`}>{sp.prize}</p>}
           <p class={`mg-note mg-fade${on("note")}`}>合計の順位とは関係ありません。同点のときは、先に回答したチームの勝ち</p>
         </div>
       )}
@@ -562,6 +562,31 @@ export function Special({ sp, from, over }: { sp: SpecialView; from: number; ove
           {sp.prize && <p class={`mg-ribbon mg-fade${on("prize")}`}>{sp.prize}</p>}
         </div>
       )}
+    </div>
+  );
+}
+
+// The 賞品 and who gave it, before the question; over the castle a present opens above them (three/gift.ts)
+// 「A＋B」: B follows on a line of its own; the giver is said of A
+function SpecialGift({ sp }: { sp: SpecialView }) {
+  const open = useGift(true);
+  const [first, ...rest] = sp.prize.split(/\s*[＋+]\s*/), more = rest.join("＋");
+  const [also, setAlso] = useState(false);
+  const fit = useFitText<HTMLParagraphElement>(first);
+  useEffect(() => {
+    if (!more) return;
+    const t = setTimeout(() => (setAlso(true), play("r3_win")), GIFT.more * 1000);
+    return () => clearTimeout(t);
+  }, [more]);
+  return (
+    <div>
+      <div class={`mg-gift${open ? " on" : ""}${more ? " more" : ""}`}>
+        <span class="mg-chip">特別賞の賞品</span>
+        {sp.giver && leadsIn(sp.giver) && <p class="mg-giver"><b>{sp.giver}</b></p>}
+        <p class="mg-gift-name mg-gold on" ref={fit}>{first}</p>
+        {sp.giver && !leadsIn(sp.giver) && <p class="mg-giver">ご提供<b>{sp.giver}</b></p>}
+        {more && <p class={`mg-gift-more${also ? " on" : ""}`}>さらに<b>{more}</b></p>}
+      </div>
     </div>
   );
 }

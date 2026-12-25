@@ -4,6 +4,7 @@ import { fmt } from "./Dial";
 import { Ending } from "./Ending";
 import { Finale, Special } from "./Finale";
 import { useFitText } from "./fit";
+import { GiftWords } from "./GiftWords";
 import { type Sfx, play, startLoop, stopLoop } from "./sound";
 import "./three/finale3d.css";
 
@@ -17,7 +18,12 @@ export function Finale3D({ view }: { view: View }) {
   if (view.special) return <Special key="special" sp={view.special} from={opened.special} over />;
   if (view.shima) return <Award key="shima" view={view} fresh={view.shima.step > opened.shima} />;
   if (f.shown === 0) return <Finale view={view} />;
-  return <Words view={view} live={f.shown > opened.shown} />;
+  return (
+    <>
+      <Words view={view} live={f.shown > opened.shown} />
+      {f.gift && <GiftWords key={f.gift.rank} rank={f.gift.rank} text={f.gift.text} />}
+    </>
+  );
 }
 
 // Finale plays only the award steps that come after it was mounted, so a new award is mounted one step early.

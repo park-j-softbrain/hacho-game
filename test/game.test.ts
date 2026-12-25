@@ -1472,3 +1472,62 @@ describe("the ending", () => {
     expect(view("screen").credits).toBeUndefined();
   });
 });
+
+describe("the 賞品 at the finale", () => {
+  const D = (prompt: string) => ({ prompt, left: "0", right: "100", target: 50 });
+  function finale() {
+    const s = initialState([D("A"), D("B")]);
+    s.tableCount = 4;
+    const [a, b] = s.questions;
+    applyAdmin(s, { t: "special", id: a.id }, 0);
+    applyAdmin(s, { t: "special", id: b.id, kind: "shima" }, 0);
+    for (const q of [a, b]) {
+      applyAdmin(s, { t: "start", qid: q.id }, 0);
+      for (let n = 1; n <= 4; n++) applyTable(s, n, { t: "submit", v: 50 + n }, 1000 + n);
+      applyAdmin(s, { t: "reveal" }, 2000);
+    }
+    applyAdmin(s, { t: "finale" }, 3000);
+    return s;
+  }
+  const screen = (s: ReturnType<typeof initialState>) => buildView(s, { role: "screen" }, new Set(), 0);
+  const admin = (s: ReturnType<typeof initialState>) => buildView(s, { role: "admin", tokens: {} }, new Set(), 0).admin!;
+  let now = 10_000;
+  const go = (s: ReturnType<typeof initialState>, m: Parameters<typeof applyAdmin>[1]) => applyAdmin(s, m, (now += 5000));
+
+  it("comes after a podium place is named, and before the question of the two awards", () => {
+    const s = finale();
+    go(s, { t: "settings", prize: "券", shimaPrize: "珈琲", placePrizes: { 3: "三", 1: "一" }, givers: { special: "山田様", shima: "" } });
+    expect(go(s, { t: "gift" })).toBeDefined(); // nothing announced yet
+    go(s, { t: "finaleNext" });
+    expect(go(s, { t: "gift" })).toBeDefined(); // the drumroll is on
+    go(s, { t: "drumStop" });
+    expect(screen(s).finale!.gift).toBeUndefined();
+    expect(admin(s).gift).toMatchObject({ kind: "place", rank: 3, text: "三", shown: false });
+    expect(go(s, { t: "gift" })).toBeUndefined();
+    expect(screen(s).finale!.gift).toEqual({ rank: 3, text: "三" });
+    go(s, { t: "finaleNext" });
+    expect(screen(s).finale!.gift).toBeUndefined();
+    go(s, { t: "drumStop" });
+    expect(admin(s).gift).toBeNull(); // 2位's isn't filled in
+    go(s, { t: "specialNext", kind: "shima" });
+    expect(screen(s).shima!.intro).toBe(false);
+    go(s, { t: "gift" });
+    expect(screen(s).shima).toMatchObject({ step: 1, intro: true, prize: "珈琲", giver: "" });
+    go(s, { t: "specialNext", kind: "shima" });
+    expect(screen(s).shima).toMatchObject({ step: 2, intro: false });
+    expect(admin(s).gift).toBeNull();
+    go(s, { t: "specialNext", kind: "shima" });
+    go(s, { t: "drumStop" });
+    go(s, { t: "finaleNext" });
+    go(s, { t: "drumStop" });
+    go(s, { t: "gift" });
+    expect(screen(s).finale!.gift).toEqual({ rank: 1, text: "一" });
+    go(s, { t: "specialNext" });
+    expect(screen(s).finale!.gift).toBeUndefined();
+    go(s, { t: "gift" });
+    expect(screen(s).special).toMatchObject({ step: 1, intro: true, prize: "券", giver: "山田様" });
+    go(s, { t: "reset" });
+    expect(s.gift).toBe(false);
+    expect(s.placePrizes).toMatchObject({ 1: "一", 3: "三" }); // a reset keeps what was prepared
+  });
+});

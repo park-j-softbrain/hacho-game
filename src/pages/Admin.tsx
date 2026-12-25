@@ -597,14 +597,16 @@ function FinaleButtons({ view, send }: { view: View; send: Send }) {
   const beforeLast = f.shown === f.places.length - 1;
   const sh = view.admin!.shima, sp = view.admin!.special;
   const shimaFirst = beforeLast && !!sh && sh.rows.length > 0 && (sh.step < 3 || f.drumming);
+  const gift = view.admin!.gift, waits = !!gift && !gift.shown && gift.kind === "place"; // the 賞品 comes first; the next drumroll stays there for skipping it
   return (
     <>
+      {waits && <GiftButton gift={gift!} send={send} />}
       {podiumDrum ? (
         <button class="primary drum-stop" onClick={() => send({ t: "drumStop" })}>
           ドラムロールを止める（{f.places[f.shown - 1].rank}位を発表）
         </button>
       ) : shimaFirst ? null : next ? (
-        <button class="primary" onClick={() => send({ t: "finaleNext" })}>
+        <button class={waits ? "secondary" : "primary"} onClick={() => send({ t: "finaleNext" })}>
           {f.shown === 0 ? `最終結果発表（${next.rank}位のドラムロールを始める）` : `${next.rank}位のドラムロールを始める`}
         </button>
       ) : (
@@ -633,6 +635,14 @@ function FinaleButtons({ view, send }: { view: View; send: Send }) {
   );
 }
 
+function GiftButton({ gift, send }: { gift: NonNullable<NonNullable<View["admin"]>["gift"]>; send: Send }) {
+  return (
+    <button class="primary" onClick={() => send({ t: "gift" })}>
+      {gift.kind === "place" ? `${gift.rank}位の賞品を発表` : `${AWARD_NAME[gift.kind]}：賞品${gift.giver ? "と提供者" : ""}を紹介`}（{gift.text}）
+    </button>
+  );
+}
+
 // 特別賞, after the podium: 特別賞を発表 (the title), 問題と正解, then the winner. The winner can only be
 // one table, so a tie is flagged here and the tied tables get ± buttons that move their miss for the
 // 特別賞 only (the totals stay as they are).
@@ -656,6 +666,7 @@ function SpecialControls({ view, send, ready, kind }: { view: View; send: Send; 
   if (kind === "shima" && sp.step === 0 && view.finale!.shown >= view.finale!.places.length)
     return <span class="muted">{name}は、1位の発表が始まったので発表できません</span>;
   const drumming = !!view[kind]?.drumming;
+  const gift = view.admin!.gift, waits = ready && gift?.kind === kind && !gift.shown;
   const top = sp.rows[0];
   const tied = new Set(sp.tie ?? []);
   const duel = sp.rows.filter((r) => r.sentText); // equally close: the fastest of them first
@@ -667,9 +678,10 @@ function SpecialControls({ view, send, ready, kind }: { view: View; send: Send; 
           {name}：ドラムロールを止める（受賞チームを発表）
         </button>
       )}
+      {waits && <GiftButton gift={gift!} send={send} />}
       {ready && sp.step < SPECIAL_BUTTONS.length && (
         <button
-          class="primary"
+          class={gift && !gift.shown ? "secondary" : "primary"}
           disabled={sp.step === SPECIAL_BUTTONS.length - 1 && !!sp.tie}
           onClick={() => send({ t: "specialNext", kind })}
         >
@@ -1457,6 +1469,8 @@ function Settings({ view, send }: { view: View; send: Send }) {
   const [title, setTitle] = useState(view.title);
   const [prize, setPrize] = useState(admin.prize);
   const [shimaPrize, setShimaPrize] = useState(admin.shimaPrize);
+  const [places, setPlaces] = useState(admin.placePrizes);
+  const [givers, setGivers] = useState(admin.givers);
   return (
     <section class="panel">
       <h2>設定</h2>
@@ -1464,7 +1478,7 @@ function Settings({ view, send }: { view: View; send: Send }) {
         class="settings"
         onSubmit={(e) => {
           e.preventDefault();
-          send({ t: "settings", title, prize, shimaPrize });
+          send({ t: "settings", title, prize, shimaPrize, placePrizes: places, givers });
         }}
       >
         <label>
@@ -1491,6 +1505,18 @@ function Settings({ view, send }: { view: View; send: Send }) {
             onInput={(e) => setShimaPrize(e.currentTarget.value)}
           />
         </label>
+        {(["special", "shima"] as const).map((k) => (
+          <label key={k}>
+            {AWARD_NAME[k]}の賞品を提供した人（「〇〇様」なら「ご提供 〇〇様」、「〇〇から頂いた」なら賞品名の上にそのまま出ます。空欄なら表示しません）
+            <input value={givers[k] ?? ""} maxLength={40} onInput={(e) => setGivers({ ...givers, [k]: e.currentTarget.value })} />
+          </label>
+        ))}
+        {([1, 2, 3] as const).map((r) => (
+          <label key={r}>
+            {r}位の賞品（空欄なら発表しません）
+            <input value={places[r] ?? ""} maxLength={40} onInput={(e) => setPlaces({ ...places, [r]: e.currentTarget.value })} />
+          </label>
+        ))}
         <button class="primary" type="submit">
           保存
         </button>

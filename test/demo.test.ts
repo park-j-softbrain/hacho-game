@@ -35,5 +35,5 @@ it.each([true, false])("次へ reaches the ending (special awards: %s)", (awards
   expect(s.credits).toBeDefined();
   expect(s.questions.every((q) => s.results[q.id])).toBe(true);
   expect(seen.filter((x) => x.includes("途中経過")).length).toBe(1);
-  expect(seen.filter((x) => x.includes("特別賞")).length).toBe(awards ? 6 : 0);
+  expect(seen.filter((x) => x.includes("特別賞")).length).toBe(awards ? 7 : 0);
 });

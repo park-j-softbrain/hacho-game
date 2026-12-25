@@ -28,6 +28,7 @@ export function nextStep(view: View): { label: string; msgs: AdminMsg[]; ending?
       const f = view.finale!, left = f.places.length - f.shown;
       if (view.credits) return null;
       if (f.drumming) return { label: "ドラムロールを止めて発表", msgs: [{ t: "drumStop" }] };
+      if (admin.gift && !admin.gift.shown) return { label: admin.gift.kind === "place" ? `${admin.gift.rank}位の賞品` : `${AWARD_NAME[admin.gift.kind]}の賞品`, msgs: [{ t: "gift" }] };
       const award = (kind: Award) => {
         const a = admin[kind];
         if (!a || !a.rows.length || a.step >= SPECIAL_STEPS) return null;

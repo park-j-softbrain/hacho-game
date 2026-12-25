@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from "preact/hooks";
 import type { AwardView } from "../shared/game";
 import { type ArtKey, useArt } from "./art";
 import { useFitText } from "./fit";
+import { leadsIn } from "./GiftWords";
 import { MangaFight } from "./MangaFight";
 import { DUEL } from "./three/timing";
 import { type Sfx, play, startLoop, stopLoop } from "./sound";
@@ -112,9 +113,9 @@ export function Shima({ aw, from }: { aw: AwardView; from: number }) {
             <div class="sh-titlebox">
               <small>その前に――</small>島耕作特別賞
             </div>
-            <p class={`sh-sfx sh-don${aw.prize ? " sh-don-up" : ""}`} aria-hidden="true">ドンッ!!</p>
+            {!aw.intro && <p class="sh-sfx sh-don" aria-hidden="true">ドンッ!!</p>}
             <p class="sh-note">この1問だけで、いちばん近かったチームに</p>
-            {aw.prize && <Prize text={aw.prize} cls="sh-prize-title" />}
+            {aw.intro && <GiftPanel aw={aw} />}
           </div>
         </div>
       )}
@@ -209,6 +210,34 @@ function Prompt({ text }: { text: string }) {
 function Answer({ text }: { text: string }) {
   const fit = useFitText<HTMLElement>(text, "width", 0.15);
   return <b ref={fit}>{text}</b>;
+}
+
+// The 賞品 and who gave it: a panel over the title's left half, so that he is the one presenting it
+function GiftPanel({ aw }: { aw: AwardView }) {
+  useEffect(() => {
+    const t = setTimeout(() => play("shima_answer"), 700);
+    return () => clearTimeout(t);
+  }, []);
+  return (
+    <div class="sh-gift">
+      <i class="sh-gift-paper" aria-hidden="true" />
+      <div class="sh-gift-in">
+        <svg viewBox="0 0 210 200" aria-hidden="true">
+          <g fill="none" stroke="#000" stroke-width="8" stroke-linecap="round">
+            <path d="M70 58c-14-16 12-24 0-46M100 54c-14-16 12-24 0-46M130 58c-14-16 12-24 0-46" stroke-width="6" />
+            <path d="M160 96c44-8 40 56-12 50" stroke-width="11" />
+            <path d="M36 78h130c0 62-18 88-65 88s-65-26-65-88Z" fill="#fff" />
+            <ellipse cx="101" cy="80" rx="65" ry="15" fill="#2a1408" />
+            <path d="M16 182h170" stroke-width="12" />
+          </g>
+          <path d="M52 106c4 24 12 36 26 44" stroke="#000" stroke-width="5" fill="none" />
+        </svg>
+        {aw.giver && leadsIn(aw.giver) && <p class="sh-gift-by sh-gift-lead"><b>{aw.giver}</b></p>}
+        <Prize text={aw.prize} cls="" />
+        {aw.giver && !leadsIn(aw.giver) && <p class="sh-gift-by">ご提供<b>{aw.giver}</b></p>}
+      </div>
+    </div>
+  );
 }
 
 function Prize({ text, cls }: { text: string; cls: string }) {

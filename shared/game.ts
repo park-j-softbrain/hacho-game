@@ -325,6 +325,11 @@ export type GameState = {
   shimaAdjust?: Record<number, number>; // the 島耕作特別賞's specialAdjust
   prize?: string; // 特別賞の賞品, shown on the projector
   shimaPrize?: string; // 島耕作特別賞の賞品, the same; missing or empty: none is shown
+  placePrizes?: Partial<Record<1 | 2 | 3, string>>; // the podium's 賞品, by place; missing or empty: none is shown
+  givers?: Partial<Record<Award, string>>; // who gave the 特別賞's and the 島耕作特別賞's 賞品, as it is to be read
+  // The 賞品 is on the projector: of the podium place just named, or, before its question, of the award just begun.
+  // Any next step of the finale puts it away.
+  gift?: boolean;
   // When the drumroll for the podium place now out (or the 特別賞 winner, at specialStep 3) began; missing
   // when no drumroll is going. The roll runs until the admin stops it, and only then is the place named.
   drum?: number;
@@ -346,6 +351,18 @@ export function placesNamed(s: GameState): number {
 // title until that place's drumroll starts.
 const beforeLast = (s: GameState) => (s.shown ?? 0) === podium(s).length - 1;
 const shimaOn = (s: GameState) => (s.shimaStep ?? 0) > 0 && (s.shown ?? 0) < podium(s).length;
+
+// The 賞品 that can be shown now (whether or not it already is): the podium's come after the place is named, the two awards'
+// after their title and before their question. null: there is none for this step, or it isn't filled in.
+export type Gift = { kind: Award | "place"; rank: number; text: string; giver: string };
+export const prizeOf = (s: GameState, k: Award) => (k === "special" ? (s.prize ?? DEFAULT_PRIZE) : (s.shimaPrize ?? ""));
+export function giftNow(s: GameState): Gift | null {
+  if (s.phase !== "finale" || s.drum != null || s.credits != null) return null;
+  const k: Award | null = (s.specialStep ?? 0) > 0 ? "special" : shimaOn(s) ? "shima" : null;
+  if (k) return awardStep(s, k) === 1 && prizeOf(s, k) ? { kind: k, rank: 0, text: prizeOf(s, k), giver: s.givers?.[k] ?? "" } : null;
+  const rank = podium(s)[(s.shown ?? 0) - 1]?.rank as 1 | 2 | 3 | undefined, text = rank && s.placePrizes?.[rank];
+  return text ? { kind: "place", rank, text, giver: "" } : null;
+}
 
 export const STATE_VERSION = 3;
 
@@ -706,9 +723,10 @@ export type AdminMsg =
   | { t: "credits"; on: boolean } // the ending, after every place is named: each table's best moment
   | { t: "demo"; tables: number[] } // デモモード: these tables are there without a phone (all of them, again every few seconds; [] ends it)
   | { t: "demoAnswer"; n: number; m: TableMsg } // what one of them sends; dropped if the table has a phone after all
+  | { t: "gift" } // show the 賞品 of what was just announced (giftNow)
   | { t: "drumStop" } // stop the drumroll and name the place (or the 特別賞 winner)
   | { t: "addTime"; seconds: number }
-  | { t: "settings"; title?: string; tableCount?: number; hideTotals?: boolean; prize?: string; shimaPrize?: string }
+  | { t: "settings"; title?: string; tableCount?: number; hideTotals?: boolean; prize?: string; shimaPrize?: string; placePrizes?: Partial<Record<1 | 2 | 3, string>>; givers?: Partial<Record<Award, string>> }
   | { t: "rename"; n: number; name: string }
   | { t: "adjust"; n: number; delta: number }
   | { t: "setScore"; n: number; score: number }
@@ -846,6 +864,7 @@ export function applyAdmin(s: GameState, m: AdminMsg, now: number): string | und
       s.shown = 0;
       s.specialStep = 0;
       s.shimaStep = 0;
+      delete s.gift;
       delete s.drum;
       delete s.credits;
       return;
@@ -880,6 +899,7 @@ export function applyAdmin(s: GameState, m: AdminMsg, now: number): string | und
       if (step === SPECIAL_STEPS - 1 && specialTie(rows)) return `${name}が同点です。調整してから発表してください`;
       s[STEP_KEY[k]] = step + 1;
       delete s.credits;
+      delete s.gift;
       if (step + 1 === SPECIAL_STEPS) s.drum = now;
       return;
     }
@@ -891,8 +911,13 @@ export function applyAdmin(s: GameState, m: AdminMsg, now: number): string | und
       if (s.phase !== "finale" || placesNamed(s) < podium(s).length) return "エンディングは、1位を発表したあとに流せます";
       if (s.drum != null) return "ドラムロール中です。先に「ドラムロールを止める」を押してください";
       s.credits = now;
+      delete s.gift;
       return;
     }
+    case "gift":
+      if (!giftNow(s)) return "いま発表できる賞品はありません";
+      s.gift = true;
+      return;
     case "drumStop": {
       if (s.phase !== "finale" || s.drum == null) return "ドラムロールは鳴っていません";
       if (now - s.drum < DRUM_MIN_MS) return "ドラムロールが始まったばかりです。もう少し待ってから止めてください";
@@ -919,6 +944,7 @@ export function applyAdmin(s: GameState, m: AdminMsg, now: number): string | und
         return "先に島耕作特別賞を発表してください";
       s.shown = (s.shown ?? 0) + 1;
       s.drum = now;
+      delete s.gift;
       return;
     }
     case "addTime":
@@ -933,6 +959,8 @@ export function applyAdmin(s: GameState, m: AdminMsg, now: number): string | und
       if (m.hideTotals !== undefined) s.hideTotals = !!m.hideTotals;
       if (m.prize !== undefined) s.prize = clean(m.prize, 40);
       if (m.shimaPrize !== undefined) s.shimaPrize = clean(m.shimaPrize, 40);
+      if (m.placePrizes) s.placePrizes = { 1: clean(m.placePrizes[1], 40), 2: clean(m.placePrizes[2], 40), 3: clean(m.placePrizes[3], 40) };
+      if (m.givers) s.givers = { special: clean(m.givers.special, 40), shima: clean(m.givers.shima, 40) };
       return;
     case "rename":
       setName(s, m.n, m.name);
@@ -1042,6 +1070,7 @@ export function applyAdmin(s: GameState, m: AdminMsg, now: number): string | und
         specialAdjust: {},
         shimaStep: 0,
         shimaAdjust: {},
+        gift: false,
       } satisfies Partial<GameState>);
       return;
   }
@@ -1281,7 +1310,7 @@ export type View = {
   // drumming: a drumroll is going (for the last place out, or for the 特別賞 winner); until it stops, the
   // last place's tables are left out for everyone but the admin
   // ranks: the places there are (3位 is missing when two tables share 2位), for the empty steps
-  finale?: { total: number; shown: number; places: Place[]; drumming: boolean; ranks: number[] };
+  finale?: { total: number; shown: number; places: Place[]; drumming: boolean; ranks: number[]; gift?: { rank: number; text: string } };
   // 特別賞 on the projector, once the admin has started it after the podium
   // the ending: when it began (server time), and each table's best moment
   credits?: { at: number; moments: Moment[] };
@@ -1297,6 +1326,9 @@ export type View = {
     results: Record<string, RoundResult>; // every revealed question, for looking back at who sent first
     prize: string;
     shimaPrize: string;
+    placePrizes: Partial<Record<1 | 2 | 3, string>>;
+    givers: Partial<Record<Award, string>>;
+    gift: (Gift & { shown: boolean }) | null; // the 賞品 this step has
     // the 特別賞 question's closest tables (all of them, closest first), whether the first ones are tied,
     // and how far the announcement has gone
     special: AdminAward | null;
@@ -1311,6 +1343,8 @@ export type AwardView = {
   prompt: string;
   target: string; // the 正解 as text: "15,960日"
   prize: string;
+  giver: string; // who gave it; empty: not said
+  intro: boolean; // step 1, and the 賞品 is being shown with its giver
   winner?: { n: number; name: string; miss: string }; // step 3, once its drumroll has stopped
   // step 3, when several tables are equally close: they fight during the drumroll. In the order of their numbers
   // until it stops, then the fastest (the winner) first, with the time each took to press 回答
@@ -1462,6 +1496,8 @@ export function buildView(s: GameState, viewer: Viewer, online: Set<number>, now
     const named = Math.min(placesNamed(s), places.length);
     const out = places.slice(0, shown).map((p, i) => (i < named ? p : { rank: p.rank, tables: p.tables.map(() => ({ n: 0, name: "", score: 0 })) }));
     view.finale = { total: places.length, shown, places: viewer.role === "admin" ? places : out, drumming: s.drum != null, ranks: places.map((p) => p.rank) };
+    const gift = s.gift ? giftNow(s) : null;
+    if (gift?.kind === "place") view.finale.gift = { rank: gift.rank, text: gift.text };
     // the 特別賞 leaves the projector for it
     const ending = s.credits != null;
     if (ending) view.credits = { at: s.credits!, moments: viewer.role === "table" ? [] : bestMoments(s) };
@@ -1475,7 +1511,9 @@ export function buildView(s: GameState, viewer: Viewer, online: Set<number>, now
         step,
         prompt: sq.prompt,
         target: formatValue(sq.target, sc.unit),
-        prize: k === "special" ? (s.prize ?? DEFAULT_PRIZE) : (s.shimaPrize ?? ""),
+        prize: prizeOf(s, k),
+        giver: s.givers?.[k] ?? "",
+        intro: gift?.kind === k,
         drumming: step >= 3 && s.drum != null,
       };
       const duel = step >= 3 ? specialDuel(rows) : null;
@@ -1500,6 +1538,7 @@ export function buildView(s: GameState, viewer: Viewer, online: Set<number>, now
     if (spread) view.me.band = spread.bandOf[n];
   }
   if (viewer.role === "admin") {
+    const gift = giftNow(s);
     view.admin = {
       questions: s.questions.map((x) => ({ ...x, done: !!s.results[x.id] })),
       tableCount: s.tableCount,
@@ -1510,6 +1549,9 @@ export function buildView(s: GameState, viewer: Viewer, online: Set<number>, now
       results: s.results,
       prize: s.prize ?? DEFAULT_PRIZE,
       shimaPrize: s.shimaPrize ?? "",
+      placePrizes: s.placePrizes ?? {},
+      givers: s.givers ?? {},
+      gift: gift && { ...gift, shown: !!s.gift },
       special: adminSpecial(s, "special"),
       shima: adminSpecial(s, "shima"),
       average: averageTotal(s, s.qid ?? undefined),

@@ -1,0 +1,37 @@
+/* the words under the present that opens at the 表彰式 */
+.gw { position: absolute; z-index: 2; top: calc(57 * var(--sh)); width: calc(27 * var(--sw)); display: flex; flex-direction: column; align-items: center; text-align: center; pointer-events: none; opacity: 0; font-family: var(--serif); }
+.gw-right { right: calc(5 * var(--sw)); }
+.gw-left { left: calc(5 * var(--sw)); }
+.gw.on { opacity: 1; animation: gw-pop 0.5s cubic-bezier(0.2, 1.6, 0.5, 1); }
+.gw span { position: relative; z-index: 1; margin-bottom: calc(-1.5 * var(--sh)); padding: 0.2em 1em; border-radius: 9em; font: 800 calc(3 * var(--sh)) / 1.3 var(--serif); color: #3a2200; background: linear-gradient(#fff0b8, #f0b93a); }
+.gw b { box-sizing: border-box; max-width: 100%; max-height: calc(19 * var(--sh)); padding: calc(2.4 * var(--sh)) calc(2.6 * var(--sh)) calc(1.4 * var(--sh)); border: calc(0.35 * var(--sh)) solid #f0c65a; border-radius: calc(2 * var(--sh)); font: 800 calc(5 * var(--sh)) / 1.25 var(--serif); color: #fff3cf; background: #0c1638e6; word-break: auto-phrase; text-wrap: balance; }
+.gw b.long { font-size: calc(3.7 * var(--sh)); padding-bottom: calc(1.8 * var(--sh)); }
+@keyframes gw-pop { from { opacity: 0; scale: 0.5; } }
+
+/* 特別賞: the prize, and who gave it */
+.mg-gift { display: flex; flex-direction: column; align-items: center; opacity: 0; text-align: center; }
+.mg-gift.on { opacity: 1; animation: gw-pop 0.5s cubic-bezier(0.2, 1.6, 0.5, 1); }
+.mg-gift p { margin: 0; }
+.mg-gift .mg-gift-name { width: calc(165 * var(--sh)); max-width: 96vw; white-space: nowrap; font: 800 calc(9 * var(--sh)) / 1.3 var(--serif); }
+.mg-gift .mg-giver { margin-top: calc(0.6 * var(--sh)); font: 700 calc(3.6 * var(--sh)) / 1.3 var(--serif); color: #e9e0ff; text-shadow: 0 0 0.4em #120a3a; animation: gw-pop 0.5s 0.9s both; }
+.mg-giver b { margin-left: 0.6em; font-size: 1.75em; color: #fff; }
+
+/* 島耕作特別賞: the same as a manga panel, sliding in over the title's left */
+.sh-gift { position: absolute; z-index: 5; inset: 0 40% 0 0; }
+.sh-gift-paper { position: absolute; inset: 0; background: #000; clip-path: polygon(0 0, 100% 0, 91% 100%, 0 100%); animation: sh-gift-in 0.28s both cubic-bezier(0.2, 0.9, 0.3, 1); }
+.sh-gift-paper::before { content: ""; position: absolute; inset: 0.45cqw; clip-path: polygon(0 0, 99.6% 0, 90.6% 100%, 0 100%); background: radial-gradient(ellipse at 48% 45%, #fff 46%, #fff0 76%), repeating-conic-gradient(from 3deg at 48% 42%, #000 0 0.7deg, #fff 0.7deg 5deg); }
+@keyframes sh-gift-in { from { translate: -75cqw 0; } }
+.sh-gift-in { position: absolute; inset: 1.4cqw 9% 1.4cqw 2%; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 1.4cqw; }
+.sh-gift-in p { margin: 0; }
+.sh-gift svg { width: 19cqw; height: 18cqw; animation: sh-gift-slam 0.42s 0.35s both cubic-bezier(0.6, 0, 0.9, 0.5); }
+@keyframes sh-gift-slam { from { translate: 60cqw -34cqw; scale: 3; rotate: 50deg; } }
+.sh-gift .sh-prize { position: static; width: 100%; box-sizing: border-box; font-size: 3.5cqw; animation: sh-punch 0.4s 1s both cubic-bezier(0.2, 1.8, 0.5, 1); }
+.sh-gift-by { max-width: 100%; box-sizing: border-box; padding: 0.8cqw 2.2cqw; background: #000; color: #fff; font-size: 2.2cqw; line-height: 1.35; transform: skewX(-8deg); animation: sh-punch 0.4s 1.8s both cubic-bezier(0.2, 1.8, 0.5, 1); }
+.sh-gift-by b { margin-left: 0.7em; font-weight: 400; font-size: 1.55em; }
+.sh-gift-by.sh-gift-lead { margin-bottom: -0.7cqw; animation-delay: 0.85s; }
+.sh-gift-lead b { margin: 0; }
+.mg-gift.more .mg-gift-name { font-size: calc(7.6 * var(--sh)); line-height: 1.2; }
+.mg-gift.more .mg-giver { margin-top: 0; font-size: calc(2.9 * var(--sh)); }
+.mg-gift .mg-gift-more { margin-top: calc(0.4 * var(--sh)); opacity: 0; font: 800 calc(3.6 * var(--sh)) / 1.2 var(--serif); color: #ffd9de; text-shadow: 0 0 0.4em #120a3a; }
+.mg-gift .mg-gift-more.on { opacity: 1; animation: gw-pop 0.5s cubic-bezier(0.2, 1.6, 0.5, 1); }
+.mg-gift-more b { margin-left: 0.5em; font-size: 1.75em; color: #fff; }

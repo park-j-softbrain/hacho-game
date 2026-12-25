@@ -1,3 +1,4 @@
+import { GiftWords } from "../GiftWords";
 import { MissScale } from "../MissScale";
 import { useEffect, useRef, useState } from "preact/hooks";
 import { endLabel } from "../../shared/color";
@@ -88,6 +89,7 @@ export function ScreenPage() {
       {view.phase === "kickoff" && <Kickoff view={view} />}
       {round && <Round view={view} stage={stage} pittari={pittari} />}
       {view.phase === "finale" && view.finale && <Finale view={view} />}
+      {view.finale?.gift && <GiftWords key={view.finale.gift.rank} rank={view.finale.gift.rank} text={view.finale.gift.text} />}
       {view.phase === "scores" && view.secret && view.spread && <GapBoard view={view} />}
       {view.phase === "scores" && view.board && (
         <ScoreChart view={view} board={view.board} />
