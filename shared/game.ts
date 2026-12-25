@@ -66,9 +66,10 @@ export function isCorrectText(answer: string, text: string): boolean {
 
 // Whether a table got a free question right, from the result a page is sent. Not from its points: with avg
 // they are 0 for everyone while no table has a total yet.
-export function gotRight(result: { answer?: string; texts?: Record<number, string> } | undefined, n: number): boolean {
+// judged: the tables whose right or wrong the admin set by hand, which wins over the keywords.
+export function gotRight(result: { answer?: string; texts?: Record<number, string>; judged?: Record<number, boolean> } | undefined, n: number): boolean {
   const text = result?.texts?.[n];
-  return text !== undefined && isCorrectText(result!.answer ?? "", text);
+  return text !== undefined && (result!.judged?.[n] ?? isCorrectText(result!.answer ?? "", text));
 }
 
 // seconds and worth may be left out: they fall back to DEFAULT_SECONDS and DEFAULT_WORTH.
@@ -302,6 +303,8 @@ export type GameState = {
   adjust: Record<number, number>; // manual bonus / penalty per table
   results: Record<string, RoundResult>; // by question id, written at reveal
   played: string[]; // question ids in the order they were revealed (last = latest)
+  // free questions: right or wrong set by hand for a table, by question id. Asking the question again clears its own.
+  judged?: Record<string, Record<number, boolean>>;
   phase: Phase;
   qid: string | null; // current question
   startedAt: number;
@@ -377,7 +380,7 @@ function round1(x: number): number {
 function scoreRound(s: GameState, q: Question, answers: Record<number, number>, texts?: Record<number, string>, minus = 0): Record<number, number> {
   const points: Record<number, number> = {};
   for (const n of tableNumbers(s)) {
-    if (isFree(q)) points[n] = minus > 0 && texts?.[n] !== undefined && isCorrectText(q.answer!, texts[n]) ? -minus : 0;
+    if (isFree(q)) points[n] = minus > 0 && gotRight({ answer: q.answer, texts, judged: s.judged?.[q.id] }, n) ? -minus : 0;
     else points[n] = n in answers ? pointsFor(q, answers[n]) : missPenalty(q);
   }
   return points;
@@ -656,7 +659,7 @@ export function bestMoments(s: GameState): Moment[] {
       let kind: Moment["kind"];
       const miss = isFree(q) ? 0 : (r.points[n] ?? 0);
       if (isFree(q)) {
-        if (!gotRight({ answer: q.answer, texts: r.texts }, n)) continue;
+        if (!gotRight({ answer: q.answer, texts: r.texts, judged: s.judged?.[id] }, n)) continue;
         kind = "right";
       } else if (!(n in r.answers)) continue;
       else kind = Math.abs(r.answers[n] - q.target) <= half ? "exact" : ranks[n] === 1 ? "best" : miss <= PITTARI ? "near" : "miss";
@@ -689,6 +692,7 @@ export type TableMsg =
 export type AdminMsg =
   | { t: "start"; qid: string }
   | { t: "close" }
+  | { t: "judge"; qid: string; n: number; right: boolean } // a free question, once closed: this table's answer is right (or wrong) whatever the keywords say
   | { t: "reveal" }
   | { t: "scores" }
   | { t: "lobby" }
@@ -779,6 +783,21 @@ export function applyAdmin(s: GameState, m: AdminMsg, now: number): string | und
       s.startedAt = now;
       s.deadline = now + clampInt(q.seconds, MIN_SECONDS, MAX_SECONDS) * 1000;
       s.answers = {};
+      delete s.judged?.[q.id];
+      return;
+    }
+    case "judge": {
+      const q = currentQuestion(s);
+      // a late click must not land on the next question
+      if (!q || q.id !== m.qid || !isFree(q) || (s.phase !== "closed" && s.phase !== "reveal")) return "判定は、自由回答の問題を締め切ったあとに変えられます";
+      const r = s.phase === "reveal" ? s.results[q.id] : undefined;
+      const text = r ? r.texts?.[m.n] : s.answers[m.n]?.text;
+      if (text === undefined) return "このテーブルは回答していません";
+      const judged = { ...s.judged?.[q.id] };
+      if (!!m.right === isCorrectText(q.answer!, text)) delete judged[m.n];
+      else judged[m.n] = !!m.right;
+      s.judged = { ...s.judged, [q.id]: judged };
+      if (r) r.points = scoreRound(s, q, r.answers, r.texts, q.avg ? (r.minus ?? 0) : q.worth);
       return;
     }
     case "close":
@@ -997,6 +1016,7 @@ export function applyAdmin(s: GameState, m: AdminMsg, now: number): string | und
       if (isLive(s, m.id)) return "出題中の問題は削除できません";
       s.questions.splice(i, 1);
       delete s.results[m.id];
+      delete s.judged?.[m.id];
       s.played = (s.played ?? []).filter((id) => id !== m.id);
       if (s.qid === m.id) {
         s.qid = null;
@@ -1010,6 +1030,7 @@ export function applyAdmin(s: GameState, m: AdminMsg, now: number): string | und
         names: {},
         adjust: {},
         results: {},
+        judged: {},
         played: [],
         phase: "lobby",
         qid: null,
@@ -1232,6 +1253,7 @@ export type View = {
     target: number;
     answer?: string; // a free-input question's keywords
     texts?: Record<number, string>; // a free-input question's answers (a phone gets only its own while the totals are hidden)
+    judged?: Record<number, boolean>; // set by hand, over the keywords (a phone gets only its own while the totals are hidden)
     comment?: string;
     points: Record<number, number>;
     ranks: Record<number, number>;
@@ -1271,6 +1293,7 @@ export type View = {
     tableCountLocked: boolean;
     hideTotals: boolean;
     tokens: Record<number, string>;
+    judged: Record<number, boolean>; // the current question's right or wrong set by hand
     results: Record<string, RoundResult>; // every revealed question, for looking back at who sent first
     prize: string;
     shimaPrize: string;
@@ -1396,15 +1419,17 @@ export function buildView(s: GameState, viewer: Viewer, online: Set<number>, now
     let points = r?.points ?? {};
     let roundRank = r ? roundRanks(r) : {};
     let texts = r?.texts;
+    let judged = s.judged?.[q.id] ?? {};
     if (hide && viewer.role === "table") {
       const n = viewer.n;
       points = n in points ? { [n]: points[n] } : {};
       roundRank = n in roundRank ? { [n]: roundRank[n] } : {};
       texts = texts && n in texts ? { [n]: texts[n] } : texts && {};
+      judged = n in judged ? { [n]: judged[n] } : {};
     }
     view.result = {
       target: q.target,
-      ...(isFree(q) ? { answer: q.answer, texts: texts ?? {} } : {}),
+      ...(isFree(q) ? { answer: q.answer, texts: texts ?? {}, judged } : {}),
       comment: q.comment,
       points,
       ranks: roundRank,
@@ -1481,6 +1506,7 @@ export function buildView(s: GameState, viewer: Viewer, online: Set<number>, now
       tableCountLocked: tableCountLocked(s),
       hideTotals: s.hideTotals !== false,
       tokens: viewer.tokens,
+      judged: (s.qid && s.judged?.[s.qid]) || {},
       results: s.results,
       prize: s.prize ?? DEFAULT_PRIZE,
       shimaPrize: s.shimaPrize ?? "",

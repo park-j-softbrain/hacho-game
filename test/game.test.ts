@@ -5,6 +5,7 @@ import {
   scoreOf,
   DAY,
   formatStep,
+  gotRight,
   isCorrectText,
   isoDate,
   MONTH,
@@ -893,6 +894,50 @@ describe("free-input questions", () => {
     applyAdmin(s, { t: "reveal" }, 2000);
     expect(applyAdmin(s, { t: "updateQuestion", id: q.id, question: { ...FREE, answer: "パンケーキ" } }, 3000)).toBeUndefined();
     expect(s.results[q.id].points).toEqual({ 1: 0, 2: -100, 3: 0 });
+  });
+
+  it("lets the admin set a table right or wrong by hand, before and after the reveal", () => {
+    const s = freeStarted();
+    const q = s.questions[0];
+    const judge = (n: number, right: boolean) => applyAdmin(s, { t: "judge", qid: q.id, n, right }, 3000);
+    applyTable(s, 1, { t: "submitText", text: "ホットケーキ" }, 1000);
+    applyTable(s, 2, { t: "submitText", text: "パンケーキ" }, 1000);
+    expect(judge(2, true)).toBeDefined(); // still open
+    applyAdmin(s, { t: "close" }, 2000);
+    expect(judge(2, true)).toBeUndefined();
+    expect(judge(3, true)).toBeDefined(); // it answered nothing
+    expect(applyAdmin(s, { t: "judge", qid: "other", n: 2, right: true }, 3000)).toBeDefined();
+    applyAdmin(s, { t: "reveal" }, 4000);
+    expect(s.results[q.id].points).toEqual({ 1: -100, 2: -100, 3: 0 });
+    const screen = buildView(s, { role: "screen" }, new Set(), 4000).result!;
+    expect([1, 2, 3].map((n) => gotRight(screen, n))).toEqual([true, true, false]);
+    const phone = buildView(s, { role: "table", n: 2 }, new Set(), 4000).result!;
+    expect(gotRight(phone, 2)).toBe(true);
+    expect(phone.judged).toEqual({ 2: true });
+    expect(buildView(s, { role: "table", n: 1 }, new Set(), 4000).result!.judged).toEqual({});
+    // after the reveal the points follow, and going back to what the keywords say leaves nothing set
+    judge(1, false);
+    judge(2, false);
+    expect(s.results[q.id].points).toEqual({ 1: 0, 2: 0, 3: 0 });
+    expect(s.judged![q.id]).toEqual({ 1: false });
+    // editing the question keeps it; asking it again starts clean
+    applyAdmin(s, { t: "updateQuestion", id: q.id, question: { ...FREE, answer: "ケーキ" } }, 5000);
+    expect(s.results[q.id].points).toEqual({ 1: 0, 2: -100, 3: 0 });
+    applyAdmin(s, { t: "start", qid: q.id }, 6000);
+    expect(s.judged![q.id]).toBeUndefined();
+  });
+
+  it("keeps the average an avg question took off when a table is judged after the reveal", () => {
+    const s = initialState([{ ...FREE, worth: undefined }]);
+    s.tableCount = 2;
+    s.adjust = { 1: 30, 2: 60 };
+    const q = s.questions[0];
+    applyAdmin(s, { t: "start", qid: q.id }, 0);
+    applyTable(s, 1, { t: "submitText", text: "ホットケーキ" }, 1000);
+    applyTable(s, 2, { t: "submitText", text: "パンケーキ" }, 1000);
+    applyAdmin(s, { t: "reveal" }, 2000);
+    applyAdmin(s, { t: "judge", qid: q.id, n: 2, right: true }, 3000);
+    expect(s.results[q.id].points).toEqual({ 1: -45, 2: -45 });
   });
 });
 

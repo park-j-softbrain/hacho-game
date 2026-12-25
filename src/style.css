@@ -2454,6 +2454,20 @@ button.round-fill {
 }
 
 /* the 回答状況 table's 送信順 column: "8着" over its seconds, kept narrow so team names keep their room */
+.admin-table td.judge {
+  white-space: nowrap;
+}
+
+.admin-table td.judge button {
+  padding: 4px 12px;
+  font-size: 0.85rem;
+}
+
+.admin-table td.judge small {
+  display: block;
+  margin-top: 2px;
+}
+
 .admin-table td.send-order {
   white-space: nowrap;
   line-height: 1.15;

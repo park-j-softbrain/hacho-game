@@ -369,7 +369,7 @@ function Console({ k, onLogout }: { k: string; onLogout: () => void }) {
         <div class="admin-main">
           <Controls view={view} send={send} />
           <Demo view={view} send={send} />
-          <Answers view={view} />
+          <Answers view={view} send={send} />
         </div>
         <Scores view={view} send={send} />
       </div>
@@ -727,7 +727,7 @@ function freeMinusText(view: View, q: Question): string {
   return `正解したテーブルは、正解発表のときの全テーブルの合計の平均（今なら${fmt(view.admin!.average)}点）が合計からひかれます。`;
 }
 
-function Answers({ view }: { view: View }) {
+function Answers({ view, send }: { view: View; send: Send }) {
   const answers = new Map((view.answers ?? []).map((a) => [a.n, a]));
   const q = view.admin!.questions.find((x) => x.id === view.qid);
   const showRound =
@@ -743,7 +743,9 @@ function Answers({ view }: { view: View }) {
   const values = [...answers.values()].map((a) => a.v);
   const sc = scaleOf(q);
   const free = isFree(q);
-  const right = (a?: { text?: string }) => free && !!a?.text && isCorrectText(q.answer!, a.text);
+  const byHand = view.admin!.judged;
+  const right = (a?: { n: number; text?: string }) => free && !!a?.text && (byHand[a.n] ?? isCorrectText(q.answer!, a.text));
+  const canJudge = view.phase !== "open"; // until then the answer can still change
   const u = (v: number) => fmtOn(sc, v);
   return (
     <section class="panel">
@@ -758,7 +760,10 @@ function Answers({ view }: { view: View }) {
           <div class="answers-dial">
             <p class="small">
               自由回答の問題です。回答が「{q.answer}」の言葉を含めば正解です（全角・半角、カタカナ・ひらがなの違いは問いません）。
-              {freeMinusText(view, q)}判定がおかしいときは、スコアの点数をクリックして直せます。
+              {freeMinusText(view, q)}
+            </p>
+            <p class="small">
+              <b>判定は、締め切ったあとにテーブルごとに変えられます。</b>正解発表の前に変えておくと、スクリーンには直した判定で出ます。発表のあとに変えても、点数は計算し直されます。
             </p>
             <div class="answers-stats">
               <div class="stat">
@@ -834,6 +839,7 @@ function Answers({ view }: { view: View }) {
                 <th>卓</th>
                 <th>チーム</th>
                 <th>回答</th>
+                {free && <th>判定</th>}
                 <th>状態</th>
                 <th>送信順</th>
                 {view.result && <th>{free ? "点数" : "ズレ"}</th>}
@@ -856,6 +862,24 @@ function Answers({ view }: { view: View }) {
                     <td class={free ? "" : "display num"}>
                       {free ? (a?.text ? `${right(a) ? "◯ " : "× "}${a.text}` : "—") : a ? u(a.v) : "—"}
                     </td>
+                    {free && (
+                      <td class="judge">
+                        {a?.text ? (
+                          <button
+                            class="secondary"
+                            disabled={!canJudge}
+                            title={canJudge ? undefined : "締め切ると変えられます"}
+                            aria-label={`${t.name}を${right(a) ? "不正解" : "正解"}にする`}
+                            onClick={() => send({ t: "judge", qid: q.id, n: t.n, right: !right(a) })}
+                          >
+                            {right(a) ? "不正解にする" : "正解にする"}
+                          </button>
+                        ) : (
+                          "—"
+                        )}
+                        {t.n in byHand && <small>手動で変更</small>}
+                      </td>
+                    )}
                     <td>
                       <span
                         class={`status ${a ? (a.submitted ? "status-sent" : "status-unsent") : "status-none"}`}
