@@ -32,7 +32,7 @@ import {
   snap,
   tableCountLocked,
   arrivalOrder,
-  bestMoments,
+  feats,
   roundRanks,
   standings,
   type GameState,
@@ -1448,7 +1448,7 @@ describe("the ending", () => {
     return s;
   };
 
-  it("finds each table its best moment, and never the practice question's", () => {
+  it("finds what each table did best, and never on the practice question", () => {
     const s = game();
     play(s, 3, { 1: 10, 2: 10, 3: 10, 4: 10, 5: 10 });
     play(s, 0, { 1: 50, 2: 60, 3: 90, 4: 70 });
@@ -1457,9 +1457,36 @@ describe("the ending", () => {
     applyTable(s, 3, { t: "submitText", text: "雪" }, 0);
     applyTable(s, 4, { t: "submitText", text: "雨" }, 0);
     applyAdmin(s, { t: "reveal" }, 0);
-    expect(bestMoments(s).map((m) => [m.n, m.kind, m.prompt, m.miss])).toEqual([
-      [1, "exact", "A", 0], [2, "best", "B", 4], [3, "right", "C", 0], [4, "miss", "A", 20], [5, "none", "", 0],
+    const { list, totals } = feats(s);
+    expect(list.map((f) => [f.n, f.kind, f.rank, f.v])).toEqual([
+      [1, "exact", 1, 1], [2, "closest", 1, 1], [3, "flash", 1, 0], [4, "fast", 1, 0], [5, "none", 0, 0],
     ]);
+    expect(totals).toEqual({ tables: 4, questions: 3, exact: 1 });
+  });
+
+  it("ranks the tables truly on the whole game", () => {
+    const s = initialState(Array.from({ length: 6 }, (_, i) => ({ prompt: `Q${i}`, left: "0%", right: "100%", target: 50, worth: 100 })));
+    s.tableCount = 6;
+    // how far off each table is on each question, and how many seconds it takes
+    const off: Record<number, number[]> = { 1: [0, 0, 30, 1, 40, 30], 2: [40, 40, 40, 2, 2, 2], 3: [12, 12, 12, 12, 12, 12], 4: [20, 20, 20, 30, 35, 20], 5: [25, 25, 25, 31, 30, 25], 6: [30, 30, 30, 35, 36, 45] };
+    const secs: Record<number, number> = { 1: 20, 2: 21, 3: 22, 4: 5, 5: 40, 6: 23 };
+    s.questions.forEach((q, i) => {
+      const t = i * 100_000;
+      applyAdmin(s, { t: "start", qid: q.id }, t);
+      for (const n of [1, 2, 3, 4, 5, 6]) applyTable(s, n, { t: "submit", v: 50 + off[n][i] }, t + secs[n] * 1000);
+      applyAdmin(s, { t: "close" }, t + 50_000);
+      applyAdmin(s, { t: "reveal" }, t + 50_000);
+    });
+    const { list } = feats(s);
+    expect(list.map((f) => [f.n, f.kind, f.rank, f.v])).toEqual([
+      [1, "exact", 1, 2], [2, "rally", 1, 3], [3, "steady", 1, 12], [4, "fast", 1, 5], [5, "slow", 1, 40], [6, "slow", 2, 23],
+    ]);
+  });
+
+  it("says who won what", () => {
+    const s = game();
+    play(s, 0, { 1: 50, 2: 60, 3: 90, 4: 70, 5: 30 });
+    expect(feats(s).list.map((f) => f.won.join())).toEqual(["優勝", "2位", "", "3位", "3位"]);
   });
 
   it("starts only once 1位 is named, and goes with the next 全問終了", () => {
@@ -1475,8 +1502,8 @@ describe("the ending", () => {
     }
     expect(applyAdmin(s, { t: "credits", on: true }, t)).toBeUndefined();
     const view = (role: "screen" | "table") => buildView(s, role === "table" ? { role, n: 1 } : { role }, new Set(), t);
-    expect(view("screen").credits).toMatchObject({ at: t, moments: { length: 5 } });
-    expect(view("table").credits!.moments).toEqual([]); // the phones don't get the others' results
+    expect(view("screen").credits).toMatchObject({ at: t, feats: { length: 5 }, totals: { questions: 1 } });
+    expect(view("table").credits!.feats).toEqual([]); // the phones don't get the others' results
     applyAdmin(s, { t: "credits", on: false }, t);
     expect(view("screen").credits).toBeUndefined();
     applyAdmin(s, { t: "credits", on: true }, t);

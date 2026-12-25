@@ -13,11 +13,16 @@
 .end-roll::before { content: ""; position: absolute; inset: 0; background: linear-gradient(90deg, #020a1e00, #020a1ea8 30%, #020a1ea8 80%, #020a1e00); }
 .end-list { position: absolute; left: 0; right: 0; top: 0; padding: 0 calc(3 * var(--sw)); animation: end-roll linear both; will-change: transform; }
 .end-one { padding: calc(3.6 * var(--sh)) 0; }
-.end-one h3 { font: 800 calc(6.4 * var(--sh)) / 1.25 var(--serif); overflow-wrap: anywhere; }
-.end-one p { font: 700 calc(3 * var(--sh)) / 1.4 var(--font); color: #cfdcf8; text-wrap: balance; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; }
-.end-one b { display: block; font-size: calc(4.8 * var(--sh)); line-height: 1.4; color: #ffd777; }
-.end .miss b, .end .none b { color: #ffe9bd; }
-
+.end-one h3 { font: 800 calc(6.4 * var(--sh)) / 1.25 var(--serif); overflow-wrap: anywhere; text-wrap: balance; }
+.end-one p { font: 700 calc(3.3 * var(--sh)) / 1.4 var(--font); color: #cfdcf8; text-wrap: balance; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; }
+.end-one b { display: block; font-style: normal; font-size: calc(4.8 * var(--sh)); line-height: 1.4; color: #ffd777; }
+.end .none b { color: #ffe9bd; }
+.end-one b i { display: inline-block; margin-left: 0.6em; padding: 0.05em 0.7em; border-radius: 99em; font: 800 calc(2.7 * var(--sh)) / 1.5 var(--font); color: #14214a; background: linear-gradient(#fff1bd, #f7c95c); vertical-align: 0.18em; white-space: nowrap; }
+.end-won { display: flex; flex-wrap: wrap; justify-content: center; gap: 0.5em; margin-bottom: calc(0.6 * var(--sh)); font: 800 calc(2.8 * var(--sh)) / 1.5 var(--font); }
+.end-won i { font-style: normal; padding: 0.05em 0.8em; border-radius: 99em; color: #fff; background: #b3202c; border: 0.08em solid #ffd777; }
+.end-title p { font: 700 calc(4 * var(--sh)) / 1.7 var(--serif); margin-top: calc(2.4 * var(--sh)); color: #fff; }
+.end-title p span { display: block; }
+.end-title em { font-style: normal; font-weight: 800; font-size: 1.5em; color: #ffd777; margin: 0 0.12em; }
 
 .end-last { justify-content: flex-end; padding-bottom: calc(5 * var(--sh)); box-sizing: border-box; animation: end-in 2.4s both; }
 .end-last::before { content: ""; position: absolute; z-index: -1; left: -50vw; right: -50vw; bottom: -50vh; height: calc(42 * var(--sh) + 50vh); background: linear-gradient(#020a1e00, #020a1ec4 calc(20 * var(--sh))); }

@@ -349,7 +349,7 @@ export type GameState = {
   // When the drumroll for the podium place now out (or the 特別賞 winner, at specialStep 3) began; missing
   // when no drumroll is going. The roll runs until the admin stops it, and only then is the place named.
   drum?: number;
-  credits?: number; // when the ending (every table's best moment) began; missing when it isn't on
+  credits?: number; // when the ending (what every table did best) began; missing when it isn't on
 };
 
 export const DEFAULT_PRIZE = "東京ディズニーランド ペアチケット";
@@ -678,29 +678,120 @@ export function pittariTurn(s: GameState, id: string): 0 | 1 | undefined {
 }
 
 // ---- the ending ----
-// One good moment for each table, so that nobody goes home without one: on the 正解, else the closest of all, else
-// within a point, else a free question it got right, else its smallest miss.
-export type Moment = { n: number; name: string; kind: "exact" | "best" | "near" | "right" | "miss" | "none"; prompt: string; miss: number };
-const MOMENT_ORDER: Moment["kind"][] = ["exact", "best", "near", "right", "miss", "none"];
-export function bestMoments(s: GameState): Moment[] {
-  const all = new Map<number, Moment>(tableNumbers(s).map((n) => [n, { n, name: nameOf(s, n), kind: "none", prompt: "", miss: 0 }]));
-  for (const id of scoredOrder(s)) {
+// What each table did best over the whole game, so that nobody goes home without one. Every table is ranked on
+// each of the things below among all of them, and gets the one it ranks highest in; the ranks shown are true.
+export type FeatKind = "exact" | "closest" | "rally" | "steady" | "streak" | "flash" | "fast" | "slow" | "good" | "none";
+export type Feat = { n: number; name: string; kind: FeatKind; rank: number; tied: boolean; v: number; prompt?: string; won: string[] };
+export type Totals = { tables: number; questions: number; exact: number };
+const FEAT_TOP = 5; // below this place a table gets its best single question instead, when that one is better
+
+type Row = { n: number; v: number; prompt?: string };
+
+export function feats(s: GameState): { list: Feat[]; totals: Totals } {
+  const ns = tableNumbers(s);
+  const played = scoredOrder(s).flatMap((id) => {
     const q = s.questions.find((x) => x.id === id), r = s.results[id];
-    if (!q || !r) continue;
-    const ranks = roundRanks(r), half = isFree(q) ? 0 : (scaleOf(q).step / 2) * (1 + 1e-9);
-    for (const [n, was] of all) {
-      let kind: Moment["kind"];
-      const miss = isFree(q) ? 0 : (r.points[n] ?? 0);
-      if (isFree(q)) {
-        if (!gotRight({ answer: q.answer, texts: r.texts, judged: s.judged?.[id] }, n)) continue;
-        kind = "right";
-      } else if (!(n in r.answers)) continue;
-      else kind = Math.abs(r.answers[n] - q.target) <= half ? "exact" : ranks[n] === 1 ? "best" : miss <= PITTARI ? "near" : "miss";
-      const by = MOMENT_ORDER.indexOf(kind) - MOMENT_ORDER.indexOf(was.kind);
-      if (by < 0 || (by === 0 && miss < was.miss)) all.set(n, { n, name: was.name, kind, prompt: q.prompt, miss });
+    return q && r ? [{ q, r }] : [];
+  });
+  const dials = played.filter(({ q }) => !isFree(q));
+  const count = () => new Map<number, number>(ns.map((n) => [n, 0]));
+  const add = (m: Map<number, number>, n: number) => void (m.has(n) && m.set(n, m.get(n)! + 1));
+  const rowsOf = (m: Map<number, number>, least: number): Row[] => [...m].filter(([, v]) => v >= least).map(([n, v]) => ({ n, v }));
+
+  const exact = count(), closest = count(), run = count(), streak = count();
+  const good = new Map<number, Row & { rank: number }>(); // each table's best single question
+  for (const { q, r } of played) {
+    if (isFree(q)) {
+      for (const n of ns) run.set(n, 0);
+      continue;
+    }
+    const half = (scaleOf(q).step / 2) * (1 + 1e-9), ranks = roundRanks(r);
+    const mean = ns.reduce((sum, n) => sum + (r.points[n] ?? 0), 0) / Math.max(1, ns.length);
+    for (const n of ns) {
+      const there = n in r.answers, miss = r.points[n] ?? 0;
+      if (there && Math.abs(r.answers[n] - q.target) <= half) add(exact, n);
+      if (there && ranks[n] === 1) add(closest, n);
+      run.set(n, there && miss < mean ? run.get(n)! + 1 : 0);
+      streak.set(n, Math.max(streak.get(n)!, run.get(n)!));
+      const was = good.get(n);
+      if (there && (!was || ranks[n] < was.rank)) good.set(n, { n, v: ranks[n], rank: ranks[n], prompt: q.prompt });
     }
   }
-  return [...all.values()];
+
+  // how long they took, for the tables that pressed 回答 on at least half of the questions
+  const timed = played.filter(({ r }) => r.startedAt !== undefined);
+  const secs: Row[] = ns.flatMap((n) => {
+    const took = timed.filter(({ r }) => r.at?.[n] !== undefined).map(({ r }) => Math.max(0, r.at![n] - r.startedAt!) / 1000);
+    return took.length > 0 && took.length * 2 >= played.length ? [{ n, v: round1(took.reduce((x, y) => x + y, 0) / took.length) }] : [];
+  });
+
+  // the worst miss of the tables that answered every dial question
+  const steady: Row[] = dials.length < 3 ? [] : ns.filter((n) => dials.every(({ r }) => n in r.answers)).map((n) => ({ n, v: Math.max(...dials.map(({ r }) => r.points[n] ?? 0)) }));
+
+  // how many places a table went up from the middle of the game to the end
+  const placeAfter = (k: number) => {
+    const sum = (n: number) => round1(played.slice(0, k).reduce((x, { r }) => x + (r.points[n] ?? 0), s.adjust[n] ?? 0));
+    const all = ns.map(sum);
+    return ns.map((_, i) => 1 + all.filter((x) => x < all[i]).length);
+  };
+  const early = placeAfter(Math.floor(played.length / 2)), late = placeAfter(played.length);
+  const rally: Row[] = played.length < 4 ? [] : ns.map((n, i) => ({ n, v: early[i] - late[i] })).filter((x) => x.v >= 2);
+
+  // each table's quickest right answer to a free question
+  const flash = new Map<number, Row>();
+  for (const { q, r } of played) {
+    if (!isFree(q) || r.startedAt === undefined) continue;
+    for (const n of ns) {
+      if (r.at?.[n] === undefined || !gotRight({ answer: q.answer, texts: r.texts, judged: s.judged?.[q.id] }, n)) continue;
+      const v = round1(Math.max(0, r.at[n] - r.startedAt) / 1000), was = flash.get(n);
+      if (!was || v < was.v) flash.set(n, { n, v, prompt: q.prompt });
+    }
+  }
+
+  const found = new Map<number, Feat[]>(ns.map((n) => [n, []]));
+  const rank = (kind: FeatKind, rows: Row[], up: boolean) => {
+    for (const x of rows) {
+      const place = 1 + rows.filter((y) => (up ? y.v > x.v : y.v < x.v)).length;
+      found.get(x.n)!.push({ ...x, name: nameOf(s, x.n), kind, rank: place, tied: rows.filter((y) => y.v === x.v).length > 1, won: [] });
+    }
+  };
+  // in the order they win when a table is equally high in several
+  rank("exact", rowsOf(exact, 1), true);
+  rank("closest", rowsOf(closest, 1), true);
+  rank("rally", rally, true);
+  rank("steady", steady, false);
+  rank("streak", rowsOf(streak, 3), true);
+  rank("flash", [...flash.values()], false);
+  rank("fast", secs, false);
+  rank("slow", secs, true);
+
+  const won = new Map<number, string[]>(ns.map((n) => [n, []]));
+  for (const p of podium(s)) for (const t of p.tables) won.get(t.n)!.push(p.rank === 1 ? "優勝" : `${p.rank}位`);
+  for (const k of ["shima", "special"] as const) {
+    const rows = specialRows(s, k);
+    if (awardStep(s, k) >= SPECIAL_STEPS && rows.length > 0 && !specialTie(rows)) won.get(rows[0].n)!.push(AWARD_NAME[k]);
+  }
+
+  // the tables with the highest place choose first; equally high in several, the one fewer tables have so far
+  const used = new Map<FeatKind, number>(), chosen = new Map<number, Feat>();
+  const top = (n: number) => Math.min(Infinity, ...found.get(n)!.map((f) => f.rank));
+  for (const n of [...ns].sort((a, b) => top(a) - top(b) || a - b)) {
+    const g = good.get(n);
+    let best = found.get(n)!.filter((f) => f.rank === top(n)).sort((a, b) => (used.get(a.kind) ?? 0) - (used.get(b.kind) ?? 0))[0];
+    if (g && (!best || (best.rank > FEAT_TOP && g.rank < best.rank)))
+      best = { n, name: nameOf(s, n), kind: "good", rank: g.rank, tied: false, v: g.v, prompt: g.prompt, won: [] };
+    best ??= { n, name: nameOf(s, n), kind: "none", rank: 0, tied: false, v: 0, won: [] };
+    used.set(best.kind, (used.get(best.kind) ?? 0) + 1);
+    chosen.set(n, { ...best, won: won.get(n)! });
+  }
+  return {
+    list: ns.map((n) => chosen.get(n)!),
+    totals: {
+      tables: ns.filter((n) => played.some(({ r }) => n in r.answers)).length,
+      questions: played.length,
+      exact: [...exact.values()].reduce((x, y) => x + y, 0),
+    },
+  };
 }
 
 export function currentQuestion(s: GameState): Question | null {
@@ -736,7 +827,7 @@ export type AdminMsg =
   | { t: "special"; id: string | null; kind?: Award } // make this question the 特別賞 (or 島耕作特別賞) question (null: none)
   | { t: "specialNext"; kind?: Award } // 特別賞 (or 島耕作特別賞): the next step, after the podium
   | { t: "specialAdjust"; n: number; delta: number; kind?: Award } // tie-break: change a table's 特別賞 miss
-  | { t: "credits"; on: boolean } // the ending, after every place is named: each table's best moment
+  | { t: "credits"; on: boolean } // the ending, after every place is named: what each table did best
   | { t: "demo"; tables: number[] } // デモモード: these tables are there without a phone (all of them, again every few seconds; [] ends it)
   | { t: "demoAnswer"; n: number; m: TableMsg } // what one of them sends; dropped if the table has a phone after all
   | { t: "gift" } // show the 賞品 of what was just announced (giftNow)
@@ -1328,8 +1419,8 @@ export type View = {
   // ranks: the places there are (3位 is missing when two tables share 2位), for the empty steps
   finale?: { total: number; shown: number; places: Place[]; drumming: boolean; ranks: number[]; gift?: { rank: number; text: string } };
   // 特別賞 on the projector, once the admin has started it after the podium
-  // the ending: when it began (server time), and each table's best moment
-  credits?: { at: number; moments: Moment[] };
+  // the ending: when it began (server time), what each table did best, and the whole room's numbers
+  credits?: { at: number; feats: Feat[]; totals?: Totals };
   special?: AwardView;
   shima?: AwardView; // the 島耕作特別賞, just before 1位; gone once 1位's drumroll starts
   admin?: {
@@ -1516,7 +1607,10 @@ export function buildView(s: GameState, viewer: Viewer, online: Set<number>, now
     if (gift?.kind === "place") view.finale.gift = { rank: gift.rank, text: gift.text };
     // the 特別賞 leaves the projector for it
     const ending = s.credits != null;
-    if (ending) view.credits = { at: s.credits!, moments: viewer.role === "table" ? [] : bestMoments(s) };
+    if (ending) {
+      const f = viewer.role === "table" ? null : feats(s);
+      view.credits = { at: s.credits!, feats: f?.list ?? [], ...(f ? { totals: f.totals } : {}) };
+    }
     for (const k of ending ? [] : (["shima", "special"] as const)) {
       const sq = specialQuestion(s, k);
       const step = Math.min(awardStep(s, k), SPECIAL_STEPS);

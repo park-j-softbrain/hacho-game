@@ -629,7 +629,7 @@ function FinaleButtons({ view, send }: { view: View; send: Send }) {
       {view.credits ? (
         <button class="secondary" onClick={() => send({ t: "credits", on: false })}>エンディングを終える</button>
       ) : !next && !f.drumming && (!sp || sp.rows.length === 0 || sp.step >= 3) ? (
-        <button class="primary" onClick={() => { send({ t: "credits", on: true }); bgm.playNamed("We Wish You a Merry"); }}>エンディングを流す（全テーブルの名場面）</button>
+        <button class="primary" onClick={() => { send({ t: "credits", on: true }); bgm.playNamed("We Wish You a Merry"); }}>エンディングを流す（みんなの活躍）</button>
       ) : null}
     </>
   );
