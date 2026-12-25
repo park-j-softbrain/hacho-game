@@ -611,6 +611,9 @@ function HowtoBody({ step, t }: { step: number; t: number }) {
           <MissScale top={100} right="100点" list={[{ n: 4, miss: 48, far: true }, { n: 7, miss: 92, far: true }, { n: 1, miss: full * f, text: `${(full * f).toFixed(1)}点`, yay: true, pop: f >= 1 }]}>
             ズレるほど遠くなる →
           </MissScale>
+          <p class={`screen-comment howto-small${t >= S3_COUNT ? " shown" : " waiting"}`}>
+            ズレ {fmt(ex.target - ex.guess, u)} ÷ はばの {fmt(5000, u)} × {ex.worth}点 ＝ {full.toFixed(1)}点
+          </p>
           <p class="screen-comment howto-goal">合計が<b>0点</b>に近いチームが優勝！</p>
         </>
       );
