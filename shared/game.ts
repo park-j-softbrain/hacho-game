@@ -58,10 +58,22 @@ export function answerShown(answer: string): string {
   return rest.length ? `${first}（${rest.join("・")} も正解）` : (first ?? "");
 }
 
+const NUMERAL = /[\d〇零一二三四五六七八九十百千万億兆]/;
+
+// Whether t contains k, but not with more digits right next to a digit at k's ends: "3" is in "3本" and
+// "10本のうち3本", not in "13本" or "30", nor "三" in "十三".
+function containsKeyword(t: string, k: string): boolean {
+  const cut = (a: string | undefined, b: string | undefined) => !!a && !!b && NUMERAL.test(a) && NUMERAL.test(b);
+  for (let i = t.indexOf(k); i >= 0; i = t.indexOf(k, i + 1)) {
+    if (!cut(t[i - 1], k[0]) && !cut(k[k.length - 1], t[i + k.length])) return true;
+  }
+  return false;
+}
+
 // A typed answer is correct when it contains any of the keywords: "ホットケーキです" contains "ホットケーキ".
 export function isCorrectText(answer: string, text: string): boolean {
   const t = normalizeAnswer(text);
-  return t !== "" && answerKeywords(answer).some((k) => t.includes(k));
+  return t !== "" && answerKeywords(answer).some((k) => containsKeyword(t, k));
 }
 
 // Whether a table got a free question right, from the result a page is sent. Not from its points: with avg
