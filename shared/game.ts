@@ -59,12 +59,16 @@ export function answerShown(answer: string): string {
 }
 
 const NUMERAL = /[\d〇零一二三四五六七八九十百千万億兆]/;
+// The same in hiragana: a number read after じゅう or ひゃく is the end of a longer one ("じゅうさんぼん").
+const KANA_NUMBER = /^(いち|いっ|に|さん|し|よん|よ|ご|ろく|ろっ|なな|しち|はち|はっ|きゅう|く)/;
+const KANA_TENS = /(じゅ[うー]|[ひびぴ]ゃく)$/;
 
 // Whether t contains k, but not with more digits right next to a digit at k's ends: "3" is in "3本" and
-// "10本のうち3本", not in "13本" or "30", nor "三" in "十三".
+// "10本のうち3本", not in "13本" or "30", nor "三" in "十三", nor "さんぼん" in "じゅうさんぼん".
 function containsKeyword(t: string, k: string): boolean {
   const cut = (a: string | undefined, b: string | undefined) => !!a && !!b && NUMERAL.test(a) && NUMERAL.test(b);
   for (let i = t.indexOf(k); i >= 0; i = t.indexOf(k, i + 1)) {
+    if (KANA_NUMBER.test(k) && KANA_TENS.test(t.slice(0, i))) continue;
     if (!cut(t[i - 1], k[0]) && !cut(k[k.length - 1], t[i + k.length])) return true;
   }
   return false;

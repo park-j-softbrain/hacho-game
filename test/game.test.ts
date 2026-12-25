@@ -796,9 +796,9 @@ describe("free-input questions", () => {
 
   it("does not take a number inside a longer number", () => {
     const a = "3本/3/三/さんぼん";
-    for (const t of ["3", "３", "3本", "３本です", "三本", "さんぼん", "サンボン", "答えは3", "10本のうち3本", "残り三本！"])
+    for (const t of ["3", "３", "3本", "３本です", "三本", "さんぼん", "サンボン", "答えは3", "10本のうち3本", "のこりさんぼん", "じゅうさんぼんじゃなくてさんぼん", "残り三本！"])
       expect(isCorrectText(a, t), t).toBe(true);
-    for (const t of ["13", "13本", "１３本", "30", "30本", "3.5本", "103", "十三", "十三本", "三十本", "1三", "7本", "0本", "10本", "なし"])
+    for (const t of ["13", "13本", "１３本", "30", "30本", "3.5本", "103", "十三", "十三本", "三十本", "じゅうさんぼん", "ジュウサンボン", "にじゅうさんぼんです", "ひゃくさんぼん", "1三", "7本", "0本", "10本", "なし"])
       expect(isCorrectText(a, t), t).toBe(false);
     // a longer number earlier in the text doesn't hide the right one after it
     expect(isCorrectText("3", "13じゃなくて3")).toBe(true);
