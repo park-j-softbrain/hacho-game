@@ -35,3 +35,5 @@
 .mg-gift .mg-gift-more { margin-top: calc(0.4 * var(--sh)); opacity: 0; font: 800 calc(3.6 * var(--sh)) / 1.2 var(--serif); color: #ffd9de; text-shadow: 0 0 0.4em #120a3a; }
 .mg-gift .mg-gift-more.on { opacity: 1; animation: gw-pop 0.5s cubic-bezier(0.2, 1.6, 0.5, 1); }
 .mg-gift-more b { margin-left: 0.5em; font-size: 1.75em; color: #fff; }
+.mg-gift .mg-gift-more { white-space: nowrap; font-size: min(calc(3.6 * var(--sh)), 2.3vw); }
+.mg-gift-more span { margin-left: 1.4em; font-size: 0.8em; font-weight: 700; color: #e9e0ff; }

@@ -1507,7 +1507,7 @@ function Settings({ view, send }: { view: View; send: Send }) {
         </label>
         {(["special", "shima"] as const).map((k) => (
           <label key={k}>
-            {AWARD_NAME[k]}の賞品を提供した人（「〇〇様」なら「ご提供 〇〇様」、「〇〇から頂いた」なら賞品名の上にそのまま出ます。空欄なら表示しません）
+            {AWARD_NAME[k]}の賞品を提供した人（「〇〇様」なら「ご提供 〇〇様」、「〇〇から頂いた」なら賞品名の上にそのまま出ます。{k === "special" && "賞品が「A＋B」で提供した人が別々なら「〇〇様＋△△様」。"}空欄なら表示しません）
             <input value={givers[k] ?? ""} maxLength={40} onInput={(e) => setGivers({ ...givers, [k]: e.currentTarget.value })} />
           </label>
         ))}

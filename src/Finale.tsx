@@ -567,10 +567,11 @@ export function Special({ sp, from, over }: { sp: SpecialView; from: number; ove
 }
 
 // The 賞品 and who gave it, before the question; over the castle a present opens above them (three/gift.ts)
-// 「A＋B」: B follows on a line of its own; the giver is said of A
+// 「A＋B」: B follows on a line of its own. A giver written 「X＋Y」 is X for A and Y for B; one alone is said of A
 function SpecialGift({ sp }: { sp: SpecialView }) {
   const open = useGift(true);
   const [first, ...rest] = sp.prize.split(/\s*[＋+]\s*/), more = rest.join("＋");
+  const [by, ...others] = more ? sp.giver.split(/\s*[＋+]\s*/) : [sp.giver], moreBy = others.join("＋");
   const [also, setAlso] = useState(false);
   const fit = useFitText<HTMLParagraphElement>(first);
   useEffect(() => {
@@ -582,10 +583,10 @@ function SpecialGift({ sp }: { sp: SpecialView }) {
     <div>
       <div class={`mg-gift${open ? " on" : ""}${more ? " more" : ""}`}>
         <span class="mg-chip">特別賞の賞品</span>
-        {sp.giver && leadsIn(sp.giver) && <p class="mg-giver"><b>{sp.giver}</b></p>}
+        {by && leadsIn(by) && <p class="mg-giver"><b>{by}</b></p>}
         <p class="mg-gift-name mg-gold on" ref={fit}>{first}</p>
-        {sp.giver && !leadsIn(sp.giver) && <p class="mg-giver">ご提供<b>{sp.giver}</b></p>}
-        {more && <p class={`mg-gift-more${also ? " on" : ""}`}>さらに<b>{more}</b></p>}
+        {by && !leadsIn(by) && <p class="mg-giver">ご提供<b>{by}</b></p>}
+        {more && <p class={`mg-gift-more${also ? " on" : ""}`}>さらに<b>{more}</b>{moreBy && <span>{leadsIn(moreBy) ? "" : "ご提供"}<b>{moreBy}</b></span>}</p>}
       </div>
     </div>
   );
